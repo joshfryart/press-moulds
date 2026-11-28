@@ -1,0 +1,24 @@
+# Equation playground theme: warm porcelain ground, ink text, one verdigris accent.
+# Older Streamlit reads [theme] only (accent on the default light theme); 1.4x+ also reads the
+# [theme.light] / [theme.dark] sections and follows the viewer's light or dark setting.
+# Keep in step with ui.TOKENS (the CSS layer).
+
+[theme]
+primaryColor = "#1E6B63"
+font = "sans serif"
+
+[theme.light]
+primaryColor = "#1E6B63"
+backgroundColor = "#F7F4EF"
+secondaryBackgroundColor = "#EFE9E0"
+textColor = "#221E1A"
+borderColor = "#D9D0C3"
+linkColor = "#1E6B63"
+
+[theme.dark]
+primaryColor = "#2B7D72"
+backgroundColor = "#171513"
+secondaryBackgroundColor = "#211E1B"
+textColor = "#EDE7DF"
+borderColor = "#3B3631"
+linkColor = "#6CC3B5"

@@ -1,21 +1,26 @@
-"""Equation playground: type an equation, tweak parameters, build SVG / STL."""
+"""Equation playground: type an equation, shape it into a clay piece, build a press mould (SVG / STL).
+
+Flow: 1 Design -> 2 Shape -> 3 Texture -> 4 Mould -> 5 Build -> 6 Clay & export, with the live preview
+and a summary tag pinned beside the steps. UI-only helpers live in ui.py.
+"""
+import dataclasses
+import inspect
+import io
 import json
+import pathlib
+import types
+import zipfile
 
 import numpy as np
 import plotly.graph_objects as go
 import streamlit as st
 
+import anim
+import clay
 import core
-import dataclasses
-import inspect
-import io
-import pathlib
-import types
-import zipfile
 import geometry as geo
 import texture
-import clay
-import anim
+import ui
 
 EXAMPLES = {
     "explicit": "y = a sin(b x)",
@@ -25,11 +30,30 @@ EXAMPLES = {
     "surface": "z = a sin(x) cos(y)",
 }
 EXAMPLE_ORDER = list(EXAMPLES)
+STEPS = ["1 Design", "2 Shape", "3 Texture", "4 Mould", "5 Build", "6 Clay & export"]
 
 st.set_page_config(page_title="Equation playground", layout="wide")
 ss = st.session_state
 ss.setdefault("text", EXAMPLES["polar"])
 ss.setdefault("pstore", {})  # name -> dict(v, lo, hi, step)
+
+# Keyed settings and their defaults. Widgets read these through their key (no value= argument), so
+# presets can set them and a control that is hidden for the current kind keeps its value.
+DEFAULTS = dict(
+    size=40.0, sw=1.8, sh=1.2, draft=20.0, px=0.05, relief=3.0, base=0.0,
+    loop_on=True, loop_auto=True, loop_angle=90.0, loop_shift=0.0, loop_od=5.0, loop_id=1.8, loop_h=1.5,
+    rot=0.0, flip=False,
+    tex_h=0.15, tex_p=0.8, tex_f=0.5, tex_a=0.0, tex_seed=1,
+    pair=True, wall=3.0, margin=6.5, lid_t=5.0, overflow=True, vents=4, pockets=True,
+)
+for _k, _v in DEFAULTS.items():
+    if _k in ss:
+        ss[_k] = ss[_k]          # keep the value even on runs where its widget is not shown
+    else:
+        ss[_k] = _v
+
+MODE = ui.theme_type(st)
+st.markdown(ui.css(MODE), unsafe_allow_html=True)
 
 
 # ---------- parameter state helpers ----------
@@ -62,6 +86,11 @@ def _on_example():
     ss["text"] = EXAMPLES[ss["example"]]
 
 
+def _apply_preset(name):
+    for k, v in ui.PRESETS[name].items():
+        ss[k] = v
+
+
 def param_widgets(names):
     vals = {}
     for n in names:
@@ -75,14 +104,17 @@ def param_widgets(names):
                   on_change=_on_slider, args=(n,))
         c2.number_input(n, step=s["step"], format="%.4g", key=f"nu_{n}",
                         label_visibility="collapsed", on_change=_on_number, args=(n,))
-        with st.expander(f"{n}: min / max / step"):
-            a, b, c = st.columns(3)
-            ss[f"lo_{n}"], ss[f"hi_{n}"], ss[f"step_{n}"] = s["lo"], s["hi"], s["step"]
-            a.number_input("min", key=f"lo_{n}", on_change=_on_range, args=(n, "lo"))
-            b.number_input("max", key=f"hi_{n}", on_change=_on_range, args=(n, "hi"))
-            c.number_input("step", min_value=1e-6, format="%.4g", key=f"step_{n}",
-                           on_change=_on_range, args=(n, "step"))
         vals[n] = s["v"]
+    if names:
+        with st.expander("Slider ranges (min / max / step)"):
+            for n in names:
+                s = _store(n)
+                a, b, c = st.columns(3)
+                ss[f"lo_{n}"], ss[f"hi_{n}"], ss[f"step_{n}"] = s["lo"], s["hi"], s["step"]
+                a.number_input(f"{n} min", key=f"lo_{n}", on_change=_on_range, args=(n, "lo"))
+                b.number_input(f"{n} max", key=f"hi_{n}", on_change=_on_range, args=(n, "hi"))
+                c.number_input(f"{n} step", min_value=1e-6, format="%.4g", key=f"step_{n}",
+                               on_change=_on_range, args=(n, "step"))
     return vals
 
 
@@ -95,30 +127,46 @@ def show_html(html, height):
         components.html(html, height=height)
 
 
+def plot(fig, key=None):
+    """st.plotly_chart across Streamlit versions (width='stretch' is newer than use_container_width)."""
+    try:
+        st.plotly_chart(fig, width="stretch", key=key)
+    except TypeError:
+        st.plotly_chart(fig, use_container_width=True, key=key)
+
+
+def md(html_text):
+    st.markdown(html_text, unsafe_allow_html=True)
+
+
 # ---------- plotting ----------
+TOK = ui.TOKENS[MODE]
+SURFACE_SCALE = [[0, TOK["panel"]], [0.5, TOK["clay"]], [1, TOK["accent"]]]
+
+
 def make_figure(res, equal):
     fig = go.Figure()
     if res.kind == "surface":
-        fig.add_trace(go.Surface(x=res.X, y=res.Y, z=res.Z, colorscale="Viridis"))
+        fig.add_trace(go.Surface(x=res.X, y=res.Y, z=res.Z, colorscale=SURFACE_SCALE, showscale=False))
         fig.update_layout(scene=dict(aspectmode="data"))
     else:
         for pl in res.polylines:
             fig.add_trace(go.Scatter(x=pl[:, 0], y=pl[:, 1], mode="lines",
-                                     line=dict(color="#1f77b4"), showlegend=False))
+                                     line=dict(color=TOK["accent"], width=2.5), showlegend=False))
         if equal:
             fig.update_yaxes(scaleanchor="x", scaleratio=1)
-    fig.update_layout(height=520, margin=dict(l=10, r=10, t=10, b=10))
-    return fig
+    fig.update_layout(height=460, margin=dict(l=10, r=10, t=10, b=10))
+    return ui.style_figure(fig, MODE)
 
 
 def heightmap_figure(H, px, title):
     step = max(1, int(max(H.shape) // 160))
     Hs = H[::step, ::step]
     fig = go.Figure(go.Surface(z=Hs, x=np.arange(Hs.shape[1]) * px * step,
-                               y=np.arange(Hs.shape[0]) * px * step, colorscale="Greys"))
-    fig.update_layout(height=450, margin=dict(l=0, r=0, t=30, b=0), title=title,
-                      scene=dict(aspectmode="data"))
-    return fig
+                               y=np.arange(Hs.shape[0]) * px * step, colorscale=SURFACE_SCALE, showscale=False))
+    fig.update_layout(height=440, margin=dict(l=0, r=0, t=30, b=0), title=title,
+                      scene=dict(aspectmode="data", camera=dict(eye=dict(x=0.0, y=-1.5, z=3.0))))
+    return ui.style_figure(fig, MODE)
 
 
 PRICES = pathlib.Path(__file__).with_name("prices.json")
@@ -143,20 +191,32 @@ def balls_figure(H, px, cb):
     step = max(1, int(max(H.shape) // 400))
     Hs = H[::step, ::step]
     fig = go.Figure(go.Heatmap(z=Hs, dx=px * step, dy=px * step, x0=0, y0=0,
-                               colorscale=[[0, "#f4f1ec"], [1e-6, "#d9c7a8"], [1, "#8a6f45"]],
+                               colorscale=[[0, "rgba(0,0,0,0)"], [1e-6, TOK["clay"]], [1, TOK["clay_dark"]]],
                                showscale=False, hoverinfo="skip"))
     r = cb["d_mm"] / 2
     for i, (x, y) in enumerate(cb["balls"], 1):
         fig.add_shape(type="circle", x0=x - r, x1=x + r, y0=y - r, y1=y + r,
-                      line=dict(color="#c0392b", width=2), fillcolor="rgba(192,57,43,0.18)")
-        fig.add_annotation(x=x, y=y, text=str(i), showarrow=False, font=dict(color="#c0392b", size=14))
+                      line=dict(color=TOK["accent"], width=2), fillcolor="rgba(30,107,99,0.16)")
+        fig.add_annotation(x=x, y=y, text=str(i), showarrow=False,
+                           font=dict(color=TOK["ink"], size=14, weight=700) if _PLOTLY_WEIGHT else dict(color=TOK["ink"], size=14))
     fig.update_yaxes(scaleanchor="x", scaleratio=1, title="mm")
     fig.update_xaxes(title="mm")
-    fig.update_layout(height=520, margin=dict(l=10, r=10, t=10, b=10))
-    return fig
+    fig.update_layout(height=420, margin=dict(l=10, r=10, t=10, b=10))
+    return ui.style_figure(fig, MODE)
 
 
-def mesh_figure(mesh, title, target_faces=150000):
+def _plotly_font_weight():
+    try:
+        go.layout.annotation.Font(weight=700)
+        return True
+    except Exception:
+        return False
+
+
+_PLOTLY_WEIGHT = _plotly_font_weight()
+
+
+def mesh_figure(mesh, title, target_faces=150000, height=420, axes=False):
     v, f = np.asarray(mesh.vertices, float), np.asarray(mesh.faces, np.int64)
     if len(f) > target_faces:
         try:
@@ -165,81 +225,16 @@ def mesh_figure(mesh, title, target_faces=150000):
         except Exception:
             pass
     fig = go.Figure(go.Mesh3d(x=v[:, 0], y=v[:, 1], z=v[:, 2], i=f[:, 0], j=f[:, 1], k=f[:, 2],
-                              color="#c9b8a0", flatshading=False,
-                              lighting=dict(ambient=0.45, diffuse=0.9, specular=0.25, roughness=0.6),
+                              color=TOK["clay"], flatshading=False, hoverinfo="skip",
+                              lighting=dict(ambient=0.5, diffuse=0.85, specular=0.2, roughness=0.65),
                               lightposition=dict(x=-200, y=300, z=400)))
-    fig.update_layout(height=560, margin=dict(l=0, r=0, t=30, b=0), title=title,
-                      scene=dict(aspectmode="data", camera=dict(eye=dict(x=0.0, y=-1.3, z=1.9))))
+    fig.update_layout(height=height, margin=dict(l=0, r=0, t=30 if title else 0, b=0), title=title,
+                      scene=dict(aspectmode="data", camera=dict(eye=dict(x=0.0, y=-1.1, z=3.3))))
+    ui.style_figure(fig, MODE)
+    if not axes:
+        fig.update_scenes(xaxis_visible=False, yaxis_visible=False, zaxis_visible=False)
     return fig
 
-
-# ---------- sidebar: equation ----------
-with st.sidebar:
-    st.title("Equation playground")
-    st.selectbox("Example", EXAMPLE_ORDER, key="example", on_change=_on_example,
-                 format_func=lambda k: f"{k}: {EXAMPLES[k]}", index=3)
-    st.text_area("Equation", key="text", height=90,
-                 help="Parts separated by , ; or newline. Use ^ for power.")
-    n_samples = st.number_input("Samples n", 50, 5000, 800, step=50)
-
-spec, err = None, None
-try:
-    spec = core.parse(ss["text"])
-    ss["last_spec"] = spec
-except core.EquationError as e:
-    err = str(e)
-except Exception as e:  # defensive: never crash the UI on bad input
-    err = "Could not read this equation. Check the syntax."
-if spec is None:
-    spec = ss.get("last_spec")
-
-if err:
-    st.error(err + (" (showing last good plot)" if spec else ""))
-if spec is None:
-    st.info("Enter an equation in the sidebar.")
-    st.stop()
-
-with st.sidebar:
-    st.caption(f"kind: {spec.kind}")
-    st.latex(spec.latex)
-    st.subheader("Parameters")
-    if not spec.params:
-        st.caption("No parameters detected.")
-    pvals = param_widgets(spec.params)
-    st.subheader("Ranges")
-    domain = {}
-    for ax, (d0, d1) in spec.domain.items():
-        a, b = st.columns(2)
-        k = f"dom_{spec.kind}_{ax}"
-        lo = a.number_input(f"{ax} min", value=float(d0), key=k + "_lo", format="%.4g")
-        hi = b.number_input(f"{ax} max", value=float(d1), key=k + "_hi", format="%.4g")
-        if hi > lo:
-            domain[ax] = (lo, hi)
-        else:
-            domain[ax] = (d0, d1)
-            st.warning(f"{ax}: min must be below max. Using default range {d0:g} to {d1:g}.")
-    equal = st.checkbox("Equal aspect", value=True)
-    animate = st.checkbox("Animate changes", value=True,
-                          help="Morph smoothly from the previous plot to the new one.")
-
-# ---------- plot ----------
-try:
-    res = core.sample(spec, pvals, domain, int(n_samples))
-    ss["last_res"] = res
-except core.EquationError as e:
-    st.error(str(e))
-    res = ss.get("last_res")
-except Exception as e:
-    st.error("Could not plot this equation with these values. Try other parameters or ranges."
-             + (" (showing last good plot)" if ss.get("last_res") else ""))
-    res = ss.get("last_res")
-
-if res is None:
-    st.stop()
-for w in res.warnings:
-    st.warning(w)
-# ---------- main view: 3D (default) or 2D ----------
-top = st.container()
 
 PRESS_GUIDE = """
 **Polymer clay (STAEDTLER FIMO Soft)**
@@ -256,76 +251,213 @@ PRESS_GUIDE = """
 - Tilt the plate 30-45 deg when printing to reduce layer lines on the cavity face.
 """
 
+# ---------- page frame ----------
+md('<header class="ep-mast"><h1>Equation playground</h1>'
+   '<p>Turn an equation into a press mould for clay earrings, pendants and charms.</p></header>')
 
-# ---------- make it ----------
-st.header("Make it")
-with st.expander("How to press and release"):
-    st.markdown(PRESS_GUIDE)
-c1, c2, c3 = st.columns(3)
-with c3:
-    st.subheader("Mould")
+ctrl_col, prev_col = st.columns([11, 10], gap="large")
+with prev_col:
+    md('<span class="ep-preview-anchor"></span>')
+    preview_box = st.container()
+    summary_box = st.container()
+with ctrl_col:
+    T = st.tabs(STEPS)
+
+# ---------- 1 Design ----------
+with T[0]:
+    md('<p class="ep-lede">Pick an example or type your own equation. The preview follows every change.</p>')
+    st.selectbox("Start from an example", EXAMPLE_ORDER, key="example", on_change=_on_example,
+                 format_func=lambda k: f"{k.capitalize()}: {EXAMPLES[k]}", index=3)
+    st.text_area("Equation", key="text", height=90,
+                 help="Separate parts with a comma, semicolon or new line. Use ^ for powers, e.g. x^2. "
+                      "Kinds: y = f(x), f(x, y) = g(x, y), x = f(t), y = g(t), r = f(theta), z = f(x, y).")
+
+    spec, err = None, None
+    try:
+        spec = core.parse(ss["text"])
+        ss["last_spec"] = spec
+    except core.EquationError as e:
+        err = str(e)
+    except Exception:  # defensive: never crash the UI on bad input
+        err = "Could not read this equation. Check the syntax."
+    if spec is None:
+        spec = ss.get("last_spec")
+    if err:
+        st.error(err + (" The preview shows the last equation that worked." if spec else ""))
+    if spec is None:
+        st.info("Type an equation above, for example r = 1 + cos(3 theta).")
+        st.stop()
+
+    k1, k2 = st.columns([1, 3])
+    k1.markdown(f'<span class="ep-kind">{spec.kind}</span>', unsafe_allow_html=True)
+    with k2:
+        st.latex(spec.latex)
+
+    md(ui.heading("Parameters"))
+    if not spec.params:
+        st.caption("This equation has no parameters. Add a letter such as a or b to get a slider.")
+    pvals = param_widgets(spec.params)
+
+    with st.expander("Plot range and detail"):
+        domain = {}
+        for ax, (d0, d1) in spec.domain.items():
+            a, b = st.columns(2)
+            k = f"dom_{spec.kind}_{ax}"
+            lo = a.number_input(f"{ax} min", value=float(d0), key=k + "_lo", format="%.4g")
+            hi = b.number_input(f"{ax} max", value=float(d1), key=k + "_hi", format="%.4g")
+            if hi > lo:
+                domain[ax] = (lo, hi)
+            else:
+                domain[ax] = (d0, d1)
+                st.warning(f"{ax}: min must be below max. Using default range {d0:g} to {d1:g}.")
+        n_samples = st.number_input("Samples n", 50, 5000, 800, step=50,
+                                    help="Points along the curve. More is smoother but slower.")
+        equal = st.checkbox("Equal aspect", value=True, help="2D plot: same scale on both axes.")
+        animate = st.checkbox("Animate changes", value=True,
+                              help="2D plot: morph smoothly from the previous plot to the new one.")
+
+    # ---------- sample ----------
+    try:
+        res = core.sample(spec, pvals, domain, int(n_samples))
+        ss["last_res"] = res
+    except core.EquationError as e:
+        st.error(str(e))
+        res = ss.get("last_res")
+    except Exception:
+        st.error("Could not plot this equation with these values. Try other parameters or ranges."
+                 + (" The preview shows the last plot that worked." if ss.get("last_res") else ""))
+        res = ss.get("last_res")
+    if res is None:
+        st.stop()
+    for w in res.warnings:
+        st.warning(w)
+    md(ui.next_hint("Next: <b>2 Shape</b> sets the size, strand and hanging loop."))
+
+is_surface = res.kind == "surface"
+
+# ---------- 4 Mould (rendered before Shape: Shape and Build depend on the form type) ----------
+with T[3]:
+    md('<p class="ep-lede">How the mould is made. The defaults suit small polymer clay pieces.</p>')
     two_sided = st.radio("Form type", ["Full 3D (two halves)", "Flat back (mould + lid)"],
                          help="Full 3D: bottom + top half pressed together, piece domed both sides. "
                               "Flat back: one mould, flat lid.").startswith("Full")
-with c1:
-    st.subheader("Form")
-    size = st.number_input("Size (mm)", 5.0, 200.0, 40.0, step=1.0)
-    sw = st.number_input("Strand width (mm)", 0.4, 10.0, 1.8, step=0.1)
-    sh = st.number_input("Strand height (mm)", 0.3, 10.0, 1.2, step=0.1)
-    draft = st.number_input("Draft (deg)", 0.0, 45.0, 20.0, step=1.0)
-    px = st.number_input("Pixel (mm)", 0.02, 0.2, 0.05, step=0.01, format="%.3f")
-    st.subheader("Raised texture")
-    tex_name = st.selectbox("Pattern", ["None"] + [k.capitalize() for k in texture.KINDS], key="tex_kind",
-                            help="Slightly raised pattern on top of the strand to catch paint and light. "
-                                 "Shows best on wide strands (try 4-6 mm) and on surface kinds.")
-    tex_on = tex_name != "None"
-    tex_height = st.slider("Texture height (mm)", 0.02, 1.0, 0.15, step=0.01, disabled=not tex_on,
-                           help="How far the pattern rises above the surface. 0.1-0.3 is subtle.")
-    tex_pitch = st.slider("Spacing (mm)", 0.3, 5.0, 0.8, step=0.05, disabled=not tex_on,
-                          help="Centre-to-centre distance. Below 0.3 mm will not print or press cleanly.")
-    tex_feature = st.slider("Feature size", 0.1, 1.0, 0.5, step=0.05, disabled=not tex_on,
-                            help="How much of each cell the raised feature fills (bigger = fatter, denser).")
-    tex_angle = st.slider("Pattern angle (deg)", -90.0, 90.0, 0.0, step=1.0, disabled=not tex_on)
-    tex_seed = st.number_input("Random seed (stipple)", 0, 9999, 1, step=1,
-                               disabled=not (tex_on and tex_name == "Stipple"))
-    if tex_on and sw < 3.0 and res.kind != "surface":
-        st.caption("Tip: the strand is %.1f mm wide, so the texture is tiny. Try Strand width 4-6 mm." % sw)
-with c2:
-    st.subheader("Form extras")
-    is_surface = res.kind == "surface"
+    pair = st.checkbox("Pair (L + mirrored R)", key="pair",
+                       help="Two cavities in one mould: the piece and its mirror image, for a pair of earrings.")
+    pins = st.checkbox("Alignment pins", value=two_sided, key=f"pins_{two_sided}",
+                       help="3 pins on the lid / top half, sockets in the mould. One pin oversize so it only fits one way.")
+    with st.expander("Fine-tune the mould"):
+        wall = st.number_input("Floor wall (mm)", 1.0, 15.0, step=0.5, key="wall",
+                               help="Resin under the cavity. 2 mm or more keeps the block stiff.")
+        margin = st.number_input("Margin (mm)", 1.0, 20.0, step=0.5, key="margin",
+                                 help="Resin around the cavity. With pins on, grown automatically to 6.3 mm if smaller.")
+        overflow = st.checkbox("Overflow gutter + vent lines", key="overflow",
+                               help="A channel round the cavity and thin lines to it, so extra clay has somewhere to go.")
+        vents = st.number_input("Vent lines per cavity", 0, 12, step=1, key="vents")
+        pockets = st.checkbox("Relief pockets in enclosed gaps", key="pockets",
+                              help="Hollows inside closed loops of the shape so trapped clay can escape.")
+    with st.expander("Flat-back options"):
+        if two_sided:
+            st.caption("These apply to Flat back only. Full 3D uses a mirrored top half instead.")
+        lid_t = st.number_input("Lid thickness (mm)", 1.0, 15.0, step=0.5, key="lid_t", disabled=two_sided,
+                                help="Flat-back lid only. Ignored in Full 3D (the top half is a mirrored mould).")
+        base = st.number_input("Base plate (mm)", 0.0, 5.0, step=0.2, key="base", disabled=two_sided,
+                               help="A flat plate under the whole piece, e.g. to back an open shape. Ignored in Full 3D.")
+    md(ui.next_hint("Next: <b>5 Build</b> makes the mould and checks it."))
+
+# ---------- 2 Shape ----------
+with T[1]:
+    md('<p class="ep-lede">Size and strand of the clay piece. Start from a preset, then adjust.</p>')
+    md(ui.heading("Start from a preset"))
+    pc = st.columns(len(ui.PRESETS))
+    for col, name in zip(pc, ui.PRESETS):
+        col.button(name, key=f"preset_{name}", on_click=_apply_preset, args=(name,))
+    current = ui.matching_preset(ss)
+    st.caption(f"Using the {current} preset." if current else "Custom settings.")
+
+    md(ui.heading("Size and strand"))
+    size = st.number_input("Size (mm)", 5.0, 200.0, step=1.0, key="size",
+                           help="Largest side of the finished piece along the strand centre.")
+    s1, s2 = st.columns(2)
+    sw = s1.number_input("Strand width (mm)", 0.4, 10.0, step=0.1, key="sw",
+                         help="How wide the clay line is. 1 mm or more is strong enough to unmould.")
+    sh = s2.number_input("Strand height (mm)", 0.3, 10.0, step=0.1, key="sh",
+                         help="How thick the clay line is. About 2 mm suits polymer clay.")
     if is_surface:
         st.info("Surface height is normalised to Relief; amplitude only changes the shape, not the height.")
-    loop = st.checkbox("Hanging loop", value=True, disabled=is_surface)
+        relief = st.number_input("Relief (mm, surface)", 0.5, 20.0, step=0.5, key="relief",
+                                 help="Height of the surface piece.")
+    else:
+        relief = ss["relief"]
+
+    md(ui.heading("Hanging loop"))
+    loop = st.checkbox("Hanging loop", key="loop_on", disabled=is_surface)
     if is_surface:
-        st.caption("No hanging loop is built for surface kinds.")
+        st.caption("Surface pieces get no hanging loop.")
     loop = bool(loop) and not is_surface
-    loop_auto = st.checkbox("Loop auto (top, over centre of mass)", value=True, disabled=not loop)
-    loop_angle = st.slider("Loop position (deg, 0 right, 90 top)", 0.0, 360.0, 90.0, step=1.0,
-                           disabled=(not loop) or loop_auto)
-    loop_shift = st.number_input("Loop shift out (+) / in (-) (mm)", -5.0, 10.0, 0.0, step=0.1, disabled=not loop)
-    loop_od = st.number_input("Loop outer dia (mm)", 2.0, 20.0, 5.0, step=0.1, disabled=not loop)
-    loop_id = st.number_input("Loop hole dia (mm)", 0.8, 15.0, 1.8, step=0.1, disabled=not loop)
-    loop_h = st.number_input("Loop height (mm)", 0.5, 10.0, 1.5, step=0.1, disabled=not loop)
-    rot = st.slider("Rotate shape (deg)", -180.0, 180.0, 0.0, step=1.0, help="2D kinds. Turns the shape before the loop is placed.")
-    flip = st.checkbox("Mirror shape left-right", value=False)
-    relief = st.number_input("Relief (mm, surface)", 0.5, 20.0, 3.0, step=0.5, disabled=not is_surface,
-                             help="Height of the surface kind. Ignored for curves (use Strand height).")
-    base = st.number_input("Base plate (mm)", 0.0, 5.0, 0.0, step=0.2, disabled=two_sided,
-                           help="Flat plate under the form. Ignored in Full 3D (two halves).")
-    if two_sided:
-        st.caption("Base plate is ignored in Full 3D mode.")
-with c3:
-    pair = st.checkbox("Pair (L + mirrored R)", value=True)
-    wall = st.number_input("Floor wall (mm)", 1.0, 15.0, 3.0, step=0.5)
-    margin = st.number_input("Margin (mm)", 1.0, 20.0, 6.5, step=0.5,
-                             help="With pins on, grown automatically to 6.3 mm if smaller.")
-    lid_t = st.number_input("Lid thickness (mm)", 1.0, 15.0, 5.0, step=0.5, disabled=two_sided,
-                            help="Flat-back lid only. Ignored in Full 3D (the top half is a mirrored mould).")
-    overflow = st.checkbox("Overflow gutter + vent lines", value=True)
-    vents = st.number_input("Vent lines per cavity", 0, 12, 4, step=1)
-    pockets = st.checkbox("Relief pockets in enclosed gaps", value=True)
-    pins = st.checkbox("Alignment pins", value=two_sided, key=f"pins_{two_sided}",
-                       help="3 pins on the lid / top half, sockets in the mould. One pin oversize.")
+    loop_auto, loop_angle = ss["loop_auto"], ss["loop_angle"]
+    loop_shift, loop_od, loop_id, loop_h = ss["loop_shift"], ss["loop_od"], ss["loop_id"], ss["loop_h"]
+    if loop:
+        loop_auto = st.checkbox("Loop auto (top, over centre of mass)", key="loop_auto",
+                                help="Puts the loop at the top, above the balance point, so the piece hangs straight.")
+        if not loop_auto:
+            loop_angle = st.slider("Loop position (deg, 0 right, 90 top)", 0.0, 360.0, step=1.0, key="loop_angle")
+        with st.expander("Loop size and offset"):
+            l1, l2 = st.columns(2)
+            loop_od = l1.number_input("Loop outer dia (mm)", 2.0, 20.0, step=0.1, key="loop_od")
+            loop_id = l2.number_input("Loop hole dia (mm)", 0.8, 15.0, step=0.1, key="loop_id",
+                                      help="1.2 mm or more takes a jump ring.")
+            loop_h = l1.number_input("Loop height (mm)", 0.5, 10.0, step=0.1, key="loop_h")
+            loop_shift = l2.number_input("Loop shift out (+) / in (-) (mm)", -5.0, 10.0, step=0.1, key="loop_shift")
+
+    if not is_surface:
+        md(ui.heading("Turn and mirror"))
+        rot = st.slider("Rotate shape (deg)", -180.0, 180.0, step=1.0, key="rot",
+                        help="Turns the shape before the loop is placed.")
+        flip = st.checkbox("Mirror shape left-right", key="flip")
+    else:
+        rot, flip = ss["rot"], ss["flip"]
+
+    with st.expander("Fine-tune the strand"):
+        draft = st.number_input("Draft (deg)", 0.0, 45.0, step=1.0, key="draft",
+                                help="Taper of the strand walls. 10-20 deg lets the clay drop out of the mould.")
+    md(ui.next_hint("Next: <b>3 Texture</b> adds an optional raised pattern."))
+
+# ---------- 3 Texture ----------
+with T[2]:
+    md('<p class="ep-lede">An optional raised pattern on top of the strand, to catch paint and light.</p>')
+    tex_name = st.selectbox("Pattern", ["None"] + [k.capitalize() for k in texture.KINDS], key="tex_kind",
+                            help="Shows best on wide strands (try 4-6 mm) and on surface kinds.")
+    tex_on = tex_name != "None"
+    tex_height, tex_pitch, tex_feature = ss["tex_h"], ss["tex_p"], ss["tex_f"]
+    tex_angle, tex_seed = ss["tex_a"], ss["tex_seed"]
+    if tex_on:
+        tex_height = st.slider("Texture height (mm)", 0.02, 1.0, step=0.01, key="tex_h",
+                               help="How far the pattern rises above the surface. 0.1-0.3 is subtle.")
+        tex_pitch = st.slider("Spacing (mm)", 0.3, 5.0, step=0.05, key="tex_p",
+                              help="Centre-to-centre distance. Below 0.3 mm will not print or press cleanly.")
+        tex_feature = st.slider("Feature size", 0.1, 1.0, step=0.05, key="tex_f",
+                                help="How much of each cell the raised feature fills (bigger = fatter, denser).")
+        tex_angle = st.slider("Pattern angle (deg)", -90.0, 90.0, step=1.0, key="tex_a")
+        if tex_name == "Stipple":
+            tex_seed = st.number_input("Random seed (stipple)", 0, 9999, step=1, key="tex_seed",
+                                       help="Change it for a different random scatter.")
+        if sw < 3.0 and not is_surface:
+            st.caption("Tip: the strand is %.1f mm wide, so the texture is tiny. Try Strand width 4-6 mm in Shape." % sw)
+    else:
+        st.caption("No texture. Choose a pattern to see its settings.")
+    md(ui.next_hint("Next: <b>4 Mould</b> chooses a two-part or flat-back mould."))
+
+# ---------- 5 Build: layout slots ----------
+with T[4]:
+    build_intro = st.container()
+    build_actions = st.container()
+    build_quality = st.container()
+    build_results = st.container()
+with build_quality:
+    with st.expander("Build quality"):
+        px = st.number_input("Pixel (mm)", 0.02, 0.2, step=0.01, format="%.3f", key="px",
+                             help="Grid size of the build. 0.05 mm prints crisply; smaller is finer but slower "
+                                  "and needs more memory.")
 
 form_opt = geo.FormOptions(size_mm=size, strand_w=sw, strand_h=sh, draft_deg=draft, px=px,
                            loop=loop, relief_mm=relief, base_mm=base,
@@ -338,6 +470,7 @@ mould_opt = geo.MouldOptions(wall=wall, margin=margin, pair=pair, lid_t=lid_t, o
                              vents=int(vents), pockets=pockets, two_sided=two_sided, pins=pins)
 key = json.dumps([ss["text"], pvals, domain, int(n_samples), vars(form_opt), vars(mould_opt), rot, flip],
                  sort_keys=True, default=str)
+
 
 def placed(res, fit=False):
     """Result with rotate / mirror applied (2D kinds only). With fit=True the curve is first
@@ -376,7 +509,206 @@ def mem_guard(bpx):
     return None
 
 
-with top:
+# ---------- 5 Build: actions ----------
+with build_intro:
+    md('<p class="ep-lede">Build makes the print-quality mould and checks that the clay will press and release '
+       'well. Draft build is a quicker look for checking only.</p>')
+with build_actions:
+    bc = st.columns([1, 1.4, 2.6], gap="small")
+    do_final = bc[0].button("Build", type="primary", help="Print quality at the Pixel size (10-25 s).")
+    do_draft = bc[1].button("Draft build", help="Fast look at 0.1 mm pixel (about 5 s). Not for printing.")
+if do_draft or do_final:
+    with build_actions:
+        with st.spinner("Building the mould (draft about 5 s, full quality 10-25 s)..."):
+            try:
+                bpx = max(px, 0.1) if do_draft else px
+                fo = dataclasses.replace(form_opt, px=bpx)
+                guard = mem_guard(bpx)
+                if guard:
+                    raise MemoryError(guard)
+                if _HAS_FIT:
+                    out = geo.build_all(placed(res, fit=True), fo, mould_opt, fit=False)
+                else:
+                    out = geo.build_all(placed(res), fo, mould_opt)
+                ss["build"] = dict(
+                    key=key, base_mm=float(fo.base_mm), svg=out.get("svg"), check=out["check"], H=out["H"], px=bpx,
+                    draft=do_draft, loop=bool(loop),
+                    form_stl=geo.stl_bytes(out["form"]), mould_stl=geo.stl_bytes(out["mould"]),
+                    lid_stl=geo.stl_bytes(out["lid"]), form=out["form"], mould=out["mould"], lid=out["lid"],
+                    two_sided=bool(out.get("two_sided")), pair=bool(pair),
+                    design=dict(equation=ss["text"], params=pvals, domain=domain, rotate_deg=rot, mirror=flip,
+                                form=vars(fo), mould=vars(mould_opt)),
+                )
+            except (ValueError, MemoryError) as e:
+                st.error(str(e))
+            except Exception:
+                st.error("Build failed. Try a different size, pixel or wall setting.")
+
+b = ss.get("build")
+stale = bool(b) and b["key"] != key
+rows = ui.check_summary(b["check"], loop=b.get("loop", True)) if b else []
+n_warn = ui.count_warnings(rows)
+
+# ---------- 5 Build: results ----------
+with build_results:
+    if not b:
+        st.caption("Nothing built yet. Press Build when the preview looks right.")
+    else:
+        chk = b["check"]
+        if stale:
+            st.info("Inputs changed since this build. Press Build to refresh.")
+        if b.get("draft"):
+            st.warning("Draft build (0.1 mm pixel). Press Build before printing.")
+        md(ui.heading("Check"))
+        if n_warn:
+            md(f'<p class="ep-lede">{n_warn} thing{"s" if n_warn > 1 else ""} to look at before you print. '
+               'Each one says what to change.</p>')
+        else:
+            md('<p class="ep-lede ep-allok">All checks passed. The piece should press and release cleanly.</p>')
+        md(ui.checks_html(rows))
+        mf, mg = chk.get("min_feature_mm"), chk.get("min_gap_mm")
+        dims = lambda k: " x ".join(f"{v:.1f}" for v in (chk.get(k) or [])) + " mm"
+        yn = lambda v: "yes" if v else ("no" if v is not None else "n/a")
+        with st.expander("All measurements"):
+            st.table({
+                "Form (w, h, t)": dims("form_mm"),
+                "Mould block": dims("block_mm"),
+                "Resin for mould": f"{chk.get('resin_ml') or 0:.1f} ml",
+                "Clay per piece": f"{chk.get('clay_cm3', 0):.2f} cm³",
+                "Separate pieces": str(chk.get("bodies", "?")),
+                "Enclosed gaps / relief pockets": f"{chk.get('enclosed_gaps', 'n/a')} / {chk.get('pockets', 'n/a')}",
+                "Hang tilt": "n/a" if chk.get("hang_tilt_deg") is None else f"{chk['hang_tilt_deg']:.1f} deg",
+                "Vent lines / pins": f"{chk.get('vents', 'n/a')} / {chk.get('pins', 'n/a')}",
+                "Max thickness": f"{chk.get('max_thick_mm', 0):.2f} mm",
+                "Thinnest feature": "n/a" if mf is None else f"{mf:.2f} mm",
+                "Thinnest resin wall": "n/a" if mg is None else f"{mg:.2f} mm",
+                "Watertight form / mould": f"{yn(chk.get('form_watertight'))} / {yn(chk.get('mould_watertight'))}",
+            })
+            for w in chk.get("warnings", []):
+                st.caption(f"Raw check note: {w}")
+
+        part2 = "Top half" if b.get("two_sided") else "Lid"
+        md(ui.heading("Look at the parts"))
+        view = st.radio("3D preview", ["Mould", part2, "Form", "Heightmap"], horizontal=True)
+        if view == "Mould":
+            plot(mesh_figure(b["mould"], None, height=420))
+        elif view == part2:
+            plot(mesh_figure(b["lid"], None, height=420))
+        elif view == "Form":
+            plot(mesh_figure(b["form"], None, height=420))
+        else:
+            plot(heightmap_figure(b["H"], b["px"], None))
+        md(ui.next_hint("Next: <b>6 Clay &amp; export</b> shows how much clay to use and has the files."))
+
+# ---------- 6 Clay & export ----------
+cb, cost = None, None
+with T[5]:
+    if not b:
+        md('<p class="ep-lede">Build the mould first in <b>5 Build</b>. This step then shows how many clay balls to '
+           'roll, what each piece costs and the files to download.</p>')
+    else:
+        md('<p class="ep-lede">How much clay to roll, what a piece costs, and the files for your printer.</p>')
+        md(ui.heading("Clay"))
+        clay_type = st.selectbox("Clay type (for grams)", list(clay.CLAY_TYPES), key="clay_type",
+                                 help="Approximate densities. Weigh one ball to correct.")
+        k1, k2 = st.columns(2)
+        extra = k1.number_input("Extra clay (%)", 0.0, 100.0, 15.0, step=1.0,
+                                help="Over the exact cavity volume. The surplus goes to the overflow lines.")
+        nballs = k2.number_input("Balls per piece (0 = auto)", 0, 12, 0, step=1)
+        show_balls = st.checkbox("Show ball placement", value=True)
+        dens = clay.CLAY_TYPES[clay_type]
+        try:
+            cb = clay.clay_balls(b["H"], b["px"], two_sided=b.get("two_sided", False),
+                                 extra_pct=extra, n=int(nballs), density=dens,
+                                 base_mm=0.0 if b.get("two_sided") else float(b.get("base_mm", 0.0)))
+            st.markdown(f"Roll **{cb['n']} balls of {cb['d_mm']:.1f} mm** per piece, about **{cb['grams']:.2f} g**. "
+                        f"Cavity {cb['cavity_mm3'] / 1000:.3f} cm³, clay {cb['clay_mm3'] / 1000:.3f} cm³. "
+                        "Place them where the circles show; the marks are only in this editor, not in any STL.")
+            if cb.get("base_mm3"):
+                st.caption(f"Includes base plate: {cb['base_mm3'] / 1000:.3f} cm³ of clay "
+                           f"({b['base_mm']:g} mm over the whole form rectangle).")
+            if cb.get("warning"):
+                st.warning(cb["warning"])
+            if cb["share_err_pct"] > 15:
+                st.caption(f"Ball zones uneven by up to {cb['share_err_pct']:.0f}%. Push clay toward thin areas.")
+            if show_balls:
+                plot(balls_figure(b["H"], b["px"], cb))
+        except ValueError as e:
+            cb = None
+            st.warning(str(e))
+        except Exception:
+            cb = None
+            st.warning("Could not work out the clay balls for this form.")
+
+        md(ui.heading("Cost"))
+        saved = load_prices()
+        with st.expander("What you paid (saved for next time)", expanded=not saved.get("clay_paid")):
+            q = st.columns(2)
+            clay_paid = q[0].number_input("Clay: price paid", 0.0, 10000.0, float(saved.get("clay_paid", 0.0)), step=0.5)
+            clay_g = q[1].number_input("Clay: amount bought (g)", 1.0, 100000.0, float(saved.get("clay_g", 1000.0)), step=10.0)
+            resin_paid = q[0].number_input("Resin: price paid", 0.0, 10000.0, float(saved.get("resin_paid", 0.0)), step=0.5)
+            resin_ml_b = q[1].number_input("Resin: amount bought (ml)", 1.0, 100000.0, float(saved.get("resin_ml", 1000.0)), step=50.0)
+            waste = q[0].number_input("Clay waste (%)", 0.0, 100.0, float(saved.get("waste", 0.0)), step=1.0,
+                                      help="Clay lost per press on top of the ball amount.")
+            uses = q[1].number_input("Presses per mould", 1, 100000, int(saved.get("uses", 50)), step=10,
+                                     help="How many presses the printed mould is expected to last.")
+        save_prices(dict(clay_paid=clay_paid, clay_g=clay_g, resin_paid=resin_paid, resin_ml=resin_ml_b,
+                         waste=waste, uses=uses))
+        if cb:
+            per_press = 2 if b.get("pair") else 1
+            clay_cost = cb["grams"] * (1 + waste / 100) * clay_paid / clay_g
+            resin_ml = (b["mould"].volume + b["lid"].volume) / 1000.0
+            mould_cost = resin_ml * resin_paid / resin_ml_b
+            mould_share = mould_cost / uses / per_press
+            cost = dict(piece=clay_cost + mould_share, priced=bool(clay_paid or resin_paid))
+            if not cost["priced"]:
+                st.caption("Enter what you paid for clay and resin above to see the cost per piece.")
+            st.table({
+                "Clay price": f"{clay_paid / clay_g:.4f} per g",
+                "Clay per piece": f"{cb['grams'] * (1 + waste / 100):.2f} g = {clay_cost:.3f}",
+                "Mould set resin": f"{resin_ml:.1f} ml = {mould_cost:.2f}",
+                "Mould share per piece": f"{mould_share:.4f} (over {uses} presses, {per_press} per press)",
+                "Material cost per piece": f"{clay_cost + mould_share:.3f}",
+                "Material cost per pair": f"{2 * (clay_cost + mould_share):.3f}",
+            })
+            st.caption(f"Clay grams use density {dens:g} g/cm³ (approximate, {clay_type.split(' (')[0].lower()}). "
+                       "Weigh one ball to correct. Excludes findings, glaze, power and time.")
+
+        md(ui.heading("Download"))
+        if b.get("draft") or stale:
+            st.caption("These files are from a draft or an older build. Press Build in 5 Build before printing.")
+        part2 = "Top half" if b.get("two_sided") else "Lid"
+        d = st.columns(2)
+        d[0].download_button("Mould STL", b["mould_stl"], "mould.stl", "model/stl")
+        d[1].download_button(f"{part2} STL", b["lid_stl"], "top_half.stl" if b.get("two_sided") else "lid.stl", "model/stl")
+        d[0].download_button("Form STL", b["form_stl"], "form.stl", "model/stl")
+        if b["svg"]:
+            d[1].download_button("SVG", b["svg"].encode("utf-8"), "curve.svg", "image/svg+xml")
+
+        def make_zip():
+            buf = io.BytesIO()
+            info = dict(design=b["design"], check=b["check"])
+            if cb:
+                info["clay"] = dict(balls_per_piece=cb["n"], ball_d_mm=round(cb["d_mm"], 2),
+                                    cavity_cm3=round(cb["cavity_mm3"] / 1000, 4), clay_cm3=round(cb["clay_mm3"] / 1000, 4),
+                                    grams=round(cb["grams"], 3), ball_xy_mm=[[round(v, 2) for v in p] for p in cb["balls"]])
+            with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+                if b["svg"]:
+                    z.writestr("curve.svg", b["svg"])
+                z.writestr("form.stl", b["form_stl"])
+                z.writestr("mould.stl", b["mould_stl"])
+                z.writestr("top_half.stl" if b.get("two_sided") else "lid.stl", b["lid_stl"])
+                z.writestr("design.json", json.dumps(info, indent=1, default=str))
+            return buf.getvalue()
+
+        if st.checkbox("Prepare zip of everything (STLs, SVG, design.json with equation, settings, clay balls)"):
+            st.download_button("Download zip", make_zip(), "equation_mould.zip", "application/zip", type="primary")
+
+    with st.expander("How to press, bake and release"):
+        st.markdown(PRESS_GUIDE)
+
+# ---------- live preview (pinned beside the steps) ----------
+with preview_box:
     view_mode = st.radio("View", ["3D model", "2D plot"], horizontal=True, key="view_mode",
                          label_visibility="collapsed",
                          help="3D: the pressed form, drag to rotate, scroll to zoom. 2D: the equation plot.")
@@ -407,16 +739,16 @@ with top:
         if ss.get("live3d_err"):
             st.warning(ss["live3d_err"])
         elif ss.get("live3d") is not None:
-            st.plotly_chart(mesh_figure(ss["live3d"], "Form preview (coarse; press Build for print quality)"),
-                            width="stretch", key="live3d_chart")
+            plot(mesh_figure(ss["live3d"], None), key="live3d_chart")
+            st.caption("Coarse preview of the clay piece. Drag to turn it. Build makes the print-quality version.")
         ss["shown_res"] = res
     else:
         prev = ss.get("shown_res")
         fig, animated = anim.morph_figure(lambda r: make_figure(r, equal), res, prev if animate else None)
         if animated:
-            show_html(anim.to_html(fig), 540)
+            show_html(anim.to_html(fig), 480)
         else:
-            st.plotly_chart(fig, width="stretch")
+            plot(fig)
         ss["shown_res"] = res
 
         if spec.params:
@@ -431,167 +763,43 @@ with top:
                         sfig, nfr = anim.sweep_figure(lambda r: make_figure(r, equal), spec, pvals, domain,
                                                       int(min(n_samples, 400)), sweep_name,
                                                       st0["lo"], st0["hi"], sweep_steps)
-                        show_html(anim.to_html(sfig, animated=False), 680)
+                        show_html(anim.to_html(sfig, animated=False), 620)
                         st.caption(f"{nfr} frames, {sweep_name} from {st0['lo']:g} to {st0['hi']:g} "
-                                   "(change the range in the sidebar).")
+                                   "(change the range under Slider ranges in 1 Design).")
                     except ValueError as e:
                         st.warning(str(e))
 
-bc = st.columns([1, 1, 3])
-do_draft = bc[0].button("Draft build", help="Fast look: 0.1 mm pixel. Not for printing.")
-do_final = bc[1].button("Build", type="primary", help="Print quality at the Pixel size set above.")
-if do_draft or do_final:
-    with st.spinner("Building (draft about 5 s, final 10-25 s)..."):
-        try:
-            bpx = max(px, 0.1) if do_draft else px
-            fo = dataclasses.replace(form_opt, px=bpx)
-            guard = mem_guard(bpx)
-            if guard:
-                raise MemoryError(guard)
-            if _HAS_FIT:
-                out = geo.build_all(placed(res, fit=True), fo, mould_opt, fit=False)
-            else:
-                out = geo.build_all(placed(res), fo, mould_opt)
-            ss["build"] = dict(
-                key=key, base_mm=float(fo.base_mm), svg=out.get("svg"), check=out["check"], H=out["H"], px=bpx, draft=do_draft,
-                form_stl=geo.stl_bytes(out["form"]), mould_stl=geo.stl_bytes(out["mould"]),
-                lid_stl=geo.stl_bytes(out["lid"]), form=out["form"], mould=out["mould"], lid=out["lid"],
-                two_sided=bool(out.get("two_sided")), pair=bool(pair),
-                design=dict(equation=ss["text"], params=pvals, domain=domain, rotate_deg=rot, mirror=flip,
-                            form=vars(fo), mould=vars(mould_opt)),
-            )
-        except (ValueError, MemoryError) as e:
-            st.error(str(e))
-        except Exception as e:
-            st.error("Build failed. Try a different size, pixel or wall setting.")
-
-b = ss.get("build")
-if b:
-    if b["key"] != key:
-        st.info("Inputs changed since this build. Press Build to refresh.")
-    if b.get("draft"):
-        st.warning("Draft build (0.1 mm pixel). Press Build before printing.")
-    chk = b["check"]
-    st.subheader("Check")
-    mf, mg = chk.get("min_feature_mm"), chk.get("min_gap_mm")
-    dims = lambda k: " x ".join(f"{v:.1f}" for v in chk.get(k, [])) + " mm"
-    st.table({
-        "Form (w, h, t)": dims("form_mm"),
-        "Mould block": dims("block_mm"),
-        "Resin for mould": f"{chk.get('resin_ml', 0):.1f} ml",
-        "Clay per piece": f"{chk.get('clay_cm3', 0):.2f} cm3",
-        "Separate pieces": str(chk.get("bodies", "?")),
-        "Enclosed gaps / relief pockets": f"{chk.get('enclosed_gaps', 'n/a')} / {chk.get('pockets', 'n/a')}",
-        "Hang tilt": "n/a" if chk.get("hang_tilt_deg") is None else f"{chk['hang_tilt_deg']:.1f} deg",
-        "Vent lines / pins": f"{chk.get('vents', 'n/a')} / {chk.get('pins', 'n/a')}",
-        "Max thickness": f"{chk.get('max_thick_mm', 0):.2f} mm",
-        "Thinnest feature": "n/a" if mf is None else f"{mf:.2f} mm",
-        "Thinnest resin wall": "n/a" if mg is None else f"{mg:.2f} mm",
-        "Watertight form / mould": f"{chk.get('form_watertight')} / {chk.get('mould_watertight')}",
-    })
-    for w in chk.get("warnings", []):
-        st.warning(w)
-    if not chk.get("warnings"):
-        st.success("No warnings.")
-
-    # ---------- clay (editor only, never in the STL) ----------
-    st.subheader("Clay")
-    k1, k2, k3 = st.columns(3)
-    extra = k1.number_input("Extra clay (%)", 0.0, 100.0, 15.0, step=1.0,
-                            help="Over the exact cavity volume. Goes to overflow lines.")
-    nballs = k2.number_input("Balls per piece (0 = auto)", 0, 12, 0, step=1)
-    show_balls = k3.checkbox("Show ball placement", value=True)
-    clay_type = st.selectbox("Clay type (for grams)", list(clay.CLAY_TYPES), key="clay_type",
-                             help="Approximate densities. Weigh one ball to correct.")
-    dens = clay.CLAY_TYPES[clay_type]
-    try:
-        cb = clay.clay_balls(b["H"], b["px"], two_sided=b.get("two_sided", False),
-                             extra_pct=extra, n=int(nballs), density=dens,
-                             base_mm=0.0 if b.get("two_sided") else float(b.get("base_mm", 0.0)))
-        st.markdown(f"**{cb['n']} balls of {cb['d_mm']:.1f} mm** per piece. "
-                    f"Cavity {cb['cavity_mm3'] / 1000:.3f} cm3, clay {cb['clay_mm3'] / 1000:.3f} cm3, "
-                    f"about {cb['grams']:.2f} g. Placement shows in this editor only, not in any STL.")
-        if cb.get("base_mm3"):
-            st.caption(f"Includes base plate: {cb['base_mm3'] / 1000:.3f} cm3 of clay "
-                       f"({b['base_mm']:g} mm over the whole form rectangle).")
-        if cb.get("warning"):
-            st.warning(cb["warning"])
-        if cb["share_err_pct"] > 15:
-            st.caption(f"Ball zones uneven by up to {cb['share_err_pct']:.0f}%. Push clay toward thin areas.")
-        if show_balls:
-            st.plotly_chart(balls_figure(b["H"], b["px"], cb), width="stretch")
-    except ValueError as e:
-        cb = None
-        st.warning(str(e))
-    except Exception:
-        cb = None
-        st.warning("Could not work out the clay balls for this form.")
-
-    # ---------- cost ----------
-    st.subheader("Cost")
-    saved = load_prices()
-    q = st.columns(4)
-    clay_paid = q[0].number_input("Clay: price paid", 0.0, 10000.0, float(saved.get("clay_paid", 0.0)), step=0.5)
-    clay_g = q[1].number_input("Clay: amount bought (g)", 1.0, 100000.0, float(saved.get("clay_g", 1000.0)), step=10.0)
-    resin_paid = q[2].number_input("Resin: price paid", 0.0, 10000.0, float(saved.get("resin_paid", 0.0)), step=0.5)
-    resin_ml_b = q[3].number_input("Resin: amount bought (ml)", 1.0, 100000.0, float(saved.get("resin_ml", 1000.0)), step=50.0)
-    q = st.columns(4)
-    waste = q[0].number_input("Clay waste (%)", 0.0, 100.0, float(saved.get("waste", 0.0)), step=1.0,
-                              help="Clay lost per press on top of the ball amount.")
-    uses = q[1].number_input("Presses per mould", 1, 100000, int(saved.get("uses", 50)), step=10,
-                             help="How many presses the printed mould is expected to last.")
-    save_prices(dict(clay_paid=clay_paid, clay_g=clay_g, resin_paid=resin_paid, resin_ml=resin_ml_b,
-                     waste=waste, uses=uses))
-    if cb:
-        per_press = 2 if b.get("pair") else 1
-        clay_cost = cb["grams"] * (1 + waste / 100) * clay_paid / clay_g
-        resin_ml = (b["mould"].volume + b["lid"].volume) / 1000.0
-        mould_cost = resin_ml * resin_paid / resin_ml_b
-        mould_share = mould_cost / uses / per_press
-        st.table({
-            "Clay price": f"{clay_paid / clay_g:.4f} per g",
-            "Clay per piece": f"{cb['grams'] * (1 + waste / 100):.2f} g = {clay_cost:.3f}",
-            "Mould set resin": f"{resin_ml:.1f} ml = {mould_cost:.2f}",
-            "Mould share per piece": f"{mould_share:.4f} (over {uses} presses, {per_press} per press)",
-            "Material cost per piece": f"{clay_cost + mould_share:.3f}",
-            "Material cost per pair": f"{2 * (clay_cost + mould_share):.3f}",
-        })
-        st.caption(f"Clay grams use density {dens:g} g/cm3 (approximate, {clay_type.split(' (')[0].lower()}). Weigh one ball to correct. "
-                   "Excludes findings, glaze, power, time.")
-
-    part2 = "Top half" if b.get("two_sided") else "Lid"
-    view = st.radio("3D preview", ["Mould", part2, "Form", "Heightmap"], horizontal=True)
-    if view == "Mould":
-        st.plotly_chart(mesh_figure(b["mould"], "Mould"), width="stretch")
-    elif view == part2:
-        st.plotly_chart(mesh_figure(b["lid"], part2), width="stretch")
-    elif view == "Form":
-        st.plotly_chart(mesh_figure(b["form"], "Form"), width="stretch")
-    else:
-        st.plotly_chart(heightmap_figure(b["H"], b["px"], "Heightmap"), width="stretch")
-
-    d = st.columns(4)
-    if b["svg"]:
-        d[0].download_button("SVG", b["svg"].encode("utf-8"), "curve.svg", "image/svg+xml")
-    d[1].download_button("Form STL", b["form_stl"], "form.stl", "model/stl")
-    d[2].download_button("Mould STL", b["mould_stl"], "mould.stl", "model/stl")
-    d[3].download_button(f"{part2} STL", b["lid_stl"], "top_half.stl" if b.get("two_sided") else "lid.stl", "model/stl")
-
-    def make_zip():
-        buf = io.BytesIO()
-        info = dict(design=b["design"], check=chk)
+# ---------- summary tag ----------
+with summary_box:
+    preset = ui.matching_preset(ss)
+    title = preset or "Your piece"
+    mould_txt = ("Two halves" if two_sided else "Mould + lid") + (", pair" if pair else "")
+    items = []
+    if b and not stale:
+        chk = b["check"]
+        fm = chk.get("form_mm") or []
+        items.append(("Finished size", "\u202f\u00d7\u202f".join(f"{v:.1f}" for v in fm) + " mm" if fm else f"{size:g} mm"))
         if cb:
-            info["clay"] = dict(balls_per_piece=cb["n"], ball_d_mm=round(cb["d_mm"], 2),
-                                cavity_cm3=round(cb["cavity_mm3"] / 1000, 4), clay_cm3=round(cb["clay_mm3"] / 1000, 4),
-                                grams=round(cb["grams"], 3), ball_xy_mm=[[round(v, 2) for v in p] for p in cb["balls"]])
-        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-            if b["svg"]:
-                z.writestr("curve.svg", b["svg"])
-            z.writestr("form.stl", b["form_stl"])
-            z.writestr("mould.stl", b["mould_stl"])
-            z.writestr("top_half.stl" if b.get("two_sided") else "lid.stl", b["lid_stl"])
-            z.writestr("design.json", json.dumps(info, indent=1, default=str))
-        return buf.getvalue()
-
-    if st.checkbox("Prepare zip of everything (STLs, SVG, design.json with equation, settings, clay balls)"):
-        st.download_button("Download zip", make_zip(), "equation_mould.zip", "application/zip")
+            items.append(("Clay per piece", f"{cb['grams']:.2f} g, {cb['n']} balls"))
+        else:
+            items.append(("Clay per piece", f"{chk.get('clay_cm3', 0):.2f} cm³"))
+        resin_set = (b["mould"].volume + b["lid"].volume) / 1000.0
+        items.append(("Resin, mould set", f"{resin_set:.1f} ml"))
+        items.append(("Checks", "All passed" if not n_warn else f"{n_warn} to look at"))
+        if cost and cost["priced"]:
+            items.append(("Material per piece", f"{cost['piece']:.2f}"))
+    else:
+        items += [("Size", f"{size:g} mm"), ("Strand", f"{sw:g}\u202f\u00d7\u202f{sh:g} mm"),
+                  ("Mould", mould_txt), ("Texture", tex_name)]
+    if not b:
+        status, kind = "Not built yet. Next: open <b>5 Build</b> and press Build.", "todo"
+    elif stale:
+        status, kind = "Settings changed since the last build. Press Build in <b>5 Build</b> to update.", "attn"
+    elif b.get("draft"):
+        status, kind = "Draft build. Press Build for print quality before printing.", "attn"
+    elif n_warn:
+        status, kind = (f"Built, with {n_warn} thing{'s' if n_warn > 1 else ''} to look at in <b>5 Build</b>. "
+                        "Files are in <b>6 Clay &amp; export</b>."), "attn"
+    else:
+        status, kind = "Ready to print. Files are in <b>6 Clay &amp; export</b>.", "ready"
+    md(ui.tag_html(title, items, status, kind))

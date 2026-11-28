@@ -27,22 +27,33 @@ Every other symbol is a slider. `pi`, `e`, `E` are constants.
 In `x^2 + y^2 = r^2`, `r` is a slider.
 Sliders start at 1.0, range -5 to 5, step 0.01.
 
+## The steps
+
+The page is a guided flow in six tabs, with the live preview and a summary tag pinned beside them
+(on a phone the preview comes first, then the steps):
+
+1 **Design** (example, equation, sliders) - 2 **Shape** (presets *Earring 25 mm*, *Pendant 40 mm*, *Charm 18 mm*;
+size, strand, hanging loop, rotate / mirror) - 3 **Texture** - 4 **Mould** - 5 **Build** (Build / Draft build, plain-language
+check with a fix for each warning, all measurements, part viewer) - 6 **Clay & export** (clay balls, cost, downloads,
+press guide). The summary tag shows size, clay grams, resin ml and check status, and says what to do next.
+Theme: `.streamlit/config.toml` (light and dark); UI helpers: `ui.py`.
+
 ## Animation
 
-- **Animate changes** (sidebar, on by default): any slider or equation change morphs smoothly from the old plot to the new one. Needs the same number of curve pieces before and after, otherwise it just redraws.
-- **Animate a parameter** (expander under the plot): tick *Show sweep*, pick a parameter, then press Play or drag the slider to watch the shape change live across the parameter's min to max range. Needs internet (loads Plotly from a CDN).
+- **Animate changes** (1 Design > Plot range and detail, on by default): any slider or equation change morphs smoothly from the old plot to the new one. Needs the same number of curve pieces before and after, otherwise it just redraws.
+- **Animate a parameter** (expander under the 2D plot): tick *Show sweep*, pick a parameter, then press Play or drag the slider to watch the shape change live across the parameter's min to max range. Needs internet (loads Plotly from a CDN).
 
 ## 3D / 2D view
 
-The top of the page opens on the **3D model**: a live preview of the pressed form. Drag to rotate, scroll to zoom, double-click to reset. Switch to **2D plot** with the toggle above it (the animated equation plot and the parameter sweep live there). It uses a coarse pixel so it stays fast; Build gives print quality. After a Build, the 3D preview further down also shows the mould, top half or lid.
+The preview opens on the **3D model**: a live preview of the pressed form. Drag to rotate, scroll to zoom, double-click to reset. Switch to **2D plot** with the toggle above it (the animated equation plot and the parameter sweep live there). It uses a coarse pixel so it stays fast; Build gives print quality. After a Build, 5 Build also shows the mould, top half or lid.
 
 ## Raised texture
 
-Pick a **Pattern** under *Raised texture* (dots, ridges, crosshatch, waves, rings, scales, stipple) to add a slightly raised design on the strand, which catches paint and light. Sliders: height (0.02-1 mm, 0.1-0.3 is subtle), spacing (0.3-5 mm), feature size, pattern angle, and a seed for stipple. It shows live in the 3D view and is carved into the mould. Use a wide strand (4-6 mm) so the pattern is visible; spacing under 0.3 mm will not print or press. The Check table warns if the texture walls are too steep to release.
+Pick a **Pattern** in 3 Texture (dots, ridges, crosshatch, waves, rings, scales, stipple) to add a slightly raised design on the strand, which catches paint and light. Sliders: height (0.02-1 mm, 0.1-0.3 is subtle), spacing (0.3-5 mm), feature size, pattern angle, and a seed for stipple. It shows live in the 3D view and is carved into the mould. Use a wide strand (4-6 mm) so the pattern is visible; spacing under 0.3 mm will not print or press. The Check table warns if the texture walls are too steep to release.
 
 ![texture samples](../docs/texture-samples.png)
 
-## Make it
+## Shape, mould and build options
 
 - **Form type**: Full 3D (default) = bottom half + top half pressed together, piece domed both sides. Flat back = one mould + flat lid.
 - **Alignment pins**: 3 pins on the top half / lid, sockets in the mould. One pin is 1 mm bigger so parts cannot go together backwards. Mould face stays flat for blade shaving.
@@ -87,7 +98,7 @@ Enter clay price paid + grams bought, resin price paid + ml bought, presses per 
 
 ## Pressing and releasing (polymer clay, FIMO Soft)
 
-Also in the app under Make it > "How to press and release".
+Also in the app under 6 Clay & export > "How to press, bake and release".
 
 - Dust the mould with cornstarch or wet it with water. Chill clay and mould 10-15 min. Press firmly, trim flash flat.
 - Pop the piece out of the resin mould **before baking** (printed resin may soften at baking temperature).
