@@ -1,18 +1,16 @@
 """Equation playground: type an equation, tweak parameters, build SVG / STL."""
 import json
 
-import numpy as np
-import plotly.graph_objects as go
-import streamlit as st
-
-import core
 import dataclasses
 import io
 import pathlib
+import time
 import types
 import zipfile
-import geometry as geo
-import clay
+
+import streamlit as st
+
+import loader
 
 EXAMPLES = {
     "explicit": "y = a sin(b x)",
@@ -20,11 +18,31 @@ EXAMPLES = {
     "parametric": "x = a cos(t) + cos(b t), y = a sin(t) - sin(b t)",
     "polar": "r = a + b cos(k theta)",
     "surface": "z = a sin(x) cos(y)",
+    "Rupert drop, solid": "z = sqrt((5a*sqrt((y+5)/10)*sqrt((5-y)/10)*(exp(-(4k*(y+5)/10)^2)+0.07c))^2 - (x - 1.5b*((y+5)/10)^2)^2)",
+    "Rupert drop, outline": "x = 2.5a*sin(t)*(exp(-(2k*(1-cos(t)))^2)+0.07c) + 1.5b*((1-cos(t))/2)^2, y = -5*cos(t)",
 }
 EXAMPLE_ORDER = list(EXAMPLES)
 
 st.set_page_config(page_title="Equation playground", layout="wide")
 ss = st.session_state
+
+# loading screen first, then the slow imports (sympy, scipy, trimesh, plotly) behind it
+_splash = st.empty()
+_t0 = time.time()
+if not ss.get("loaded"):
+    with _splash.container():
+        loader.show("Loading equation playground")
+import numpy as np  # noqa: E402
+import plotly.graph_objects as go  # noqa: E402
+
+import clay  # noqa: E402
+import core  # noqa: E402
+import geometry as geo  # noqa: E402
+
+if not ss.get("loaded"):
+    time.sleep(max(0.0, loader.MIN_SHOW_S - (time.time() - _t0)))  # no half-second flash on fast machines
+ss["loaded"] = True
+_splash.empty()
 ss.setdefault("text", EXAMPLES["polar"])
 ss.setdefault("pstore", {})  # name -> dict(v, lo, hi, step)
 
@@ -157,7 +175,7 @@ def mesh_figure(mesh, title, target_faces=150000):
                               lighting=dict(ambient=0.45, diffuse=0.9, specular=0.25, roughness=0.6),
                               lightposition=dict(x=-200, y=300, z=400)))
     fig.update_layout(height=560, margin=dict(l=0, r=0, t=30, b=0), title=title,
-                      scene=dict(aspectmode="data", camera=dict(eye=dict(x=0.0, y=-1.3, z=1.9))))
+                      scene=dict(aspectmode="data", camera=dict(eye=dict(x=0.0, y=-1.7, z=2.5))))
     return fig
 
 
@@ -165,7 +183,7 @@ def mesh_figure(mesh, title, target_faces=150000):
 with st.sidebar:
     st.title("Equation playground")
     st.selectbox("Example", EXAMPLE_ORDER, key="example", on_change=_on_example,
-                 format_func=lambda k: f"{k}: {EXAMPLES[k]}", index=3)
+                 format_func=lambda k: f"{k}: {EXAMPLES[k]}"[:48], index=3)
     st.text_area("Equation", key="text", height=90,
                  help="Parts separated by , ; or newline. Use ^ for power.")
     n_samples = st.number_input("Samples n", 50, 5000, 800, step=50)
@@ -243,7 +261,15 @@ with c2:
     loop_h = st.number_input("Loop height (mm)", 0.5, 10.0, 1.5, step=0.1, disabled=not loop)
     rot = st.slider("Rotate shape (deg)", -180.0, 180.0, 0.0, step=1.0, help="2D kinds. Turns the shape before the loop is placed.")
     flip = st.checkbox("Mirror shape left-right", value=False)
-    relief = st.number_input("Relief (mm, surface)", 0.5, 20.0, 3.0, step=0.5)
+    true_scale = st.checkbox("Surface: true-scale height", value=True,
+                             help="Height keeps the equation's proportions, so a revolved shape stays round. Off: use Relief below.")
+    relief = st.number_input("Relief (mm, surface)", 0.5, 20.0, 3.0, step=0.5, disabled=true_scale)
+    if true_scale and res.kind == "surface":
+        ok = np.isfinite(res.Z)
+        if ok.any():
+            ext = max(np.ptp(res.X[ok]), np.ptp(res.Y[ok]))
+            relief = float(np.clip(np.ptp(res.Z[ok]) * size / max(ext, 1e-9), 0.8, 30.0))
+            st.caption(f"Height {relief:.1f} mm per half.")
     base = st.number_input("Base plate (mm)", 0.0, 5.0, 0.0, step=0.2)
 with c3:
     st.subheader("Mould")
@@ -283,7 +309,10 @@ bc = st.columns([1, 1, 3])
 do_draft = bc[0].button("Draft build", help="Fast look: 0.1 mm pixel. Not for printing.")
 do_final = bc[1].button("Build", type="primary", help="Print quality at the Pixel size set above.")
 if do_draft or do_final:
-    with st.spinner("Building (draft about 5 s, final 10-25 s)..."):
+    _wait = st.empty()
+    with _wait.container():
+        loader.show("Building draft, about 10 s" if do_draft else "Building mould, about 25 s", height=420)
+    if True:
         try:
             bpx = max(px, 0.1) if do_draft else px
             fo = dataclasses.replace(form_opt, px=bpx)
@@ -300,6 +329,8 @@ if do_draft or do_final:
             st.error(str(e))
         except Exception as e:
             st.error(f"build failed: {e}")
+        finally:
+            _wait.empty()
 
 b = ss.get("build")
 if b:
