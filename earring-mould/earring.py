@@ -1,0 +1,204 @@
+"""Flowing-strands earring: open-face press mould generator.
+Strands = raised domed ridges with over/under weave at crossings, flat back.
+Outputs heightmap (earring positive) and mould block (cavity = negative)."""
+import sys, json, numpy as np
+from scipy.interpolate import splprep, splev
+from scipy.spatial import cKDTree
+from shapely.geometry import LineString
+sys.path.insert(0, '.')
+from strands import STRANDS
+
+P = dict(
+  height_mm = 40.0,   # sketch top->bottom tip, mm (GUESS)
+  r_mid  = 0.70,      # strand half-width mid-length (1.4 mm wide) (GUESS)
+  r_end  = 0.38,      # half-width at free ends
+  h_base = 1.5,       # strand thickness, mm
+  h_end  = 0.9,       # thickness at free ends
+  weave_up = 0.55,    # over-strand rise at crossing
+  weave_dn = 0.45,    # under-strand dip at crossing
+  weave_sig = 1.3,    # bump length (sigma, mm along strand)
+  draft  = 10.0,      # min side-wall draft, deg
+  ring_od = 4.4, ring_id = 1.8,  # hanging loop (GUESS)
+  px = 0.035,         # grid = Mars 5 XY pixel
+  wall = 3.0,         # resin below deepest cavity point
+  margin = 4.0, gap = 1.0,       # block edge / between cavity tiles (tile already has pad)
+  pad = 4.0,          # space around earring inside its tile (holds gutter)
+  # --- excess-clay shunt ---
+  land = 0.8,         # flat cut-off land around strands; lid bottoms out here
+  gutter_w = 1.6, gutter_d = 0.8,  # outer flash gutter
+  pocket_land = 0.6,  # land inside enclosed openwork gaps; rest of gap = relief pocket
+  pocket_min = 1.0,   # mm^2: smaller pockets skipped (e.g. loop hole)
+  vent_w = 1.2,       # vents: gutter -> block edge, 4 per cavity
+  # --- press lid ---
+  lid_t = 3.0, pin_r = 1.5, key_r = 2.0, pin_h = 3.0, clear = 0.15, pin_in = 3.5,
+)
+for a in sys.argv[1:]:
+    k, v = a.split('='); P[k] = float(v)
+
+src_px = [p for s in STRANDS.values() for p in s]
+ys = [p[1] for p in src_px]; S = P['height_mm'] / (max(ys) - min(ys))
+def to_mm(pts):  # y up, origin at sketch top-left of bbox
+    return np.array([(x * S, (min(ys) - y) * S) for x, y in pts])
+
+def smooth(pts, n_per_mm=100):
+    tck, _ = splprep(pts.T, s=len(pts) * 0.02, k=3)
+    L = np.sum(np.linalg.norm(np.diff(pts, axis=0), axis=1))
+    u = np.linspace(0, 1, max(50, int(L * n_per_mm)))
+    return np.array(splev(u, tck)).T
+
+curves = {k: smooth(to_mm(v)) for k, v in STRANDS.items()}
+# S7 is the return stroke of S3's bottom tip: join so the tip stays sharp
+curves['S3'] = np.vstack([curves['S3'], curves['S7'][::-1][1:]]); del curves['S7']
+def arclen(c): return np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(c, axis=0), axis=1))])
+
+# --- crossings & over/under ---
+names = list(curves); cross = []
+for i, a in enumerate(names):
+    for b in names[i+1:]:
+        la, lb = LineString(curves[a]), LineString(curves[b])
+        g = la.intersection(lb)
+        pts = [g] if g.geom_type == 'Point' else list(getattr(g, 'geoms', []))
+        for p in pts:
+            if p.geom_type != 'Point': continue
+            sa, sb = la.project(p), lb.project(p)
+            # skip tip-merges (ends converge at bottom)
+            if min(sa, la.length - sa, sb, lb.length - sb) < 1.5: continue
+            cross.append([a, b, sa, sb, p.y])
+cross.sort(key=lambda c: -c[4])  # top to bottom
+last = {n: None for n in names}; bumps = {n: [] for n in names}
+for a, b, sa, sb, y in cross:
+    # alternate: strand that went under last time goes over now
+    a_over = (last[a] != 'over') if last[a] is not None else (last[b] == 'over' if last[b] is not None else True)
+    over, under = (a, b) if a_over else (b, a)
+    so, su = (sa, sb) if a_over else (sb, sa)
+    bumps[over].append((so, +P['weave_up'])); bumps[under].append((su, -P['weave_dn']))
+    last[over], last[under] = 'over', 'under'
+print('crossings', len(cross))
+
+def strand_profile(c, nm):
+    s = arclen(c); L = s[-1]; t = s / L
+    taper = np.minimum(1, np.minimum(t, 1 - t) / 0.18) ** 0.6  # ends taper over 18% length
+    r = P['r_end'] + (P['r_mid'] - P['r_end']) * taper
+    h = P['h_end'] + (P['h_base'] - P['h_end']) * taper
+    for sc, dh in bumps[nm]:
+        h = h + dh * np.exp(-0.5 * ((s - sc) / P['weave_sig']) ** 2)
+    return r, np.maximum(h, 0.6)
+
+# hanging ring above S3 top tip
+c3 = curves['S3']; tip = c3[0]
+rc = (P['ring_od'] + P['ring_id']) / 4; rw = (P['ring_od'] - P['ring_id']) / 4
+ctr = tip + np.array([0, rc + rw * 0.2])
+th = np.linspace(0, 2*np.pi, 2000); ring = ctr + rc * np.c_[np.cos(th), np.sin(th)]
+
+def heightmap(mirror=False):
+    allp = np.vstack(list(curves.values()) + [ring])
+    lo = allp.min(0) - P['pad']; hi = allp.max(0) + P['pad']
+    xs = np.arange(lo[0], hi[0], P['px']); yv = np.arange(lo[1], hi[1], P['px'])
+    X, Y = np.meshgrid(xs, yv); Q = np.c_[X.ravel(), Y.ravel()]
+    H = np.zeros(len(Q)); tanw = np.tan(np.radians(90 - P['draft']))
+    items = [(curves[n], *strand_profile(curves[n], n)) for n in names]
+    items.append((ring, np.full(len(ring), rw), np.full(len(ring), P['h_base'])))
+    for c, r, h in items:
+        d, idx = cKDTree(c).query(Q, distance_upper_bound=P['r_mid'] + 0.05)
+        ok = np.isfinite(d); d = d[ok]; rr = r[idx[ok]]; hh = h[idx[ok]]
+        q = np.clip(d / rr, 0, 1)
+        z = np.minimum(hh * np.sqrt(1 - q**2), (rr - d) * tanw)
+        z = np.where(d < rr, z, 0)
+        H[ok] = np.maximum(H[ok], z)
+    H = H.reshape(X.shape)
+    if mirror: H = H[:, ::-1]
+    return H
+
+def grid_solid(Z, px, z0=0.0):
+    """Closed mesh: top surface Z (ny,nx) over grid, flat bottom at z0."""
+    ny, nx = Z.shape
+    xs = np.arange(nx) * px; ys = np.arange(ny) * px
+    X, Y = np.meshgrid(xs, ys)
+    top = np.c_[X.ravel(), Y.ravel(), Z.ravel()]
+    bot = np.c_[X.ravel(), Y.ravel(), np.full(nx*ny, z0)]
+    V = np.vstack([top, bot]); N = nx*ny
+    id_ = np.arange(N).reshape(ny, nx)
+    a, b, c, d = id_[:-1,:-1].ravel(), id_[:-1,1:].ravel(), id_[1:,1:].ravel(), id_[1:,:-1].ravel()
+    F = [np.c_[a,b,c], np.c_[a,c,d]]
+    # bottom: 2 tris using corners only
+    c00, c01, c11, c10 = N+id_[0,0], N+id_[0,-1], N+id_[-1,-1], N+id_[-1,0]
+    edge_pts = []
+    border = [id_[0,:], id_[:,-1], id_[-1,::-1], id_[::-1,0]]
+    for e in border:  # side walls: strip between top edge and bottom edge
+        t0, t1 = e[:-1], e[1:]
+        F += [np.c_[t1, t0, t0+N], np.c_[t1, t0+N, t1+N]]
+    # bottom fan via border ring (keeps manifold with wall vertices)
+    ring_b = np.concatenate([e[:-1] for e in border]) + N
+    ctr = len(V); V = np.vstack([V, [[xs[-1]/2, ys[-1]/2, z0]]])
+    F.append(np.c_[np.roll(ring_b, -1), ring_b, np.full(len(ring_b), ctr)])
+    return V, np.vstack(F)
+
+
+def shunt(H):
+    """Relief depth map for one cavity tile: outer gutter + vents + pockets in enclosed gaps."""
+    from scipy import ndimage
+    px = P['px']; M = H > 0
+    dist = ndimage.distance_transform_edt(~M) * px
+    lab, n = ndimage.label(~M)
+    outside = set(np.unique(np.r_[lab[0], lab[-1], lab[:, 0], lab[:, -1]])) - {0}
+    R = np.zeros_like(H)
+    out = np.isin(lab, list(outside))
+    R[out & (dist > P['land']) & (dist <= P['land'] + P['gutter_w'])] = P['gutter_d']
+    npk = 0; pvol = 0
+    for i in range(1, n + 1):
+        if i in outside: continue
+        pk = (lab == i) & (dist > P['pocket_land'])
+        if pk.sum() * px * px < P['pocket_min']: continue
+        R[pk] = P['gutter_d']; npk += 1
+    # vents from gutter to tile edge on centre lines
+    ny, nx = H.shape; hw = int(P['vent_w'] / px / 2)
+    cy, cx = ny // 2, nx // 2
+    V = np.zeros_like(M)
+    V[cy-hw:cy+hw, :] = True; V[:, cx-hw:cx+hw] = True
+    R[V & out & (dist > P['land'] + P['gutter_w'] * 0.5)] = P['gutter_d']
+    return R, npk
+
+if __name__ == '__main__':
+    import trimesh, fast_simplification
+    HL = heightmap(False); HR = heightmap(True)
+    RL, npk = shunt(HL); RR = RL[:, ::-1]
+    dep = HL.max(); T = dep + P['wall']; px = P['px']
+    m = int(P['margin'] / px); g = int(P['gap'] / px)
+    ny, nx = HL.shape
+    Zb = np.full((ny + 2*m, 2*nx + g + 2*m), T)
+    Zb[m:m+ny, m:m+nx] -= HL + RL; Zb[m:m+ny, m+nx+g:m+2*nx+g] -= HR + RR
+    # vents: carry centre-line vents across the margins / gap to the block edge
+    hw = int(P['vent_w'] / px / 2); cy = m + ny // 2
+    for x0, x1 in [(0, m), (m+nx, m+nx+g), (m+2*nx+g, Zb.shape[1])]:
+        Zb[cy-hw:cy+hw, x0:x1] = T - P['gutter_d']
+    for cx in [m + nx//2, m + nx + g + nx//2]:
+        Zb[:m, cx-hw:cx+hw] = T - P['gutter_d']; Zb[m+ny:, cx-hw:cx+hw] = T - P['gutter_d']
+    # pin sockets (mould) / pins (lid) at 3 corners; key (bigger) at one; 4th empty
+    BY, BX = Zb.shape; W, Hh = BX*px, BY*px; pi_ = P['pin_in']
+    pins = [((pi_, pi_), P['key_r']), ((W-pi_, pi_), P['pin_r']), ((W-pi_, Hh-pi_), P['pin_r'])]
+    yy, xx = np.mgrid[0:BY, 0:BX] * px
+    Zl = np.full_like(Zb, P['lid_t'])
+    for (cx_, cy_), r in pins:
+        d = np.hypot(xx - cx_, yy - cy_)
+        Zb[d <= r + P['clear']] = T - (P['pin_h'] + 0.3)
+        tip = np.clip((r - d) / 0.4, 0, 1)          # 0.4 mm chamfer on pin tip
+        Zl = np.where(d <= r, P['lid_t'] + P['pin_h'] - 0.4 + 0.4*tip, Zl)
+    Zl = Zl[:, ::-1]   # lid is flipped onto the mould: mirror so pins meet sockets
+    def save(V, F, fn, target):
+        target = min(target, len(F))
+        V2, F2 = fast_simplification.simplify(V.astype(np.float32), F.astype(np.int32), target_reduction=1 - target/len(F))
+        key = np.sort(F2, axis=1); _, inv, cnt = np.unique(key, axis=0, return_inverse=True, return_counts=True)
+        F2 = F2[cnt[inv.ravel()] == 1]
+        tm = trimesh.Trimesh(V2, F2, process=True)
+        if tm.volume < 0: tm.invert()
+        tm.export(fn); return tm
+    mould = save(*grid_solid(Zb, px), 'earring_mould_pair.stl', 700_000)
+    lid = save(*grid_solid(Zl, px), 'earring_lid.stl', 60_000)
+    np.save('HL.npy', HL); np.save('Zb.npy', Zb); np.save('Zl.npy', Zl)
+    vol = float(HL.sum()) * px**2 / 1000; rvol = float(RL.sum()) * px**2 / 1000
+    info = dict(params=P, crossings=len(cross), pockets=npk, earring_bbox_mm=None,
+                max_thick_mm=round(float(dep),2), block_mm=[round(W,1), round(Hh,1), round(T,2)],
+                mould_watertight=mould.is_watertight, lid_watertight=lid.is_watertight,
+                resin_ml_mould=round(mould.volume/1000,1), resin_ml_lid=round(lid.volume/1000,1),
+                clay_cm3_each=round(vol,3), relief_cm3_each=round(rvol,3))
+    print(json.dumps({k:v for k,v in info.items() if k!='params'}, indent=1)); json.dump(info, open('info.json','w'), indent=1)

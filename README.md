@@ -68,3 +68,12 @@ Symbols other than the axes (`x y z t theta r` as the kind needs) become sliders
 cd equation-playground
 python -m pytest
 ```
+
+## Mould sets
+
+Ready-to-print STLs plus the scripts that make them. Each folder has a `USE_NOTE`.
+
+- [`d6-press-mould/`](d6-press-mould/) – d6 dice moulds (OpenSCAD), 10/12/16 mm, single and 4-up
+- [`earring-mould/`](earring-mould/) – earring mould generator, v1–v6
+- [`spiral-earring-mould/`](spiral-earring-mould/) – spiral earring mould, v1–v2
+- [`water-math-earrings/`](water-math-earrings/) – water/maths concept earrings (Kelvin)
