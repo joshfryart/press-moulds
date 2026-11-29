@@ -8,19 +8,13 @@ import inspect
 import io
 import json
 import pathlib
+import time
 import types
 import zipfile
 
-import numpy as np
-import plotly.graph_objects as go
 import streamlit as st
 
-import anim
-import clay
-import core
-import geometry as geo
-import texture
-import ui
+import loader
 
 EXAMPLES = {
     "explicit": "y = a sin(b x)",
@@ -28,19 +22,42 @@ EXAMPLES = {
     "parametric": "x = a cos(t) + cos(b t), y = a sin(t) - sin(b t)",
     "polar": "r = a + b cos(k theta)",
     "surface": "z = a sin(x) cos(y)",
+    "Rupert drop, solid": "z = sqrt((5a*sqrt((y+5)/10)*sqrt((5-y)/10)*(exp(-(4k*(y+5)/10)^2)+0.07c))^2 - (x - 1.5b*((y+5)/10)^2)^2)",
+    "Rupert drop, outline": "x = 2.5a*sin(t)*(exp(-(2k*(1-cos(t)))^2)+0.07c) + 1.5b*((1-cos(t))/2)^2, y = -5*cos(t)",
 }
 EXAMPLE_ORDER = list(EXAMPLES)
 STEPS = ["1 Design", "2 Shape", "3 Texture", "4 Mould", "5 Build", "6 Clay & export"]
 
 st.set_page_config(page_title="Equation playground", layout="wide")
 ss = st.session_state
+
+# loading screen first, then the slow imports (sympy, scipy, trimesh, plotly) behind it
+_splash = st.empty()
+_t0 = time.time()
+if not ss.get("loaded"):
+    with _splash.container():
+        loader.show("Loading equation playground")
+import numpy as np  # noqa: E402
+import plotly.graph_objects as go  # noqa: E402
+
+import clay  # noqa: E402
+import core  # noqa: E402
+import geometry as geo  # noqa: E402
+import anim  # noqa: E402
+import texture  # noqa: E402
+import ui  # noqa: E402
+
+if not ss.get("loaded"):
+    time.sleep(max(0.0, loader.MIN_SHOW_S - (time.time() - _t0)))  # no half-second flash on fast machines
+ss["loaded"] = True
+_splash.empty()
 ss.setdefault("text", EXAMPLES["polar"])
 ss.setdefault("pstore", {})  # name -> dict(v, lo, hi, step)
 
 # Keyed settings and their defaults. Widgets read these through their key (no value= argument), so
 # presets can set them and a control that is hidden for the current kind keeps its value.
 DEFAULTS = dict(
-    size=40.0, sw=1.8, sh=1.2, draft=20.0, px=0.05, relief=3.0, base=0.0,
+    size=40.0, sw=1.8, sh=1.2, draft=20.0, px=0.05, relief=3.0, true_scale=True, base=0.0,
     loop_on=True, loop_auto=True, loop_angle=90.0, loop_shift=0.0, loop_od=5.0, loop_id=1.8, loop_h=1.5,
     rot=0.0, flip=False,
     tex_h=0.15, tex_p=0.8, tex_f=0.5, tex_a=0.0, tex_seed=1,
@@ -267,7 +284,7 @@ with ctrl_col:
 with T[0]:
     md('<p class="ep-lede">Pick an example or type your own equation. The preview follows every change.</p>')
     st.selectbox("Start from an example", EXAMPLE_ORDER, key="example", on_change=_on_example,
-                 format_func=lambda k: f"{k.capitalize()}: {EXAMPLES[k]}", index=3)
+                 format_func=lambda k: f"{k.capitalize()}: {EXAMPLES[k]}"[:48], index=3)
     st.text_area("Equation", key="text", height=90,
                  help="Separate parts with a comma, semicolon or new line. Use ^ for powers, e.g. x^2. "
                       "Kinds: y = f(x), f(x, y) = g(x, y), x = f(t), y = g(t), r = f(theta), z = f(x, y).")
@@ -383,9 +400,19 @@ with T[1]:
     sh = s2.number_input("Strand height (mm)", 0.3, 10.0, step=0.1, key="sh",
                          help="How thick the clay line is. About 2 mm suits polymer clay.")
     if is_surface:
-        st.info("Surface height is normalised to Relief; amplitude only changes the shape, not the height.")
-        relief = st.number_input("Relief (mm, surface)", 0.5, 20.0, step=0.5, key="relief",
-                                 help="Height of the surface piece.")
+        true_scale = st.checkbox("True-scale height", key="true_scale",
+                                 help="Height keeps the equation's proportions, so a revolved shape stays round. "
+                                      "Off: height is normalised to Relief.")
+        relief = st.number_input("Relief (mm, surface)", 0.5, 20.0, step=0.5, key="relief", disabled=true_scale,
+                                 help="Height of the surface piece when true-scale height is off.")
+        if true_scale:
+            ok = np.isfinite(res.Z)
+            if ok.any():
+                ext = max(np.ptp(res.X[ok]), np.ptp(res.Y[ok]))
+                relief = float(np.clip(np.ptp(res.Z[ok]) * size / max(ext, 1e-9), 0.8, 30.0))
+                st.caption(f"Height {relief:.1f} mm per half.")
+        else:
+            st.info("Height is normalised to Relief; amplitude only changes the shape, not the height.")
     else:
         relief = ss["relief"]
 
@@ -519,7 +546,10 @@ with build_actions:
     do_draft = bc[1].button("Draft build", help="Fast look at 0.1 mm pixel (about 5 s). Not for printing.")
 if do_draft or do_final:
     with build_actions:
-        with st.spinner("Building the mould (draft about 5 s, full quality 10-25 s)..."):
+        _wait = st.empty()
+        with _wait.container():
+            loader.show("Building draft, about 10 s" if do_draft else "Building mould, about 25 s", height=420)
+        if True:
             try:
                 bpx = max(px, 0.1) if do_draft else px
                 fo = dataclasses.replace(form_opt, px=bpx)
@@ -543,6 +573,8 @@ if do_draft or do_final:
                 st.error(str(e))
             except Exception:
                 st.error("Build failed. Try a different size, pixel or wall setting.")
+            finally:
+                _wait.empty()
 
 b = ss.get("build")
 stale = bool(b) and b["key"] != key

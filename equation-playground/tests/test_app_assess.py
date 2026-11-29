@@ -33,6 +33,10 @@ def test_surface_note_and_loop_disabled(tmp_path):
     assert not _by_label(at.checkbox, "Hanging loop").disabled
     at.text_area[0].set_value("z = a sin(x) cos(y)").run()
     assert not at.exception
+    assert _by_label(at.number_input, "Relief (mm, surface)").disabled  # true-scale height on by default
+    assert any("mm per half" in c.value for c in at.caption)
+    _by_label(at.checkbox, "True-scale height").uncheck().run()
+    assert not _by_label(at.number_input, "Relief (mm, surface)").disabled
     assert any("normalised to Relief" in i.value for i in at.info)
     assert _by_label(at.checkbox, "Hanging loop").disabled
 

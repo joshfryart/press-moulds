@@ -90,6 +90,17 @@ Enter clay price paid + grams bought, resin price paid + ml bought, presses per 
 - Loop od 5.0 mm, hole 1.8 mm.
 - Pins 3.0 mm dia, 2.0 mm high, 0.15 mm clearance.
 
+## Loading screen
+
+At start and during every build: 3D surfaces morph into one another, formula shown under each. `loader.py`. Start screen stays at least 3 s (`MIN_SHOW_S`, set 0 to drop).
+
+## Rupert drop presets
+
+In the Example list. Sliders: `a` bulb width, `k` how fast it necks down, `c` tail thickness, `b` tail curl.
+
+- **Solid**: `z = sqrt((5a*sqrt((y+5)/10)*sqrt((5-y)/10)*(exp(-(4k*(y+5)/10)^2)+0.07c))^2 - (x - 1.5b*((y+5)/10)^2)^2)`. Round in section with "True-scale height" on (step 2 Shape). No loop (surface kind).
+- **Outline**: `x = 2.5a*sin(t)*(exp(-(2k*(1-cos(t)))^2)+0.07c) + 1.5b*((1-cos(t))/2)^2, y = -5*cos(t)`. Strand outline, with loop.
+
 ## Limits
 
 - No inequalities. No ODEs or derivatives.

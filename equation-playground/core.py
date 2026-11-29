@@ -495,7 +495,7 @@ def sample(spec: Spec, params: dict[str, float], domain: dict[str, tuple[float, 
             lines, closed = _implicit(spec, pv, dom, min(n, 400), warns)
 
         elif spec.kind == "surface":
-            m = max(min(n, 150), 2)
+            m = max(min(n, 400), 2)
             xs = np.linspace(*dom["x"], m)
             ys = np.linspace(*dom["y"], m)
             X, Y = np.meshgrid(xs, ys)
