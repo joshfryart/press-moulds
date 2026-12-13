@@ -47,6 +47,19 @@ Theme: `.streamlit/config.toml` (light and dark); UI helpers: `ui.py`.
 
 The preview opens on the **3D model**: a live preview of the pressed form. Drag to rotate, scroll to zoom, double-click to reset. Switch to **2D plot** with the toggle above it (the animated equation plot and the parameter sweep live there). It uses a coarse pixel so it stays fast; Build gives print quality. After a Build, 5 Build also shows the mould, top half or lid.
 
+## 7 Hand press (v5 / v5b)
+
+Makes a design **face plate** for the one-push handheld cut-and-eject press (stamp-cutter v5 / v5b, disc die).
+Any equation kind works: surfaces become a relief field, curves become lines of the chosen width.
+
+- Options: Raised / Carved, relief height 0.2-0.8 mm, pattern size, rotate, mirror, line width (curves), pixel.
+- Output: `face_<name>.stl`, already in print orientation (back down, design up). About 4.5 ml.
+- Pendant: 28 x 32.8 mm, 7.0 thick at the rim, rim bead and flat bail like the math pendants. Sheet size is shown.
+- Fit: geometry copied from `stamp-cutter/v5b/build_v5.py` (face gap 0.20, post thread M6.6 x 1.5, pin hole, back cone).
+  v5b faces also fit v5 dies (same bore). `tests/test_hand_press.py` checks 0 overlap with the die over the full 7.8 stroke and with the post.
+- Optional: die + post STLs (same for every design) and a set zip. Handle and plunger: use the v5 files.
+- Code: `hand_press.py` (geometry), `hand_press_ui.py` (tab), `hand_press_disc.json` (die bore outline + pin). Needs `manifold3d`, `shapely`.
+
 ## Raised texture
 
 Pick a **Pattern** in 3 Texture (dots, ridges, crosshatch, waves, rings, scales, stipple) to add a slightly raised design on the strand, which catches paint and light. Sliders: height (0.02-1 mm, 0.1-0.3 is subtle), spacing (0.3-5 mm), feature size, pattern angle, and a seed for stipple. It shows live in the 3D view and is carved into the mould. Use a wide strand (4-6 mm) so the pattern is visible; spacing under 0.3 mm will not print or press. The Check table warns if the texture walls are too steep to release.

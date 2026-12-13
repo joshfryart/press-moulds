@@ -22,7 +22,7 @@ def _by_label(items, label):
 def test_steps_in_order_and_summary_before_build():
     at = _app()
     assert not at.exception
-    assert [t.label for t in at.tabs] == ["1 Design", "2 Shape", "3 Texture", "4 Mould", "5 Build", "6 Clay & export"]
+    assert [t.label for t in at.tabs] == ["1 Design", "2 Shape", "3 Texture", "4 Mould", "5 Build", "6 Clay & export", "7 Hand press"]
     tag = _tag(at)
     assert "Not built yet" in tag and "5 Build" in tag and "40 mm" in tag
     # step 6 explains what it needs instead of showing empty controls
@@ -100,3 +100,12 @@ def test_theme_tokens_meet_contrast():
             for bg in ("bg", "panel", "raised"):
                 assert ui.contrast(t[fg], t[bg]) >= 4.5, (fg, bg)
         assert ui.contrast(t["warn"], t["warn_soft"]) >= 4.5
+
+
+def test_hand_press_tab_builds_face_plate():
+    at = _app(timeout=300)
+    assert not at.get("download_button")
+    _by_label(at.button, "Build face plate")[0].click().run()
+    assert not at.exception and not at.error
+    assert len(at.get("download_button")) == 1          # face plate STL
+    assert any("Roll the clay to" in str(t.value) for t in at.table)
