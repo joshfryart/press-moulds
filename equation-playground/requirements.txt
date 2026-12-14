@@ -7,3 +7,5 @@ streamlit
 trimesh
 fast-simplification
 pytest
+manifold3d>=3.0
+shapely>=2.0

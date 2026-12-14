@@ -26,7 +26,7 @@ EXAMPLES = {
     "Rupert drop, outline": "x = 2.5a*sin(t)*(exp(-(2k*(1-cos(t)))^2)+0.07c) + 1.5b*((1-cos(t))/2)^2, y = -5*cos(t)",
 }
 EXAMPLE_ORDER = list(EXAMPLES)
-STEPS = ["1 Design", "2 Shape", "3 Texture", "4 Mould", "5 Build", "6 Clay & export"]
+STEPS = ["1 Design", "2 Shape", "3 Texture", "4 Mould", "5 Build", "6 Clay & export", "7 Hand press"]
 
 st.set_page_config(page_title="Equation playground", layout="wide")
 ss = st.session_state
@@ -46,6 +46,7 @@ import geometry as geo  # noqa: E402
 import anim  # noqa: E402
 import texture  # noqa: E402
 import ui  # noqa: E402
+import hand_press_ui  # noqa: E402
 
 if not ss.get("loaded"):
     time.sleep(max(0.0, loader.MIN_SHOW_S - (time.time() - _t0)))  # no half-second flash on fast machines
@@ -738,6 +739,10 @@ with T[5]:
 
     with st.expander("How to press, bake and release"):
         st.markdown(PRESS_GUIDE)
+
+# ---------- 7 Hand press (v5 / v5b face plate) ----------
+with T[6]:
+    hand_press_ui.render(res, ss["text"], md, plot, mesh_figure, heightmap_figure, ui)
 
 # ---------- live preview (pinned beside the steps) ----------
 with preview_box:
