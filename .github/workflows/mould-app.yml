@@ -54,7 +54,21 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Fixed signing key (repo secrets MOULD_KEYSTORE_B64 and MOULD_KEYSTORE_PASS)
+        env:
+          KEYSTORE_B64: ${{ secrets.MOULD_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/mouldmaker.jks"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/mouldmaker.jks" >> "$GITHUB_ENV"
+            echo "SIGNED=fixed" >> "$GITHUB_ENV"
+          else
+            echo "No fixed key yet: debug-signed test build."
+          fi
+
       - name: Build APK
+        env:
+          KEYSTORE_PASS: ${{ secrets.MOULD_KEYSTORE_PASS }}
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon assembleRelease
@@ -73,3 +87,16 @@ jobs:
           gh release create "mould-maker-draft-${{ github.run_number }}" mould-maker-*.apk shots/* --draft \
             --title "Mould Maker 0.1.${{ github.run_number }} (test build)" \
             --notes "Built from ${{ github.sha }} on ${{ github.ref_name }}. Debug-key signed test build." --target "${{ github.sha }}"
+
+      - name: Publish update (main only, fixed key only)
+        if: github.ref == 'refs/heads/main' && env.SIGNED == 'fixed'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          N=${{ github.run_number }}
+          cp mould-maker-0.1.$N.apk mould-maker.apk
+          printf '{"code": %s, "version": "0.1.%s"}\n' "$N" "$N" > version.json
+          gh release create "mould-maker-v0.1.$N" mould-maker.apk version.json --latest \
+            --title "Mould Maker 0.1.$N" \
+            --notes "Signed Mould Maker build from ${{ github.sha }}. The app offers this update when it opens." --target "${{ github.sha }}"

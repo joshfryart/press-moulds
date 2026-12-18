@@ -53,10 +53,11 @@ class MainActivity : ComponentActivity() {
         }
         web.loadUrl("file:///android_asset/mould/index.html")   // the page keeps its own state in localStorage
         setContentView(web)
+        Updater.checkSoon(this)
     }
 
     override fun onPause() { super.onPause(); web.onPause() }
-    override fun onResume() { super.onResume(); web.onResume() }
+    override fun onResume() { super.onResume(); web.onResume(); Updater.onResume(this) }
     override fun onDestroy() { web.destroy(); super.onDestroy() }
 }
 
