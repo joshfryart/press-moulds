@@ -87,6 +87,33 @@ details summary { font-weight: 700; padding: 4px 0; }
 .note { position: absolute; right: 38px; top: 12px; font-size: 13px; color: var(--ink); background: rgba(15,42,28,.78); border-radius: 999px; padding: 0 10px; line-height: 22px; }
 .note:empty { display: none; }
 .lbl { font-weight: 700; font-size: 15px; margin: 4px 0 6px; }
+.steps button { font-size: 14px; padding: 9px 4px; }
+.item { border-top: 1px solid rgba(234,246,223,.12); padding: 10px 0; }
+.item:first-of-type { border-top: 0; }
+.item .head { display: flex; align-items: center; gap: 8px; }
+.item .head .t { flex: 1; min-width: 0; }
+.item .head .t div { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item .head .t small { display: block; color: var(--muted); font-family: ui-monospace, monospace; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.badge { background: var(--raised); border-radius: 999px; padding: 2px 9px; font-size: 13px; white-space: nowrap; }
+.badge.low { background: var(--orange); color: #1A1408; }
+.ed { margin-top: 8px; display: grid; gap: 8px; }
+.ed input, .ed select, .ed textarea, .field { width: 100%; background: #143523; border: 2px solid var(--raised); color: var(--ink); border-radius: 12px; padding: 8px 10px; font: 15px Bric, sans-serif; }
+.ed textarea { min-height: 48px; font: 15px ui-monospace, monospace; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.three { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+.ed label, .fl { font-size: 13px; color: var(--muted); display: block; margin-bottom: 2px; }
+.btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.btns .chip.warn { background: var(--bad); color: #2a0e0a; }
+.step { display: flex; align-items: center; gap: 6px; }
+.step button { border: 0; width: 36px; height: 36px; border-radius: 12px; background: var(--raised); color: var(--ink); font: 700 20px Bric, sans-serif; }
+.step b { min-width: 30px; text-align: center; font-size: 18px; }
+.grp { margin: 10px 0; }
+.grp > summary { font: 18px Bagel, Bric, sans-serif; padding: 6px 2px; list-style: none; display: flex; gap: 8px; align-items: center; }
+.grp > summary::-webkit-details-marker { display: none; }
+.grp > summary small { font: 600 13px Bric, sans-serif; color: var(--muted); }
+.big3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
+.big3 b { display: block; font: 24px Bagel, Bric, sans-serif; color: var(--yellow); }
+.big3 span { font-size: 13px; color: var(--muted); }
 .v5 { font: 700 13px Bric, sans-serif; background: var(--violet); color: #14102b; border-radius: 999px; padding: 2px 8px; vertical-align: middle; }
 .clay b { font: 22px Bagel, Bric, sans-serif; color: var(--yellow); }
 </style>
@@ -104,6 +131,8 @@ details summary { font-weight: 700; padding: 4px 0; }
     <button data-p="design" class="on" style="background:var(--pink)">Formula</button>
     <button data-p="shape" style="background:var(--yellow)">Shape</button>
     <button data-p="save" style="background:var(--green)">Save</button>
+    <button data-p="library" style="background:var(--cyan)">Moulds</button>
+    <button data-p="shop" style="background:var(--orange)">Shop</button>
   </div>
 </div>
 
@@ -135,10 +164,26 @@ details summary { font-weight: 700; padding: 4px 0; }
     <div class="muted" id="saveMsg" style="margin-top:6px"></div>
   </div>
   <div class="card">
-    <div style="display:flex;gap:8px"><input id="dname" class="num" style="flex:1;width:auto" placeholder="Name"><button class="chip on" id="keep">Keep</button></div>
-    <div id="savedList"></div>
+    <div class="lbl">Name on the files</div>
+    <input id="dname" class="num" style="width:100%" placeholder="Name">
+    <p class="hint">To keep this design, use Moulds.</p>
   </div>
 </section>
+<section class="page" id="p-library">
+  <div class="card" id="libSave"></div>
+  <div class="card slim"><input id="libFind" class="num" style="width:100%;margin:6px 0" placeholder="Find a mould"></div>
+  <div id="libList"></div>
+  <div class="card" id="libGroups"></div>
+  <div class="card" id="libBackup"></div>
+</section>
+<section class="page" id="p-shop">
+  <div class="card" id="shopTotals"></div>
+  <div class="card" id="shopSale"></div>
+  <div class="card" id="shopStock"></div>
+  <div class="card" id="shopParts"></div>
+  <div class="card" id="shopLog"></div>
+</section>
+<input type="file" id="importFile" accept="application/json,.json,text/plain" style="display:none">
 <div class="toast" id="toast"></div>
 <!--SCRIPTS-->
 </body>

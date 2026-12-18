@@ -258,12 +258,12 @@ function makeFiles(step) {
   if (b.info.overlap > 1e-3) throw new Error('insert hits the bottom half or post');
   if (last) { last.saveWarn = b.warn.filter(m => /lines|Grooves/.test(m)); showInfo(); }
   const base = (($('#dname').value || '').trim().replace(/[^A-Za-z0-9 _-]/g, '').replace(/\s+/g, '-') || 'v5b') + '-' + stamp();
-  const files = [[base + '-insert.stl', 'model/stl', C.stl(P5.meshOf(P5.flip(b.face, P5.ZB)))]];
+  const files = [[base + '-insert.stl', 'model/stl', C.stl(P5.tidy(P5.meshOf(P5.flip(b.face, P5.ZB))))]];
   if (S.inc_half || S.inc_post) {
     step('Building bottom half…');
     const sp = P5.shared(curKey);
-    if (S.inc_half) files.push([`v5b-bottom-half-${curKey.toLowerCase().replace(':', '-')}.stl`, 'model/stl', C.stl(P5.meshOf(P5.flip(sp.die, P5.ZDT)))]);
-    if (S.inc_post) files.push(['v5b-post.stl', 'model/stl', C.stl(P5.meshOf(P5.flip(sp.post, P5.ZDT + P5.STROKE + P5.HEAD_T)))]);
+    if (S.inc_half) files.push([`v5b-bottom-half-${curKey.toLowerCase().replace(':', '-')}.stl`, 'model/stl', C.stl(P5.tidy(P5.meshOf(P5.flip(sp.die, P5.ZDT))))]);
+    if (S.inc_post) files.push(['v5b-post.stl', 'model/stl', C.stl(P5.tidy(P5.meshOf(P5.flip(sp.post, P5.ZDT + P5.STROKE + P5.HEAD_T))))]);
   }
   const cl = clayOf(b.info), i = b.info;
   const notes = [`Formula: ${S.text}`, `Kind: ${spec.kind}`, `Sliders: ${spec.params.map(p => p + ' = ' + fmt(S.params[p], 3)).join(', ') || 'none'}`,
@@ -284,47 +284,35 @@ function deliver(share) {
   setTimeout(() => {
     try {
       const files = makeFiles(step);
-      const A = window.MouldApp;
-      if (A) {
-        A.reset();
-        for (const [name, mime, data] of files) {
-          A.begin(name, mime);
-          for (let i = 0; i < data.length; i += 3 * 1024 * 512) A.chunk(b64(data.subarray(i, i + 3 * 1024 * 512)));
-          A.end();
-        }
-        const msg = share ? A.share() : A.save();
-        step(msg || ''); if (msg) toast(msg);
-      } else {
-        for (const [name, mime, data] of files) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: mime })); a.download = name; a.click(); }
-        step('Downloaded ' + files.length + ' files');
-      }
+      const msg = sendFiles(files, share);
+      step(msg); if (msg) toast(msg);
     } catch (e) { step('Could not build: ' + e.message); }
     btns.forEach(b => b.disabled = false);
   }, 30);
 }
 
-// ---------- my designs
-function savedList() { try { return JSON.parse(localStorage.getItem('mould.saved') || '[]'); } catch (e) { return []; } }
-function renderSaved() {
-  const host = $('#savedList'), L = savedList(); host.innerHTML = L.length ? '' : '<p class="hint">Nothing kept yet.</p>';
-  L.forEach((d, i) => {
-    const r = document.createElement('div'); r.className = 'saved';
-    r.innerHTML = `<div class="t"><div><b></b></div><small></small></div><button class="chip">Open</button><button class="x" aria-label="Delete">×</button>`;
-    r.querySelector('b').textContent = d.name; r.querySelector('small').textContent = d.state.text;
-    r.querySelector('.chip').onclick = () => {
-      for (const k of Object.keys(DEF)) if (k in d.state && k !== 'page' && k !== 'view') S[k] = d.state[k];
-      if (!P5.SHAPES.includes(S.shape) && S.shape !== 'Custom') S.shape = 'Disc';
-      $('#eq').value = S.text; $('#dname').value = d.name; buildFilesUI(); reparse(); toast('Opened ' + d.name);
-    };
-    r.querySelector('.x').onclick = () => { const L2 = savedList(); L2.splice(i, 1); localStorage.setItem('mould.saved', JSON.stringify(L2)); renderSaved(); };
-    host.appendChild(r);
-  });
+// ---------- hooks for lib.js (mould library, stock and sales)
+function sendFiles(files, share) {          // files: [[name, mime, Uint8Array]]; returns the message to show
+  const A = window.MouldApp;
+  if (!A) { for (const [name, mime, data] of files) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: mime })); a.download = name; a.click(); } return 'Downloaded ' + files.length + ' files'; }
+  A.reset();
+  for (const [name, mime, data] of files) {
+    A.begin(name, mime);
+    for (let i = 0; i < data.length; i += 3 * 1024 * 512) A.chunk(b64(data.subarray(i, i + 3 * 1024 * 512)));
+    A.end();
+  }
+  return (share ? A.share() : A.save()) || '';
 }
-$('#keep').onclick = () => {
-  const name = ($('#dname').value || '').trim() || ('Design ' + (savedList().length + 1));
-  const st = Object.assign({}, S); delete st.page; delete st.view;
-  const L = savedList().filter(d => d.name !== name); L.unshift({ name, state: st }); localStorage.setItem('mould.saved', JSON.stringify(L.slice(0, 60)));
-  $('#dname').value = name; renderSaved(); toast('Kept ' + name);
+window.MouldUI = {
+  state: () => { const st = JSON.parse(JSON.stringify(S)); delete st.page; delete st.view; return st; },
+  apply: st => {
+    for (const k of Object.keys(DEF)) if (k in st && k !== 'page' && k !== 'view') S[k] = JSON.parse(JSON.stringify(st[k]));
+    if (!P5.SHAPES.includes(S.shape) && S.shape !== 'Custom') S.shape = 'Disc';
+    $('#eq').value = S.text; buildFilesUI(); reparse(); page('design');
+  },
+  setName: n => { $('#dname').value = n; },
+  name: () => ($('#dname').value || '').trim(),
+  toast, sendFiles, page: p => page(p),
 };
 
 // ---------- wiring
@@ -367,7 +355,7 @@ $('#eq').addEventListener('input', () => { S.text = $('#eq').value; clearTimeout
 
 $('#eq').value = S.text;
 document.querySelectorAll('.vtabs .pill').forEach(x => x.classList.toggle('on', x.dataset.v === S.view));
-buildExamples(); buildClayUI(); buildFilesUI(); renderSaved(); page(S.page === 'mould' ? 'shape' : (S.page || 'design')); reparse();
+buildExamples(); buildClayUI(); buildFilesUI(); page(S.page === 'mould' ? 'shape' : (S.page || 'design')); reparse();
 
 // manifold (wasm) arrives from the module script at the end of the page
 busy(true, 'Setting up v5b parts…');

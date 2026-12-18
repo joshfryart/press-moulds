@@ -12,10 +12,12 @@ import android.provider.MediaStore
 import android.util.Base64
 import android.webkit.JavascriptInterface
 import android.webkit.MimeTypeMap
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
 import java.io.File
 import java.io.FileOutputStream
@@ -26,6 +28,12 @@ import java.io.FileOutputStream
  */
 class MainActivity : ComponentActivity() {
     private lateinit var web: WebView
+    private var pending: ValueCallback<Array<Uri>>? = null
+
+    // "Restore from a backup" opens the phone's file picker
+    private val pick = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        pending?.onReceiveValue(if (uri != null) arrayOf(uri) else null); pending = null
+    }
 
     @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -35,7 +43,12 @@ class MainActivity : ComponentActivity() {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             webViewClient = WebViewClient()
-            webChromeClient = WebChromeClient()
+            webChromeClient = object : WebChromeClient() {
+                override fun onShowFileChooser(view: WebView?, cb: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean {
+                    pending?.onReceiveValue(null); pending = cb
+                    return try { pick.launch("*/*"); true } catch (e: Exception) { pending = null; false }
+                }
+            }
             addJavascriptInterface(MouldBridge(this@MainActivity), "MouldApp")
         }
         web.loadUrl("file:///android_asset/mould/index.html")   // the page keeps its own state in localStorage

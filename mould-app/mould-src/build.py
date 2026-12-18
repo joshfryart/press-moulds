@@ -13,7 +13,7 @@ mf = (mfdir / 'manifold.js').read_text()
 assert mf.rstrip().endswith('export default Module;')
 mf = mf.rstrip()[:-len('export default Module;')] + 'window.__mfFactory = Module; if (window.__mfReady) window.__mfReady(Module);'
 scripts = '<script>window.V5B_DISC = %s; window.MF_WASM = "%s";</script>\n' % (json.dumps({'xy': disc['xy'], 'pin': disc['pin']}), wasm)
-scripts += ''.join('<script>\n%s\n</script>\n' % (d / f).read_text() for f in ('core.js', 'random.js', 'gl.js', 'v5b.js', 'ui.js'))
+scripts += ''.join('<script>\n%s\n</script>\n' % (d / f).read_text() for f in ('core.js', 'random.js', 'gl.js', 'v5b.js', 'ui.js', 'lib.js'))
 scripts += '<script type="module">\n%s\n</script>\n' % mf
 html = html.replace('/*FONTS*/', fonts).replace('<!--SCRIPTS-->', scripts)
 out.parent.mkdir(parents=True, exist_ok=True); out.write_text(html)

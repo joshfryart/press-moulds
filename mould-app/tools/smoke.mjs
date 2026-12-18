@@ -1,4 +1,4 @@
-// Page smoke test: loads the built mould page in headless Chrome, builds Disc and Heart parts, saves files, writes 4 screenshots.
+// Page smoke test: loads the built mould page in headless Chrome, builds Disc and Heart parts, saves files, keeps a mould, records a sale, writes 6 screenshots.
 // Usage: node tools/smoke.mjs app/src/main/assets/mould/index.html OUTDIR
 import { chromium } from 'playwright';
 const url = 'file://' + process.argv[2];
@@ -20,6 +20,22 @@ await p.click('#saveFiles'); await p.waitForFunction(() => /Downloaded|Could not
 await p.waitForTimeout(1500);
 console.log('save:', await p.textContent('#saveMsg'), dl);
 await p.screenshot({ path: process.argv[3] + '/4-save.png' });
+// Moulds: keep this design; Shop: add 2 pieces, sell 1
+await p.click('#steps button[data-p="library"]');
+await p.fill('#libSave input[placeholder="Name"]', 'Test heart');
+await p.fill('#libSave input[placeholder="Group"]', 'Hearts');
+await p.click('#libSave button.big.alt');
+await p.waitForSelector('#libList .item');
+await p.screenshot({ path: process.argv[3] + '/5-moulds.png' });
+await p.click('#steps button[data-p="shop"]');
+const more = p.locator('#shopStock .item .step').first().locator('button[aria-label="More"]');
+await more.click(); await more.click();
+await p.click('#shopSale .chip:text-is("Record sale")');
+await p.waitForTimeout(500);
+const db = await p.evaluate(() => JSON.parse(localStorage.getItem('mould.db')));
+console.log('moulds:', db.moulds.map(m => `${m.name}/${m.group} stock ${m.stock}`), 'sales:', db.sales.length);
+await p.screenshot({ path: process.argv[3] + '/6-shop.png', fullPage: true });
+if (db.moulds.length !== 1 || db.moulds[0].stock !== 1 || db.sales.length !== 1 || db.moulds[0].group !== 'Hearts') errs.push('library/shop check failed');
 console.log("errors:", errs);
 if (errs.length || dl.length < 3) process.exit(1);
 await b.close();

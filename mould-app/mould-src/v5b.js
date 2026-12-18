@@ -478,6 +478,29 @@ function meshOf(part) {
   return { pos, idx: Uint32Array.from(m.triVerts) };
 }
 
+// print clean-up: weld vertices closer than tol and drop the sliver triangles that collapse (manifold leaves a few
+// near-zero-area slivers that some slicers flag). Keeps the original mesh if the result would not be closed.
+function tidy(mesh, tol = 1e-3) {
+  const { pos, idx } = mesh, nv = pos.length / 3, key = new Map(), remap = new Uint32Array(nv), out = [];
+  for (let i = 0; i < nv; i++) {
+    const k = Math.round(pos[3 * i] / tol) + ',' + Math.round(pos[3 * i + 1] / tol) + ',' + Math.round(pos[3 * i + 2] / tol);
+    let j = key.get(k); if (j === undefined) { j = out.length / 3; key.set(k, j); out.push(pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]); }
+    remap[i] = j;
+  }
+  const tri = [];
+  for (let t = 0; t < idx.length; t += 3) {
+    const a = remap[idx[t]], b = remap[idx[t + 1]], c = remap[idx[t + 2]];
+    if (a !== b && b !== c && a !== c) tri.push(a, b, c);
+  }
+  const edges = new Map();
+  for (let t = 0; t < tri.length; t += 3) for (let e = 0; e < 3; e++) {
+    const a = tri[t + e], b = tri[t + (e + 1) % 3], k = a < b ? a * 4294967296 + b : b * 4294967296 + a;
+    edges.set(k, (edges.get(k) || 0) + 1);
+  }
+  for (const c of edges.values()) if (c !== 2) return { pos, idx, dropped: 0, kept: true };
+  return { pos: Float32Array.from(out), idx: Uint32Array.from(tri), dropped: (idx.length - tri.length) / 3 };
+}
+
 const cache = {}, outlines = {};
 const outline = shape => outlines[shape] || (outlines[shape] = outlineCS(shape));
 function shared(shape) {                 // die + post for a shape (post is the same for all)
@@ -507,7 +530,7 @@ async function init(factory, wasmBinary) {
   M.setup(); Manifold = M.Manifold; CrossSection = M.CrossSection;
   return M;
 }
-G.V5B = { init, fitOutline, setDisc: d => { DISC.xy = d.xy; }, build, shared, flip, meshOf, outlineCS, SHAPES: Object.keys(SHAPES), DEF,
+G.V5B = { init, tidy, fitOutline, setDisc: d => { DISC.xy = d.xy; }, build, shared, flip, meshOf, outlineCS, SHAPES: Object.keys(SHAPES), DEF,
   ZB, ZDT, STROKE, HEAD_T, T_RIM, DZ, FIELD, RIM_H, A_MAX,
   get M() { return M; } };
 })(typeof window !== 'undefined' ? window : globalThis);
