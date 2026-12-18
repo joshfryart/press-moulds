@@ -11,6 +11,7 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.util.Base64
 import android.webkit.JavascriptInterface
+import android.webkit.MimeTypeMap
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -73,7 +74,7 @@ class MouldBridge(private val act: ComponentActivity) {
             for ((f, mime) in files) {
                 val v = ContentValues().apply {
                     put(MediaStore.Downloads.DISPLAY_NAME, f.name)
-                    put(MediaStore.Downloads.MIME_TYPE, if (mime == "model/stl") "application/octet-stream" else mime)
+                    put(MediaStore.Downloads.MIME_TYPE, mimeFor(f.name, mime))
                     put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Mould Maker")
                 }
                 val uri: Uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v) ?: error("no space")
@@ -86,6 +87,14 @@ class MouldBridge(private val act: ComponentActivity) {
             "Saved ${files.size} files to ${d.absolutePath}"
         }
     } catch (e: Exception) { "Could not save: ${e.message}" }
+
+    /**
+     * Downloads renames a file to match the type it is given (an .stl saved as octet-stream became .bin).
+     * Use whatever type this phone links to the file's own extension, so the name is kept as is.
+     */
+    private fun mimeFor(name: String, fallback: String): String =
+        MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase())
+            ?: if (fallback == "model/stl") "application/octet-stream" else fallback
 
     @JavascriptInterface fun share(): String {
         if (files.isEmpty()) return "Nothing to share"
