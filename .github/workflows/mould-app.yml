@@ -1,0 +1,63 @@
+name: Mould Maker APK
+
+on:
+  push:
+    paths:
+      - 'mould-app/**'
+      - '.github/workflows/mould-app.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mould-app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Page is built from mould-src
+        run: |
+          python3 mould-src/build.py mould-src/fonts /tmp/index.html
+          cmp /tmp/index.html app/src/main/assets/mould/index.html || { echo "Run: python3 mould-src/build.py mould-src/fonts app/src/main/assets/mould/index.html"; exit 1; }
+
+      - name: Geometry check (v5b parts)
+        run: |
+          node mould-src/test.js > /dev/null
+          node mould-src/v5btest.mjs Disc,Heart 0.1
+
+      - name: Page smoke test in Chrome
+        run: |
+          mkdir -p /tmp/pw && cd /tmp/pw && npm init -y > /dev/null && npm i -s playwright@1.49.1
+          cp "$GITHUB_WORKSPACE/mould-app/tools/smoke.mjs" /tmp/pw/
+          mkdir -p "$GITHUB_WORKSPACE/shots"
+          PW_CHANNEL=chrome node /tmp/pw/smoke.mjs "$GITHUB_WORKSPACE/mould-app/app/src/main/assets/mould/index.html" "$GITHUB_WORKSPACE/shots"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mould-maker-screens
+          path: shots/*.png
+          if-no-files-found: ignore
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build APK
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/mould-maker-0.1.${{ github.run_number }}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mould-maker-apk
+          path: mould-maker-*.apk

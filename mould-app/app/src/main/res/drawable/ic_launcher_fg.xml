@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A pendant disc with a five-petal rose on it, and its bail. 108dp canvas, art inside the 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#00000000" android:strokeColor="#FFF2C94C" android:strokeWidth="3"
+        android:pathData="M54,29 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0" />
+    <path android:fillColor="#FFF2C94C"
+        android:pathData="M54,58 m-23,0 a23,23 0 1,0 46,0 a23,23 0 1,0 -46,0" />
+    <path android:fillColor="#FF0F2A1C"
+        android:pathData="M54,58 m-19,0 a19,19 0 1,0 38,0 a19,19 0 1,0 -38,0" />
+    <path android:fillColor="#00000000" android:strokeColor="#FF7BE0A8" android:strokeWidth="2.6" android:strokeLineJoin="round"
+        android:pathData="M54,58 C58,52 60,44 54,42 C48,44 50,52 54,58 Z M54,58 C61,57 68,58 69,53 C66,48 59,52 54,58 Z M54,58 C58,64 63,71 67,67 C67,61 60,60 54,58 Z M54,58 C50,64 45,71 41,67 C41,61 48,60 54,58 Z M54,58 C47,57 40,58 39,53 C42,48 49,52 54,58 Z" />
+</vector>

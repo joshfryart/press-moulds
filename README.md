@@ -2,7 +2,7 @@
 
 Mathematical jewellery moulds. Type an equation, tune sliders, export SVG and STL for a resin press mould.
 
-The app lives in [`equation-playground/`](equation-playground/). Full feature notes: [`equation-playground/README.md`](equation-playground/README.md).
+The app lives in [`equation-playground/`](equation-playground/). There is also an offline Android app for the v5b hand press in [`mould-app/`](mould-app/). Full feature notes: [`equation-playground/README.md`](equation-playground/README.md).
 
 ## Screenshots
 

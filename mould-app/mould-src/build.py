@@ -1,0 +1,20 @@
+import base64, sys, pathlib
+d = pathlib.Path(__file__).parent; fontdir = pathlib.Path(sys.argv[1]); out = pathlib.Path(sys.argv[2])
+html = (d / 'index.src.html').read_text()
+def ff(name, file, weight):
+    b = base64.b64encode((fontdir / file).read_bytes()).decode()
+    return "@font-face{font-family:%s;src:url(data:font/ttf;base64,%s) format('truetype');font-weight:%s;}" % (name, b, weight)
+fonts = ff('Bagel', 'bagel.ttf', 400) + ff('Bric', 'bric_regular.ttf', 400) + ff('Bric', 'bric_semibold.ttf', 600) + ff('Bric', 'bric_bold.ttf', 700)
+import json
+mfdir = pathlib.Path(sys.argv[3]) if len(sys.argv) > 3 else d / 'vendor'
+disc = json.loads((d / 'hand_press_disc.json').read_text())
+wasm = base64.b64encode((mfdir / 'manifold.wasm').read_bytes()).decode()
+mf = (mfdir / 'manifold.js').read_text()
+assert mf.rstrip().endswith('export default Module;')
+mf = mf.rstrip()[:-len('export default Module;')] + 'window.__mfFactory = Module; if (window.__mfReady) window.__mfReady(Module);'
+scripts = '<script>window.V5B_DISC = %s; window.MF_WASM = "%s";</script>\n' % (json.dumps({'xy': disc['xy'], 'pin': disc['pin']}), wasm)
+scripts += ''.join('<script>\n%s\n</script>\n' % (d / f).read_text() for f in ('core.js', 'random.js', 'gl.js', 'v5b.js', 'ui.js'))
+scripts += '<script type="module">\n%s\n</script>\n' % mf
+html = html.replace('/*FONTS*/', fonts).replace('<!--SCRIPTS-->', scripts)
+out.parent.mkdir(parents=True, exist_ok=True); out.write_text(html)
+print(out, len(html))
