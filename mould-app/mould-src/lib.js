@@ -146,7 +146,7 @@ function renderList() {
     if (!list.length) continue;
     const pcs = list.reduce((s, m) => s + m.stock, 0);
     host.append(h('div', { class: 'card' }, h('details', { class: 'grp', open: true },
-      h('summary', {}, g, h('small', {}, `${list.length} moulds · ${pcs} pieces`)), list.map(mouldItem))));
+      h('summary', {}, g, h('small', {}, `${list.length} mould${list.length === 1 ? '' : 's'} · ${pcs} piece${pcs === 1 ? '' : 's'}`)), list.map(mouldItem))));
   }
 }
 function renderGroups() {

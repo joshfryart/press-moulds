@@ -51,14 +51,14 @@ function parseFormula(s) {                 // -> [{t, lvl}] with lvl 0 normal, 1
   flush(); return out;
 }
 function formulaRuns(ctx, parts, px) {
-  return parts.map(p => { const sz = p.lvl ? px * 0.7 : px; ctx.font = font('math', sz); return Object.assign({ sz, w: ctx.measureText(p.t).width }, p); });
+  return parts.map(p => { const sz = p.lvl ? px * 0.66 : px; ctx.font = font('math', sz); return Object.assign({ sz, w: ctx.measureText(p.t).width }, p); });
 }
 function drawFormula(ctx, text, cx, base, maxW) {
   const parts = parseFormula(text); let px = SIZE.formula, runs = formulaRuns(ctx, parts, px);
   let w = runs.reduce((a, r) => a + r.w, 0);
   if (w > maxW) { px *= maxW / w; runs = formulaRuns(ctx, parts, px); w = runs.reduce((a, r) => a + r.w, 0); }
   let x = cx - w / 2;
-  for (const r of runs) { ctx.font = font('math', r.sz); ctx.fillText(r.t, x, base + (r.lvl > 0 ? -0.42 : r.lvl < 0 ? 0.2 : 0) * px); x += r.w; }
+  for (const r of runs) { ctx.font = font('math', r.sz); ctx.fillText(r.t, x, base + (r.lvl > 0 ? -0.48 : r.lvl < 0 ? 0.2 : 0) * px); x += r.w; }
 }
 
 // ---------- one card
@@ -156,7 +156,7 @@ function render() {
   });
   host.replaceChildren(h('h2', {}, 'Pendant cards'),
     h('p', { class: 'hint' }, 'Print file for the card each pendant goes on: name and formula on top, JoshFry.art on the bottom. Set the card formula under Edit.'),
-    fchips, cv, list.length ? rows : h('p', { class: 'hint' }, 'Save a mould first.'), btn);
+    fchips, cv, ...(list.length ? rows : [h('p', { class: 'hint' }, 'Save a mould first.')]), btn);
   label(); preview(cv, chosen()[0]);
 }
 function pick(id) { picked.clear(); picked.add(id); render(); const c = $('#libCards'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }

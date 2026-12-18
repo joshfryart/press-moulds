@@ -41,6 +41,7 @@ await p.click('#libList .chip:text-is("Edit")');
 await p.fill('#libList textarea[placeholder^="e.g."]', 'z = e^{πik/12}(0.58 + 0.42 cos t + 0.15i sin t)');
 await p.click('#libList .chip:text-is("Save changes")');
 await p.waitForTimeout(800);
+if ((await p.textContent('#libCards')).includes('[object')) errs.push('cards list shows [object]');
 await p.locator('#libCards').screenshot({ path: process.argv[3] + '/7-cards.png' });
 for (const k of ['tag', 'flat']) {
   if (k === 'flat') { await p.click('#libCards .chip:has-text("Flat")'); await p.waitForTimeout(500); }
