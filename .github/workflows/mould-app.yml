@@ -7,6 +7,9 @@ on:
       - '.github/workflows/mould-app.yml'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -61,3 +64,12 @@ jobs:
         with:
           name: mould-maker-apk
           path: mould-maker-*.apk
+
+      - name: Keep APK in a draft release (drafts are only visible to the repo owner)
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "mould-maker-draft-${{ github.run_number }}" mould-maker-*.apk --draft \
+            --title "Mould Maker 0.1.${{ github.run_number }} (test build)" \
+            --notes "Built from ${{ github.sha }} on ${{ github.ref_name }}. Debug-key signed test build." --target "${{ github.sha }}"
