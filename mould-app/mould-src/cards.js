@@ -1,0 +1,165 @@
+/* Pendant display cards: one print-ready PDF page per mould, its name (bold, underlined) and its card formula (italic)
+   at the top, the JoshFry.art mark at the bottom. Matches the Vistaprint files from Dec 2026:
+   jewelry tag 2.75 x 3.76 in (folds; bottom half printed upside down) and flat 3 x 4.5 in. Pages are 300 dpi with bleed.
+   Formula text: ^{...} or ^x raises, _{...} or _x lowers. */
+(function () {
+'use strict';
+const UI = window.MouldUI, LIB = window.MouldLib;
+const $ = s => document.querySelector(s);
+const COL = { bg: '#D8BB92', name: '#2A2622', formula: '#3E3832', brand: '#2A2A2A', small: '#5E5850' };
+// Positions in px at 300 dpi, measured from the approved files. footer: logo top, brand baseline, two small-line baselines.
+const FORMATS = {
+  tag: { label: 'Jewelry tag 2.75 × 3.76 (folds)', file: 'jewelry-tag-2.75x3.76', W: 911, H: 1214, fold: true,
+    nameBase: 242, underY: 251, formBase: 306, foot: { logo: 230, brand: 437, l1: 486, l2: 519 } },
+  flat: { label: 'Flat 3 × 4.5', file: 'flat-3x4.5', W: 987, H: 1437, fold: false,
+    nameBase: 232, underY: 241, formBase: 296, foot: { logo: 1041, brand: 1246, l1: 1293, l2: 1326 } },
+};
+const SIZE = { name: 43, formula: 34, brand: 58, small: 25, logoW: 118, bleed: 43, side: 70 };
+const FONT = { bold: '700 %px CardInter', reg: '400 %px CardInter', math: '%px CardStix' };
+const font = (k, px) => FONT[k].replace('%', px.toFixed(1));
+
+let fmt = localStorage.getItem('mould.cardfmt') || 'tag';
+if (!FORMATS[fmt]) fmt = 'tag';
+const picked = new Set();
+let logo = null;
+const ready = (async () => {
+  logo = await new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = window.CARD_LOGO; });
+  await Promise.all([font('bold', 40), font('reg', 20), font('math', 30)].map(f => document.fonts.load(f, 'Aa⌊πσ')));
+})();
+
+// ---------- text helpers
+function spaced(ctx, text, ls) {           // width with letter spacing (em fraction of current font size)
+  const px = parseFloat(ctx.font.match(/([\d.]+)px/)[1]);
+  return ctx.measureText(text).width + ls * px * Math.max(0, [...text].length - 1);
+}
+function drawSpaced(ctx, text, cx, y, ls) {
+  const px = parseFloat(ctx.font.match(/([\d.]+)px/)[1]);
+  let x = cx - spaced(ctx, text, ls) / 2;
+  for (const ch of text) { ctx.fillText(ch, x, y); x += ctx.measureText(ch).width + ls * px; }
+}
+function parseFormula(s) {                 // -> [{t, lvl}] with lvl 0 normal, 1 raised, -1 lowered
+  const out = []; let i = 0, buf = '';
+  const flush = () => { if (buf) out.push({ t: buf, lvl: 0 }); buf = ''; };
+  while (i < s.length) {
+    const c = s[i];
+    if ((c === '^' || c === '_') && i + 1 < s.length) {
+      flush(); const lvl = c === '^' ? 1 : -1;
+      if (s[i + 1] === '{') { const j = s.indexOf('}', i + 2); const end = j < 0 ? s.length : j; out.push({ t: s.slice(i + 2, end), lvl }); i = end + 1; }
+      else { const ch = [...s.slice(i + 1)][0]; out.push({ t: ch, lvl }); i += 1 + ch.length; }
+    } else { buf += c; i++; }
+  }
+  flush(); return out;
+}
+function formulaRuns(ctx, parts, px) {
+  return parts.map(p => { const sz = p.lvl ? px * 0.7 : px; ctx.font = font('math', sz); return Object.assign({ sz, w: ctx.measureText(p.t).width }, p); });
+}
+function drawFormula(ctx, text, cx, base, maxW) {
+  const parts = parseFormula(text); let px = SIZE.formula, runs = formulaRuns(ctx, parts, px);
+  let w = runs.reduce((a, r) => a + r.w, 0);
+  if (w > maxW) { px *= maxW / w; runs = formulaRuns(ctx, parts, px); w = runs.reduce((a, r) => a + r.w, 0); }
+  let x = cx - w / 2;
+  for (const r of runs) { ctx.font = font('math', r.sz); ctx.fillText(r.t, x, base + (r.lvl > 0 ? -0.42 : r.lvl < 0 ? 0.2 : 0) * px); x += r.w; }
+}
+
+// ---------- one card
+function drawCard(ctx, f, name, formula) {
+  const { W, H } = f, cx = W / 2, maxW = W - 2 * (SIZE.bleed + SIZE.side);
+  ctx.save(); ctx.fillStyle = COL.bg; ctx.fillRect(0, 0, W, H);
+  ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+  // name, bold and underlined
+  let px = SIZE.name; ctx.font = font('bold', px);
+  let nw = ctx.measureText(name).width; if (nw > maxW) { px *= maxW / nw; ctx.font = font('bold', px); nw = ctx.measureText(name).width; }
+  ctx.fillStyle = COL.name; ctx.fillText(name, cx - nw / 2, f.nameBase);
+  ctx.fillRect(cx - nw / 2 - 2, f.underY, nw + 4, 3);
+  // formula, italic
+  if (formula) { ctx.fillStyle = COL.formula; drawFormula(ctx, formula, cx, f.formBase, maxW); }
+  // footer: logo, JoshFry.art, HANDMADE IN / GRAND BAY-WESTFIELD, NB. On the tag it is turned upside down for the fold.
+  if (f.fold) { ctx.translate(W, H); ctx.rotate(Math.PI); }
+  const ft = f.foot;
+  if (logo) ctx.drawImage(logo, cx - SIZE.logoW / 2, ft.logo, SIZE.logoW, SIZE.logoW * logo.height / logo.width);
+  ctx.fillStyle = COL.brand; ctx.font = font('bold', SIZE.brand); drawSpaced(ctx, 'JoshFry.art', cx, ft.brand, 0.02);
+  ctx.fillStyle = COL.small; ctx.font = font('reg', SIZE.small);
+  drawSpaced(ctx, 'HANDMADE IN', cx, ft.l1, 0.14); drawSpaced(ctx, 'GRAND BAY-WESTFIELD, NB', cx, ft.l2, 0.14);
+  ctx.restore();
+}
+const cardText = m => ({ name: m.name, formula: (m.card != null && m.card.trim()) ? m.card.trim() : (m.text || '') });
+
+// ---------- PDF: one JPEG page per card, page size = card with bleed
+function pdf(jpegs, W, H) {
+  const pw = (W * 72 / 300).toFixed(2), ph = (H * 72 / 300).toFixed(2), enc = new TextEncoder();
+  const chunks = [], offs = []; let len = 0;
+  const put = b => { if (typeof b === 'string') b = enc.encode(b); chunks.push(b); len += b.length; };
+  const obj = (n, body) => { offs[n] = len; put(`${n} 0 obj\n`); for (const b of [].concat(body)) put(b); put('\nendobj\n'); };
+  const n = jpegs.length, kids = jpegs.map((_, i) => `${3 + i * 3} 0 R`).join(' ');
+  put('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+  obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+  obj(2, `<< /Type /Pages /Kids [${kids}] /Count ${n} >>`);
+  jpegs.forEach((j, i) => {
+    const p = 3 + i * 3, im = p + 1, cs = p + 2, draw = `q ${pw} 0 0 ${ph} 0 0 cm /Im0 Do Q`;
+    obj(p, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im0 ${im} 0 R >> >> /Contents ${cs} 0 R >>`);
+    obj(im, [`<< /Type /XObject /Subtype /Image /Width ${W} /Height ${H} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${j.length} >>\nstream\n`, j, '\nendstream']);
+    obj(cs, `<< /Length ${draw.length} >>\nstream\n${draw}\nendstream`);
+  });
+  const total = 3 + n * 3, xref = len;
+  put(`xref\n0 ${total}\n0000000000 65535 f \n` + offs.slice(1).map(o => String(o).padStart(10, '0') + ' 00000 n \n').join(''));
+  put(`trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  const out = new Uint8Array(len); let o = 0; for (const c of chunks) { out.set(c, o); o += c.length; } return out;
+}
+async function makeFile(moulds) {
+  await ready;
+  const f = FORMATS[fmt], cv = document.createElement('canvas'); cv.width = f.W; cv.height = f.H;
+  const ctx = cv.getContext('2d'), jpegs = [];
+  for (const m of moulds) {
+    const t = cardText(m); drawCard(ctx, f, t.name, t.formula);
+    const url = cv.toDataURL('image/jpeg', 0.95), bin = atob(url.slice(url.indexOf(',') + 1));
+    const b = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i); jpegs.push(b);
+  }
+  return pdf(jpegs, f.W, f.H);
+}
+
+// ---------- Moulds page card
+const h = (tag, props, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) { if (k === 'class') e.className = v; else if (k.startsWith('on')) e[k] = v; else if (k === 'style') e.style.cssText = v; else if (k in e) e[k] = v; else e.setAttribute(k, v); }
+  for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(String(c)));
+  return e;
+};
+async function preview(cv, m) {
+  await ready; const f = FORMATS[fmt]; cv.width = f.W; cv.height = f.H;
+  const t = m ? cardText(m) : { name: 'Mould name', formula: 'r = 1 + 0.2 cos 5t' };
+  drawCard(cv.getContext('2d'), f, t.name, t.formula);
+}
+function render() {
+  const host = $('#libCards'); if (!host) return;
+  const DB = LIB.db(), list = DB.moulds.slice().sort((a, b) => a.name.localeCompare(b.name));
+  for (const id of [...picked]) if (!list.some(m => m.id === id)) picked.delete(id);
+  if (!picked.size && DB.cur && list.some(m => m.id === DB.cur)) picked.add(DB.cur);
+  const cv = h('canvas', { style: 'width:150px;border-radius:4px;box-shadow:0 2px 8px #0005;display:block;margin:6px auto' });
+  const chosen = () => list.filter(m => picked.has(m.id));
+  const btn = h('button', { class: 'big' });
+  const label = () => { const n = chosen().length; btn.textContent = n ? `Make card file (${n} card${n === 1 ? '' : 's'}, PDF)` : 'Tick a mould first'; btn.disabled = !n; };
+  btn.onclick = async () => {
+    const ms = chosen(); if (!ms.length) return;
+    btn.disabled = true; btn.textContent = 'Making…';
+    try {
+      const data = await makeFile(ms), f = FORMATS[fmt];
+      const nm = ms.length === 1 ? ms[0].name.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() || 'card' : 'cards';
+      const msg = UI.sendFiles([[`${nm}-${f.file}.pdf`, 'application/pdf', data]], false); UI.toast(msg || 'Saved');
+    } catch (e) { UI.toast('Could not make the card: ' + e.message); }
+    label();
+  };
+  const fchips = h('div', { class: 'chips' }, Object.entries(FORMATS).map(([k, f]) => h('button', { class: 'chip' + (k === fmt ? ' on' : ''), onclick: () => { fmt = k; localStorage.setItem('mould.cardfmt', k); render(); } }, f.label)));
+  const rows = list.map(m => {
+    const box = h('input', { type: 'checkbox', checked: picked.has(m.id), onchange: () => { box.checked ? picked.add(m.id) : picked.delete(m.id); label(); preview(cv, chosen()[0] || m); } });
+    return h('label', { class: 'item', style: 'display:flex;gap:10px;align-items:center;padding:8px 10px' }, box,
+      h('span', { style: 'flex:1;min-width:0' }, h('b', {}, m.name), h('small', { style: 'display:block;opacity:.7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, cardText(m).formula || '(no formula)')));
+  });
+  host.replaceChildren(h('h2', {}, 'Pendant cards'),
+    h('p', { class: 'hint' }, 'Print file for the card each pendant goes on: name and formula on top, JoshFry.art on the bottom. Set the card formula under Edit.'),
+    fchips, cv, list.length ? rows : h('p', { class: 'hint' }, 'Save a mould first.'), btn);
+  label(); preview(cv, chosen()[0]);
+}
+function pick(id) { picked.clear(); picked.add(id); render(); const c = $('#libCards'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+window.MouldCards = { render, pick, makeFile, drawCard, FORMATS };
+render();
+})();

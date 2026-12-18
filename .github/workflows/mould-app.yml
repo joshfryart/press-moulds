@@ -44,7 +44,7 @@ jobs:
         if: always()
         with:
           name: mould-maker-screens
-          path: shots/*.png
+          path: shots/*
           if-no-files-found: ignore
 
       - uses: actions/setup-java@v4
@@ -70,6 +70,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "mould-maker-draft-${{ github.run_number }}" mould-maker-*.apk --draft \
+          gh release create "mould-maker-draft-${{ github.run_number }}" mould-maker-*.apk shots/* --draft \
             --title "Mould Maker 0.1.${{ github.run_number }} (test build)" \
             --notes "Built from ${{ github.sha }} on ${{ github.ref_name }}. Debug-key signed test build." --target "${{ github.sha }}"

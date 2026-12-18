@@ -35,6 +35,20 @@ await p.waitForTimeout(500);
 const db = await p.evaluate(() => JSON.parse(localStorage.getItem('mould.db')));
 console.log('moulds:', db.moulds.map(m => `${m.name}/${m.group} stock ${m.stock}`), 'sales:', db.sales.length);
 await p.screenshot({ path: process.argv[3] + '/6-shop.png', fullPage: true });
+// Pendant cards: set a card formula, make the jewelry-tag and flat PDFs
+await p.click('#steps button[data-p="library"]');
+await p.click('#libList .chip:text-is("Edit")');
+await p.fill('#libList textarea[placeholder^="e.g."]', 'z = e^{πik/12}(0.58 + 0.42 cos t + 0.15i sin t)');
+await p.click('#libList .chip:text-is("Save changes")');
+await p.waitForTimeout(800);
+await p.locator('#libCards').screenshot({ path: process.argv[3] + '/7-cards.png' });
+for (const k of ['tag', 'flat']) {
+  if (k === 'flat') { await p.click('#libCards .chip:has-text("Flat")'); await p.waitForTimeout(500); }
+  const wait = p.waitForEvent('download', { timeout: 60000 });
+  await p.click('#libCards button.big');
+  const d = await wait; await d.saveAs(process.argv[3] + '/card-' + k + '.pdf');
+  console.log('card file:', d.suggestedFilename());
+}
 if (db.moulds.length !== 1 || db.moulds[0].stock !== 1 || db.sales.length !== 1 || db.moulds[0].group !== 'Hearts') errs.push('library/shop check failed');
 console.log("errors:", errs);
 if (errs.length || dl.length < 3) process.exit(1);

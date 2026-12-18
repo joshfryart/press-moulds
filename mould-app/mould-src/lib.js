@@ -31,7 +31,7 @@ function load() {
 function newMould(name, group, state) {
   const t = Date.now();
   return { id: uid(), name: name || 'Mould', group: group || NOGROUP, text: (state && state.text) || '', state: state || {},
-    stock: 0, inserts: 0, price: 0, notes: '', created: t, updated: t };
+    stock: 0, inserts: 0, price: 0, notes: '', card: '', created: t, updated: t };
 }
 let DB = load();
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { UI.toast('Could not save: ' + e.message); } };
@@ -101,6 +101,7 @@ function mouldItem(m) {
     h('div', { class: 'head' }, h('div', { class: 't' }, h('div', {}, m.name, m.id === DB.cur ? ' •' : ''), h('small', {}, m.text || '(no equation)')), badges),
     h('div', { class: 'btns', style: 'margin-top:8px' },
       chip('Open', () => openMould(m)),
+      chip('Card', () => window.MouldCards && window.MouldCards.pick(m.id)),
       chip(openEd.has(m.id) ? 'Close' : 'Edit', () => { openEd.has(m.id) ? openEd.delete(m.id) : openEd.add(m.id); renderList(); })));
   if (openEd.has(m.id)) item.append(editor(m));
   return item;
@@ -110,10 +111,12 @@ function editor(m) {
   grp.setAttribute('list', groupList());
   const price = h('input', { type: 'number', inputMode: 'decimal', step: '0.01', min: '0', value: m.price || '' });
   const notes = h('textarea', { value: m.notes || '', style: 'font-family:Bric,sans-serif' });
+  const card = h('textarea', { value: m.card || '', placeholder: 'e.g. z = e^{πik/12}(0.58 + 0.42 cos t)', spellcheck: false, autocapitalize: 'off', style: 'min-height:54px' });
   let stock = m.stock, inserts = m.inserts;
   return h('div', { class: 'ed' },
     h('div', { class: 'two' }, field('Name', name), field('Group', grp)),
     field('Equation', eq),
+    field('Card formula (printed on the pendant card; ^{ } raises, blank uses the equation)', card),
     h('div', { class: 'two' }, field('Pieces in stock', stepper(() => stock, v => { stock = v; })), field('Printed moulds', stepper(() => inserts, v => { inserts = v; }))),
     h('div', { class: 'two' }, field('Price each', price), h('div')),
     field('Notes', notes),
@@ -121,7 +124,7 @@ function editor(m) {
       chip('Save changes', () => {
         const n = name.value.trim(); if (!n) { UI.toast('Name cannot be empty'); return; }
         m.name = n; m.group = grp.value.trim() || NOGROUP; m.text = eq.value.trim(); m.state = Object.assign({}, m.state, { text: m.text });
-        m.stock = stock; m.inserts = inserts; m.price = parseFloat(price.value) || 0; m.notes = notes.value; m.updated = Date.now();
+        m.stock = stock; m.inserts = inserts; m.price = parseFloat(price.value) || 0; m.notes = notes.value; m.card = card.value.trim(); m.updated = Date.now();
         openEd.delete(m.id); save(); renderAll(); UI.toast('Saved ' + m.name);
       }, 'on'),
       twoTap('Delete', () => {
@@ -278,7 +281,7 @@ function renderLog() {
   }
 }
 
-function renderAll() { renderLibSave(); renderList(); renderGroups(); renderBackup(); renderTotals(); renderSale(); renderStock(); renderParts(); renderLog(); }
+function renderAll() { renderLibSave(); renderList(); if (window.MouldCards) window.MouldCards.render(); renderGroups(); renderBackup(); renderTotals(); renderSale(); renderStock(); renderParts(); renderLog(); }
 $('#libFind').addEventListener('input', renderList);
 document.querySelectorAll('#steps button').forEach(b => b.addEventListener('click', () => { if (b.dataset.p === 'library' || b.dataset.p === 'shop') renderAll(); }));
 renderAll();
