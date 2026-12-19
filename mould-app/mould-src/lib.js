@@ -191,8 +191,14 @@ function editor(m) {
     if (!MM || !MM.anyCosts()) { costLine.textContent = 'Fill in Costs on the Shop page to see what each one costs to make.'; return; }
     const c = MM.costOf(Object.assign({}, m, { clay_g: parseFloat(clay.value) || 0 })), p = parseFloat(price.value) || 0;
     costLine.textContent = `Costs about ${money(c)} to make` + (p ? `, so about ${money(p - c)} profit each before fees.` : '.');
+    const pf = MM.priceFor && MM.priceFor(Object.assign({}, m, { clay_g: parseFloat(clay.value) || 0 }));
+    sugg.replaceChildren(...(pf ? [`Price helper: ${money(pf.price)} leaves about ${pf.want}% profit` + (pf.fee ? ` after a ${pf.fee}% fee.` : '.') + ' ',
+      h('button', { class: 'chip', onclick: () => { price.value = pf.price; showCost(); } }, 'Use ' + money(pf.price))] : []));
   };
-  price.oninput = showCost; clay.oninput = showCost; showCost();
+  const sugg = h('p', { class: 'hint' });
+  price.oninput = showCost; clay.oninput = showCost;
+  const colls = h('input', { value: (m.colls || []).join(', '), placeholder: 'e.g. Spring, Wedding' });
+  showCost();
   const notes = h('textarea', { value: m.notes || '', style: 'font-family:Bric,sans-serif' });
   const card = h('textarea', { value: m.card || '', placeholder: 'e.g. z = e^{πik/12}(0.58 + 0.42 cos t)', spellcheck: false, autocapitalize: 'off', style: 'min-height:54px' });
   let stock = m.stock, inserts = m.inserts;
@@ -201,7 +207,8 @@ function editor(m) {
     field('Equation', eq),
     field('Card formula (printed on the pendant card; ^{ } raises, blank uses the equation)', card),
     h('div', { class: 'two' }, field('Pieces in stock', stepper(() => stock, v => { stock = v; })), field('Printed moulds', stepper(() => inserts, v => { inserts = v; }))),
-    h('div', { class: 'two' }, field('Price each', price), field('Clay per piece (g)', clay)), costLine,
+    h('div', { class: 'two' }, field('Price each', price), field('Clay per piece (g)', clay)), costLine, sugg,
+    field('Collections (a mould can be in several; comma between)', colls),
     field('Notes', notes),
     h('div', { class: 'btns' }, chip(PH.get(m.id) ? 'Change photo' : 'Add photo', () => askPhoto(m)),
       PH.get(m.id) ? twoTap('Remove photo', () => { PH.del(m.id); m.updated = Date.now(); save(); renderAll(); UI.toast('Photo removed'); }) : null),
@@ -210,6 +217,7 @@ function editor(m) {
         const n = name.value.trim(); if (!n) { UI.toast('Name cannot be empty'); return; }
         m.name = n; m.group = grp.value.trim() || NOGROUP; m.text = eq.value.trim(); m.state = Object.assign({}, m.state, { text: m.text });
         m.stock = stock; m.inserts = inserts; m.price = parseFloat(price.value) || 0; m.clay_g = parseFloat(clay.value) || 0; m.notes = notes.value; m.card = card.value.trim(); m.updated = Date.now();
+        m.colls = colls.value.split(',').map(x => x.trim()).filter((x, i, a) => x && a.indexOf(x) === i);
         openEd.delete(m.id); save(); renderAll(); UI.toast('Saved ' + m.name);
       }, 'on'),
       twoTap('Delete', () => {
@@ -235,12 +243,12 @@ function renderList() {
     chip(t, () => { libView = k; localStorage.setItem('mould.libview', k); renderList(); }, libView === k ? 'on' : '')));
   if (!DB.moulds.length) { host.append(h('div', { class: 'card' }, h('p', { class: 'hint' }, 'No moulds yet. Make a design, then save it above.'))); return; }
   if (libView === 'gallery') {
-    const list = DB.moulds.filter(m => !q || (m.name + ' ' + m.text + ' ' + m.notes + ' ' + m.group).toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name));
+    const list = DB.moulds.filter(m => !q || (m.name + ' ' + m.text + ' ' + m.notes + ' ' + m.group + ' ' + (m.colls || []).join(' ')).toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name));
     host.append(h('div', { class: 'card' }, h('p', { class: 'hint', style: 'margin-top:0' }, 'Tap one to open its design.'), h('div', { class: 'gal' }, list.map(galleryTile))));
     return;
   }
   for (const g of groups()) {
-    const list = DB.moulds.filter(m => m.group === g && (!q || (m.name + ' ' + m.text + ' ' + m.notes).toLowerCase().includes(q)))
+    const list = DB.moulds.filter(m => m.group === g && (!q || (m.name + ' ' + m.text + ' ' + m.notes + ' ' + (m.colls || []).join(' ')).toLowerCase().includes(q)))
       .sort((a, b) => a.name.localeCompare(b.name));
     if (!list.length) continue;
     const pcs = list.reduce((s, m) => s + m.stock, 0);

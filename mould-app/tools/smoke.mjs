@@ -100,6 +100,32 @@ if (db3.sales.length !== 3 || db3.moulds[0].stock !== 5 || (db3.sales.find(s => 
 if (db3.costs.clayPrice !== 4 || db3.costs.cord !== 1.5) errs.push('costs not kept');
 if (!(db3.sales.find(s => s.name === 'Mystery, blue') || {}).cost) errs.push('imported sale has no cost');
 if (/null/.test(await p.textContent('#shopMoney'))) errs.push('money card shows null');
+// Q4: price helper, collections, bulk listings, year summary + CSV
+await p.click('#nav button[data-nav="library"]');
+await p.click('#libList .chip:text-is("Edit")');
+const helper = await p.locator('#libList .hint:has-text("Price helper")').textContent().catch(() => '');
+console.log('price helper:', helper);
+if (!/Price helper: \S+/.test(helper)) errs.push('no price helper');
+await p.locator('#libList input[placeholder="e.g. Spring, Wedding"]').fill('Spring, Wedding, Spring');
+await p.click('#libList .chip:text-is("Save changes")'); await p.waitForTimeout(400);
+const colls = await p.evaluate(() => JSON.parse(localStorage.getItem('mould.db')).moulds[0].colls);
+console.log('collections:', colls);
+if (JSON.stringify(colls) !== '["Spring","Wedding"]') errs.push('collections not kept');
+await p.locator('#libColls .item:has-text("Spring") .chip:text-is("Listings")').click();
+const bulk = await p.locator('#libColls textarea').inputValue();
+await p.locator('#libColls').screenshot({ path: process.argv[3] + '/28-collections.png' });
+if (bulk.length < 20) errs.push('bulk listing empty');
+await p.locator('#libColls .item:has-text("Spring") .chip:text-is("Show")').click();
+if (await p.inputValue('#libFind') !== 'Spring') errs.push('collection Show did not filter');
+await p.fill('#libFind', ''); await p.dispatchEvent('#libFind', 'input');
+await p.click('#nav button[data-nav="shop"]');
+const yr = await p.textContent('#shopYear');
+await p.locator('#shopYear').screenshot({ path: process.argv[3] + '/29-year.png' });
+if (!/2026/.test(yr) || /NaN|null|undefined/.test(yr) || !/By type/.test(yr)) errs.push('year card wrong: ' + yr.slice(0, 200));
+const dly = dl.length;
+await p.click('#shopYear button:has-text("spreadsheet")'); await p.waitForTimeout(1500);
+console.log('year csv:', dl.slice(dly));
+if (!dl.slice(dly).some(f => /mould-maker-year-\d{4}\.csv/.test(f))) errs.push('no year csv');
 // Week 3: variations, undo/redo, gallery, print plate
 await p.click('#nav button[data-nav="design"]'); await p.click('#steps button[data-p="design"]');
 const pv = () => p.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem('mould.v5b')).params));
