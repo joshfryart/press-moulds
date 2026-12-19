@@ -38,13 +38,19 @@ let DB = load();
 // ---------- old designs: added once to the library as saved v6 designs, never twice, never over his own
 const OLD = [
   { name: 'Crosshatch disc', notes: 'From your old v5b crosshatch insert (Dec 18 file). Same quilted lines over the whole face, rebuilt as a formula for v6.',
-    st: { text: 'sin(a (x + y)) sin(a (x - y)) = 0', params: { a: 0.55 }, domain: {}, top: 'full', style: 'carved', amp_mm: 0.6, line_mm: 0.9, fill_pct: 100, rotate_deg: -10 } },
+    st: { text: 'sin(a (x + y)) sin(a (x - y)) = 0', params: { a: 0.55 }, domain: {}, top: 'full', style: 'carved', amp_mm: 0.6, line_mm: 0.9, fill_pct: 96, rotate_deg: -10 } },
   { name: 'Kelvin wake', notes: 'From your Kelvin wake earring mould: x = a cos t (1 + sin² t), y = a cos² t sin t, 4 crests.',
     st: { text: 'x = (1 + floor(t/2.3)) cos(mod(t, 2.3) - 1.15) (1 + sin(mod(t, 2.3) - 1.15)^2), y = (1 + floor(t/2.3)) cos(mod(t, 2.3) - 1.15)^2 sin(mod(t, 2.3) - 1.15)', params: {},
       domain: { parametric: { t: [0, 9.199] } }, top: 'band', style: 'raised', amp_mm: 0.6, line_mm: 0.8, fill_pct: 85, rotate_deg: -90 } },
   { name: 'Bouncy spiral', notes: 'From your bouncy spiral earring mould: the 2.5 turn spiral. The pendant edge is the frame.',
     st: { text: 'r = a theta', params: { a: 1 }, domain: { polar: { theta: [0, 15.7] } }, top: 'band', style: 'raised', amp_mm: 0.6, line_mm: 0.9, fill_pct: 92, rotate_deg: 0 } },
 ];
+(function fixCross() {   // 0.1.50 seeded the crosshatch at 100%: thin edge bits. Move our untouched copy to 96%.
+  if (localStorage.getItem('mould.seed2') === '1') return;
+  let n = 0;
+  for (const m of DB.moulds) if (m.group === 'Old designs' && m.name === 'Crosshatch disc' && m.state && m.state.fill_pct === 100 && m.state.text === OLD[0].st.text) { m.state.fill_pct = 96; n++; }
+  try { if (n) localStorage.setItem(KEY, JSON.stringify(DB)); localStorage.setItem('mould.seed2', '1'); } catch (e) {}
+})();
 (function addOld() {
   if (localStorage.getItem('mould.seed') === '1') return;
   const has = m => DB.moulds.some(x => (x.name || '').trim().toLowerCase() === m.name.toLowerCase() || (x.text || '').replace(/\s/g, '') === m.st.text.replace(/\s/g, ''));
