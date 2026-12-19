@@ -2712,9 +2712,10 @@ const COST_KEYS = ['clayPrice', 'cord', 'findings', 'card', 'pack', 'other'];
 // ---------- costs
 function costs() {
   const DB = L.db();
-  DB.costs = Object.assign({}, DEF, DB.costs || {});
+  if (!DB.costs || typeof DB.costs !== 'object') DB.costs = {};
+  for (const k of Object.keys(DEF)) if (!(k in DB.costs)) DB.costs[k] = k === 'fees' ? {} : DEF[k];
   if (!DB.costs.fees || typeof DB.costs.fees !== 'object') DB.costs.fees = {};
-  return DB.costs;
+  return DB.costs;                      // the same object every time, so edits always land in it
 }
 const num = v => +v || 0;
 const anyCosts = () => { const c = costs(); return COST_KEYS.some(k => num(c[k]) > 0); };
@@ -2757,7 +2758,7 @@ function renderMoney() {
     host.append(h('div', { class: 'lbl', style: 'margin-top:12px' }, 'By month'),
       h('table', { class: 'money' }, h('tr', {}, h('th', {}, 'Month'), h('th', {}, 'Sold'), h('th', {}, 'Sales'), h('th', {}, 'Profit')),
         keys.map(k => { const o = months[k]; return h('tr', {}, h('td', {}, nice(k)), h('td', {}, o.n), h('td', {}, money(o.sales)), h('td', {}, set ? money(o.profit - o.resin) : '–')); })),
-      set ? hint('Profit is sales less the cost of each piece sold, fees and resin printed that month.') : null);
+      ...(set ? [hint('Profit is sales less the cost of each piece sold, fees and resin printed that month.')] : []));
   }
   const sold = {};
   for (const s of DB.sales) { const k = s.mouldId || 'n:' + s.name, o = sold[k] || (sold[k] = { name: s.name, n: 0, sales: 0, profit: 0 }); o.n += s.qty; o.sales += s.qty * s.price; o.profit += saleProfit(s); }
@@ -2777,7 +2778,7 @@ function renderMoney() {
 function renderCosts() {
   const DB = L.db(), host = $('#shopCosts'); if (!host) return;
   const c = costs();
-  const inp = (k, step = '0.01') => { const e = h('input', { type: 'number', inputMode: 'decimal', step, min: '0', value: num(c[k]) || '' }); e.onchange = () => { c[k] = parseFloat(e.value) || 0; L.save(); renderMoney(); showEach(); }; return e; };
+  const inp = (k, step = '0.01') => { const e = h('input', { type: 'number', inputMode: 'decimal', step, min: '0', value: num(c[k]) || '' }); e.oninput = e.onchange = () => { costs()[k] = parseFloat(e.value) || 0; L.save(); renderMoney(); showEach(); }; return e; };
   const each = h('p', { class: 'hint' });
   const showEach = () => {
     const ms = DB.moulds.filter(m => m.clay_g), avg = ms.length ? ms.reduce((a, m) => a + costOf(m), 0) / ms.length : costOf({});
@@ -2787,7 +2788,7 @@ function renderCosts() {
   };
   const fees = h('div', { class: 'two' }, WHERE.map(w => {
     const e = h('input', { type: 'number', inputMode: 'decimal', step: '0.1', min: '0', max: '100', value: num(c.fees[w]) || '' });
-    e.onchange = () => { c.fees[w] = parseFloat(e.value) || 0; L.save(); renderMoney(); };
+    e.oninput = e.onchange = () => { costs().fees[w] = parseFloat(e.value) || 0; L.save(); renderMoney(); };
     return field(w + ' fee %', e);
   }));
   host.replaceChildren(h('details', {}, h('summary', {}, 'Costs'),

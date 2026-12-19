@@ -90,7 +90,9 @@ await p.locator('#shopMoney').screenshot({ path: process.argv[3] + '/11-money.pn
 const db3 = await p.evaluate(() => JSON.parse(localStorage.getItem('mould.db')));
 console.log('money:', db3.sales.map(s => `${s.qty}x${s.name} ${s.price} cost ${s.cost}`), 'stock', db3.moulds[0].stock, 'costs', JSON.stringify(db3.costs));
 if (db3.sales.length !== 3 || db3.moulds[0].stock !== 5 || (db3.sales.find(s => s.name === 'Mystery, blue') || {}).price !== 15) errs.push('import check failed');
-if (!(await p.textContent('#shopMoney')).includes('profit')) errs.push('money card has no profit');
+if (db3.costs.clayPrice !== 4 || db3.costs.cord !== 1.5) errs.push('costs not kept');
+if (!(db3.sales.find(s => s.name === 'Mystery, blue') || {}).cost) errs.push('imported sale has no cost');
+if (/null/.test(await p.textContent('#shopMoney'))) errs.push('money card shows null');
 if (db.moulds.length !== 1 || db.moulds[0].stock !== 1 || db.sales.length !== 1 || db.moulds[0].group !== 'Hearts') errs.push('library/shop check failed');
 console.log("errors:", errs);
 if (errs.length || dl.length < 3) process.exit(1);
