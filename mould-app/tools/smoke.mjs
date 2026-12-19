@@ -247,7 +247,7 @@ await p.evaluate(() => {
   window.__gh = [];
   window.fetch = async (u, o = {}) => {
     const b = o.body ? JSON.parse(o.body) : null, path = u.replace('https://api.github.com/repos/joshfryart/press-moulds', '');
-    window.__gh.push([o.method || 'GET', path, b && b.tree ? b.tree.map(t => t.path) : null, (o.headers || {}).Authorization]);
+    window.__gh.push([o.method || 'GET', path, b && Array.isArray(b.tree) ? b.tree.map(t => t.path) : null, (o.headers || {}).Authorization]);
     const r = path === '' ? { default_branch: 'main' } : /git\/ref\//.test(path) ? { object: { sha: 'c0' } } : /git\/commits\/c0/.test(path) ? { tree: { sha: 't0' } }
       : /blobs/.test(path) ? { sha: 'b' + window.__gh.length } : /trees/.test(path) ? { sha: 't1' } : /git\/commits$/.test(path) ? { sha: 'c1' } : {};
     return new Response(JSON.stringify(r), { status: 200, headers: { 'Content-Type': 'application/json' } });
