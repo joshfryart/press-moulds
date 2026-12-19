@@ -326,15 +326,16 @@ function b64(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += 
 
 function deliver(share) {
   if (!spec || !ready) { toast(ready ? 'Fix the formula first' : 'Still setting up'); return; }
-  const btns = [$('#saveFiles'), $('#shareFiles')]; btns.forEach(b => b.disabled = true);
+  if (share === 'github' && !(window.MouldGH && MouldGH.ready())) { toast('Set up GitHub first, below'); const d = $('#ghCard details'); if (d) { d.open = true; d.scrollIntoView({ block: 'center' }); } return; }
+  const btns = [$('#saveFiles'), $('#shareFiles'), $('#ghFiles')]; btns.forEach(b => b.disabled = true);
   const step = m => { $('#saveMsg').textContent = m; };
   step('Building at print quality…');
-  setTimeout(() => {
+  setTimeout(async () => {
     try {
       const files = makeFiles(step);
-      const msg = sendFiles(files, share);
+      const msg = share === 'github' ? await MouldGH.send(files, ($('#dname').value || '').trim() || 'v6', step) : sendFiles(files, share);
       step(msg); if (msg) toast(msg);
-    } catch (e) { step('Could not build: ' + e.message); }
+    } catch (e) { step((share === 'github' ? 'Not sent: ' : 'Could not build: ') + e.message); }
     btns.forEach(b => b.disabled = false);
   }, 30);
 }
@@ -545,6 +546,7 @@ $('#redo').onclick = () => {
 $('#varsGo').onclick = renderVars;
 $('#saveFiles').onclick = () => deliver(false);
 $('#shareFiles').onclick = () => deliver(true);
+$('#ghFiles').onclick = () => deliver('github');
 let eqT = 0;
 $('#eq').addEventListener('input', () => { S.text = $('#eq').value; clearTimeout(eqT); eqT = setTimeout(reparse, 350); });
 

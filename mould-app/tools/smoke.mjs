@@ -241,6 +241,35 @@ for (const n of ['Crosshatch disc', 'Kelvin wake', 'Bouncy spiral']) {
   await p.screenshot({ path: process.argv[3] + '/30-' + n.replace(/ /g, '-') + '.png' });
   await p.click('#nav button[data-nav="library"]'); await p.waitForTimeout(400);
 }
+// Send to GitHub: fetch is mocked, nothing goes to the network
+await p.evaluate(() => {
+  localStorage.setItem('mould.gh', JSON.stringify({ repo: 'joshfryart/press-moulds', folder: 'prints', token: 'test-token' }));
+  window.__gh = [];
+  window.fetch = async (u, o = {}) => {
+    const b = o.body ? JSON.parse(o.body) : null, path = u.replace('https://api.github.com/repos/joshfryart/press-moulds', '');
+    window.__gh.push([o.method || 'GET', path, b && b.tree ? b.tree.map(t => t.path) : null, (o.headers || {}).Authorization]);
+    const r = path === '' ? { default_branch: 'main' } : /git\/ref\//.test(path) ? { object: { sha: 'c0' } } : /git\/commits\/c0/.test(path) ? { tree: { sha: 't0' } }
+      : /blobs/.test(path) ? { sha: 'b' + window.__gh.length } : /trees/.test(path) ? { sha: 't1' } : /git\/commits$/.test(path) ? { sha: 'c1' } : {};
+    return new Response(JSON.stringify(r), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+  MouldGH.card(); MouldGH.sync();
+});
+await p.click('#nav button[data-nav="design"]'); await p.waitForTimeout(500);
+await p.click('#steps button[data-p="save"]'); await p.fill('#dname', 'Bouncy spiral');
+await p.click('#ghFiles'); await p.waitForFunction(() => /Sent|Not sent|Could not/.test(document.querySelector('#saveMsg').textContent), null, { timeout: 240000 });
+const ghMsg = await p.textContent('#saveMsg'), gh = await p.evaluate(() => window.__gh);
+console.log('github:', ghMsg, gh.map(c => c[0] + ' ' + c[1]).join(' | '));
+const ghTree = (gh.find(c => c[2]) || [])[2] || [];
+console.log('github paths:', ghTree);
+if (!/^Sent \d+ files/.test(ghMsg)) errs.push('github send failed: ' + ghMsg);
+if (!gh.length || gh[gh.length - 1][0] !== 'PATCH' || gh[gh.length - 1][1] !== '/git/refs/heads/main') errs.push('github: no branch update');
+if (!ghTree.length || !ghTree.every(x => x.startsWith('prints/Bouncy-spiral/') && !/\d{8}-\d{4}/.test(x)) || !ghTree.some(x => /insert\.stl$/.test(x))) errs.push('github: bad paths');
+if (!gh.every(c => c[3] === 'Bearer test-token')) errs.push('github: token not sent');
+if ((await p.evaluate(() => localStorage.getItem('mould.db'))).includes('test-token')) errs.push('github token in the mould DB');
+await p.screenshot({ path: process.argv[3] + '/31-github.png' });
+await p.click('#nav button[data-nav="library"]'); await p.waitForTimeout(500);
+await p.locator('#libPlate').scrollIntoViewIfNeeded().catch(() => {});
+if (!(await p.locator('#plateGh').count())) errs.push('plate has no Send to GitHub');
 console.log("errors:", errs);
 if (errs.length || dl.length < 3) process.exit(1);
 await b.close();

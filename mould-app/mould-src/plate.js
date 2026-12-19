@@ -63,16 +63,18 @@ function render() {
         const notes = [`Print plate: ${n} insert${n === 1 ? '' : 's'}, ${Math.round(pl.size[0])} x ${Math.round(pl.size[1])} mm, about ${Math.round(ml * 10) / 10} ml resin.`,
           ...done.map(d => `- ${d.n} x ${d.m.name} (${d.m.text || d.m.state.text})`),
           ...(fails.length ? ['', 'Left out: ' + fails.join('; ')] : []), '', UI.USE, '', 'Made with Mould Maker.'].join('\n');
-        const out = UI.sendFiles([[base + '.stl', 'model/stl', UI.stl(pl)], [base + '-notes.txt', 'text/plain', new TextEncoder().encode(notes + '\n')]], share);
-        lastPlate = done;
-        msg.textContent = `${n} insert${n === 1 ? '' : 's'} on the plate, about ${Math.round(ml * 10) / 10} ml resin.` + (fails.length ? ' Left out: ' + fails.join('; ') + '.' : '') + (out ? ' ' + out : '');
-        render(); $('#plateMsg').textContent = msg.textContent;
+        const files = [[base + '.stl', 'model/stl', UI.stl(pl)], [base + '-notes.txt', 'text/plain', new TextEncoder().encode(notes + '\n')]];
+        const said = `${n} insert${n === 1 ? '' : 's'} on the plate, about ${Math.round(ml * 10) / 10} ml resin.` + (fails.length ? ' Left out: ' + fails.join('; ') + '.' : '');
+        const done2 = out => { lastPlate = done; msg.textContent = said + (out ? ' ' + out : ''); render(); $('#plateMsg').textContent = msg.textContent; };
+        if (share === 'github') MouldGH.send(files, 'plates', t => { msg.textContent = t; }).then(done2, e => { msg.textContent = 'Not sent: ' + e.message; host.querySelectorAll('button.big').forEach(b => b.disabled = false); });
+        else done2(UI.sendFiles(files, share));
       } catch (e) { msg.textContent = 'Could not make the plate: ' + e.message; host.querySelectorAll('button.big').forEach(b => b.disabled = false); }
     };
     next();
   };
   syncCount();
-  host.append(h('p', {}, count), h('div', { class: 'two' }, h('button', { class: 'big', onclick: go(false) }, 'Save plate file'), h('button', { class: 'big alt', onclick: go(true) }, 'Share')), msg);
+  host.append(h('p', {}, count), h('div', { class: 'two' }, h('button', { class: 'big', onclick: go(false) }, 'Save plate file'), h('button', { class: 'big alt', onclick: go(true) }, 'Share')),
+    h('button', { class: 'big alt', id: 'plateGh', onclick: () => window.MouldGH && MouldGH.ready() ? go('github')() : UI.toast('Set up GitHub first: Make a design › Save › GitHub settings') }, 'Send to GitHub'), msg);
   if (lastPlate) {
     const n = lastPlate.reduce((s, d) => s + d.n, 0);
     host.append(chip(`Log these ${n} prints as good`, () => {
