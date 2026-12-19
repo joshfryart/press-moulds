@@ -78,6 +78,15 @@ function topAtAxis(P) {           // highest point where the outline crosses x =
   return isFinite(t) ? t : 4;
 }
 const shapePts = shape => custom[shape] || SHAPES[shape]();
+// ---------------------------------------------------------------- v6: tall pendant, cord tunnel side to side near the top, no bail tab
+// Outline: hull of a 14 mm circle on the axis and a 9 mm circle 9 mm above it (28 wide, 32 tall). The cord tunnel (2.8 mm)
+// runs along x at y = TY, z = TZ: 3 mm of clay above it and 1.65 mm or more above and below it at the thinnest face.
+// A rod goes in through two guide holes in the bottom half's knife tube while the clay is still in the mould.
+const V6 = { key: 'V6', TY: 13.6, TZ: 3.05, HR: 1.4, GUIDE_R: 1.5, ROD_R: 1.38, SLOT_R: 1.55, BAND_Y: 10.8, BAND_W: 1.2, ART_R: 15.5, ART_CY: 2.0, BAND_CY: -1.5 };
+custom.V6 = hullPts(ring(192, t => [14 * Math.cos(t), 14 * Math.sin(t)]).concat(ring(160, t => [9 * Math.cos(t), 9 + 9 * Math.sin(t)])));
+custom.V6.nobail = true;
+const isV6 = shape => shape === 'V6';
+const tunnel = (len, r, z = V6.TZ, seg = 64) => Manifold.cylinder(len, r, r, seg).rotate([0, 90, 0]).translate([-len / 2, V6.TY, z]);
 const WELL_R = 3.2;                     // button well radius (mm): the thread holes sit inside it
 const noBail = shape => !!(custom[shape] && custom[shape].nobail);   // magnets, buttons: no bail tab, no cord hole
 function fitOutline(lines) {
@@ -271,7 +280,10 @@ function rasterIn(P, X, Y, N) {        // point-in-polygon mask (even-odd) for g
 }
 
 // ---------------------------------------------------------------- pattern + pendant height map
-const DEF = { t_rim: T_RIM, shape: 'Disc', style: 'raised', amp_mm: 0.6, line_mm: 0.8, fill_pct: 92, rotate_deg: 0, mirror: false, off_x: 0, off_y: 0, px: 0.05, well: false, hole_mm: 2.5 };
+const DEF = { t_rim: T_RIM, shape: 'Disc', style: 'raised', amp_mm: 0.6, line_mm: 0.8, fill_pct: 92, rotate_deg: 0, mirror: false, off_x: 0, off_y: 0, px: 0.05, well: false, hole_mm: 2.5, band: false, band_y: V6.BAND_Y, band_w: V6.BAND_W, art_r: 0, art_cx: 0, art_cy: 0 };
+// v6 pendant options. top 'band': plain band over the tunnel, art below it. top 'full': art top to bottom, no band
+const v6Opts = top => top === 'full' ? { shape: 'V6', t_rim: T_RIM, band: false, art_r: V6.ART_R, art_cx: 0, art_cy: V6.ART_CY }
+  : { shape: 'V6', t_rim: T_RIM, band: true, art_r: RI, art_cx: 0, art_cy: V6.BAND_CY };
 
 function grid(px) {
   const x0 = -15.5, y0 = -15.5, x1 = 15.5, y1 = Math.max(20.5, Math.ceil(BAIL_C[1] + BAIL_R + 1.6));
@@ -294,8 +306,8 @@ function outlineCS(shape) {
 }
 
 function relief(smp, g, opt, inside) {
-  const s = RI * opt.fill_pct / 100, a = -opt.rotate_deg * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
-  const ox = +opt.off_x || 0, oy = +opt.off_y || 0;   // pattern centre (mm), moved by hand
+  const s = (+opt.art_r || RI) * opt.fill_pct / 100, a = -opt.rotate_deg * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
+  const ox = (+opt.off_x || 0) + (+opt.art_cx || 0), oy = (+opt.off_y || 0) + (+opt.art_cy || 0);   // pattern centre (mm), moved by hand
   const r = new Float64Array(g.N);
   if (smp.kind === 'surface') {
     const { xs, ys, Z, m } = smp.surf;
@@ -366,6 +378,12 @@ function field(smp, opt) {
   const inside = new Uint8Array(N);
   for (let k = 0; k < N; k++) inside[k] = dr[k] > RIM_W - 0.5;
   const rel = relief(smp, g, opt, inside);
+  if (opt.band) {                         // v6 plain band over the cord tunnel: level with the pattern top, soft ramp into it
+    for (let k = 0; k < N; k++) if (inside[k]) {
+      const u = Math.min(Math.max((Y[k] - (opt.band_y - opt.band_w / 2)) / opt.band_w, 0), 1), w = u * u * (3 - 2 * u);
+      rel[k] = rel[k] * (1 - w) + w;
+    }
+  }
   if (opt.well) {                         // button: flat well round the holes, a raised ring round the well, pattern outside it
     for (let k = 0; k < N; k++) {
       const rr = Math.hypot(X[k], Y[k]), ring = Math.sqrt(Math.max(0, 1 - ((rr - WELL_R - 0.45) / 0.45) ** 2));
@@ -503,10 +521,15 @@ function backBed(f, p, o = {}) {
   const fb = foot.bounds(), pegX = Math.min(PEG_X, -fb.min[0] - 2.2, fb.max[0] - 2.2);
   const pegs = [-pegX, pegX].map(x => [x, sc[1]]);
   let bed = ext(foot, 0, zt).subtract(heightfieldSolid(Zc, g, zt + 2));
+  if (isV6(f.opt.shape)) {                // rod rests in two side slots, so the cord tunnel stays open while the back is smoothed
+    const zh = zt + BED_PROUD - V6.TZ;
+    bed = bed.subtract(tunnel(90, V6.SLOT_R, zh)).subtract(bx(-45, 45, V6.TY - V6.SLOT_R, V6.TY + V6.SLOT_R, zh, zt + 5));
+  }
+  const withGuide = st.guide !== false;
   if (!noBail(f.opt.shape)) bed = bed.add(cyl(PIN_R - 0.2, BED_FLOOR - 0.5, zt + BED_PROUD - 0.05, PIN[0], PIN[1], 32));   // keeps the cord hole open
   const pins = st.kind !== 'button' ? [] : (+st.holes === 4 ? [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]] : [[-1.6, 0], [1.6, 0]]);
   for (const [x, y] of pins) bed = bed.subtract(cyl(POKE_R + 0.3, 0.6, zt + 2, sc[0] + x, sc[1] + y, 32));
-  for (const [x, y] of pegs) bed = bed.add(cyl(PEG_R, zt - 0.1, zt + PEG_H - 0.3, x, y, 48)).add(rev([[0, zt + PEG_H - 0.31], [PEG_R, zt + PEG_H - 0.31], [PEG_R - 0.3, zt + PEG_H], [0, zt + PEG_H]], 48).translate([x, y, 0]));
+  if (withGuide) for (const [x, y] of pegs) bed = bed.add(cyl(PEG_R, zt - 0.1, zt + PEG_H - 0.3, x, y, 48)).add(rev([[0, zt + PEG_H - 0.31], [PEG_R, zt + PEG_H - 0.31], [PEG_R - 0.3, zt + PEG_H], [0, zt + PEG_H]], 48).translate([x, y, 0]));
   bed = clean(bed);
   // guide plate, use frame: its bottom rests on the bed top (z = zt)
   const sd = st.kind === 'button' ? 2 * (2.3 + POKE_R + GUIDE_CLR) : (st.kind === 'magnet' ? +st.mag_d + 2 * MAG_CLR : st.stamp_mm) + 2 * GUIDE_CLR;
@@ -535,7 +558,7 @@ function backBed(f, p, o = {}) {
     if (sd / 2 > room - 1.0) warn.push('The holes sit close to the edge: the button may be too small.');
   }
   // mirror: the pendant is turned face down into the bed
-  return { bed: bed.mirror([1, 0, 0]), guide: guide.mirror([1, 0, 0]), tool: tool && clean(tool), logo: logo && { mm: logo.logo_mm, line: logo.line, depth: logo.depth }, zt, guideT: GUIDE_T, stamp: [-sc[0], sc[1]], warn };
+  return { bed: bed.mirror([1, 0, 0]), guide: withGuide ? guide.mirror([1, 0, 0]) : null, tool: tool && clean(tool), logo: logo && { mm: logo.logo_mm, line: logo.line, depth: logo.depth }, zt, guideT: GUIDE_T, stamp: [-sc[0], sc[1]], warn };
 }
 
 // Logo from the signature cap (signature_cap.stl, Dec 19): stroke outlines, clay view (dot bottom right), mm, flat x,y lists.
@@ -595,6 +618,16 @@ function wand() {
   const dots = [dot(40, 2.8), dot(40, 0.7), dot(40, -0.7), dot(40, -2.8), dot(38.6, -2.8), dot(41.4, -2.8)];
   w = w.subtract(U(dots));
   return clean(w);
+}
+
+// v6 hole rod: makes the cord tunnel. Goes in through one guide hole in the knife tube, through the clay, out the other.
+// Prints standing: flat grip on the plate, rod up, round tip. 2.76 mm, so it slides through the 3.0 mm guide holes.
+function holeRod() {
+  const L = 44, r = V6.ROD_R;
+  const grip = Manifold.hull([cyl(6, 0, 0.6, 0, 0, 64), cyl(6.5, 0.6, 4.4, 0, 0, 64), cyl(5.5, 5, 5.01, 0, 0, 64)]);
+  const flats = bx(-10, 10, 4, 10, -1, 7).add(bx(-10, 10, -10, -4, -1, 7));   // two flats so it does not roll on the table
+  const neck = Manifold.hull([cyl(3, 4.9, 5, 0, 0, 48), cyl(r, 9, 9.01, 0, 0, 48)]);
+  return clean(U([grip.subtract(flats), neck, cyl(r, 9, L, 0, 0, 48), Manifold.sphere(r, 32).translate([0, 0, L])]));
 }
 
 // ---------------------------------------------------------------- checks
@@ -691,7 +724,7 @@ const outline = shape => outlines[hk(shape)] || (outlines[hk(shape)] = outlineCS
 function shared(shape, hole) {           // die + post for a shape (post is the same for all)
   if (hole !== undefined) setHole(hole);
   const k = hk(shape);
-  if (!cache[k]) cache[k] = { die: die(outline(shape), !noBail(shape)) };
+  if (!cache[k]) { let d = die(outline(shape), !noBail(shape)); if (isV6(shape)) d = clean(d.subtract(tunnel(90, V6.GUIDE_R))); cache[k] = { die: d }; }
   if (!cache.post) cache.post = post();
   return { die: cache[k].die, post: cache.post };
 }
@@ -708,6 +741,12 @@ function build(smp, opt, withFit) {
   info.ml = fp.part.volume() / 1000;
   const bb = fp.part.boundingBox(); info.bbox = [bb.min[0], bb.min[1], bb.min[2], bb.max[0], bb.max[1], bb.max[2]];
   info.bodies = fp.part.decompose().length;
+  if (isV6(opt.shape)) {                  // clay walls round the cord tunnel: thinnest face over it, and under it (back)
+    const { g, H2, M: Mk } = f; let top = Infinity;
+    for (let k = 0; k < g.N; k++) if (Mk[k] && Math.abs(g.Y[k] - V6.TY) <= V6.HR && f.dr[k] > RIM_W) top = Math.min(top, H2[k] + f.dz);
+    info.wallTop = top - V6.TZ - V6.HR; info.wallBack = V6.TZ - V6.HR; info.clayAbove = Math.max(...custom.V6.map(q => q[1])) - V6.TY - V6.HR;
+    if (info.wallTop < 1.4) warn.push(`Only ${info.wallTop.toFixed(1)} mm of clay over the cord hole. Use the plain band or less relief.`);
+  }
   if (withFit) { const sp = shared(opt.shape); info.overlap = fitCheck(fp.part, sp.die, sp.post); if (info.overlap > 1e-3) warn.push('Face hits the die or post: do not print.'); }
   return { face: fp.part, info, warn, field: f };
 }
@@ -718,7 +757,7 @@ async function init(factory, wasmBinary) {
   M.setup(); Manifold = M.Manifold; CrossSection = M.CrossSection;
   return M;
 }
-G.V5B = { init, tidy, fitOutline, sized, symmetric, noBail, backBed: (f, o) => { setHole(f.opt.hole_mm); return backBed(f, outline(f.opt.shape), o); }, setHole, hole: () => HOLE, pin: () => ({ x: PIN[0], y: PIN[1], r: PIN_R }), wand, logoStamp, setDisc: d => { DISC.xy = d.xy; }, build, shared, flip, meshOf, outlineCS, SHAPES: Object.keys(SHAPES), DEF,
+G.V5B = { V6, v6Opts, holeRod, isV6, init, tidy, fitOutline, sized, symmetric, noBail, backBed: (f, o) => { setHole(f.opt.hole_mm); return backBed(f, outline(f.opt.shape), o); }, setHole, hole: () => HOLE, pin: () => ({ x: PIN[0], y: PIN[1], r: PIN_R }), wand, logoStamp, setDisc: d => { DISC.xy = d.xy; }, build, shared, flip, meshOf, outlineCS, SHAPES: Object.keys(SHAPES), DEF,
   ZB, ZDT, STROKE, HEAD_T, T_RIM, DZ, FIELD, RIM_H, A_MAX,
   get M() { return M; } };
 })(typeof window !== 'undefined' ? window : globalThis);

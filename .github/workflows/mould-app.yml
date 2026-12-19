@@ -28,10 +28,10 @@ jobs:
           python3 mould-src/build.py mould-src/fonts /tmp/index.html
           cmp /tmp/index.html app/src/main/assets/mould/index.html || { echo "Run: python3 mould-src/build.py mould-src/fonts app/src/main/assets/mould/index.html"; exit 1; }
 
-      - name: Geometry check (v5b parts)
+      - name: Geometry check (v6 parts)
         run: |
           node mould-src/test.js > /dev/null
-          SIZED="Heart:0.7:4,Disc:0.55:4" NOBAIL="Disc:1:5.5:magnet,Heart:0.9:5.5:magnet,Heart:0.7:4:button" node mould-src/v5btest.mjs Disc,Heart 0.1
+          node mould-src/v6test.mjs 0.1
 
       - name: Page smoke test in Chrome
         run: |

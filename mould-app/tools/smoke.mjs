@@ -1,4 +1,4 @@
-// Page smoke test: loads the built mould page in headless Chrome, builds Disc and Heart parts, saves files (with back bed, stamp guide and edge wand), keeps a mould, records a sale,
+// Page smoke test: loads the built mould page in headless Chrome, builds v6 parts (plain band and art over the band), saves files (hole rod, back bed, logo stamp, edge wand), keeps a mould, records a sale,
 // makes cards, logs pressed pieces and a print, adds a photo, writes screenshots.
 // Usage: node tools/smoke.mjs app/src/main/assets/mould/index.html OUTDIR
 import { chromium } from 'playwright';
@@ -18,19 +18,22 @@ if (!gl3.gl || gl3.lost || !gl3.mid[3]) errs.push('3D view did not draw: ' + JSO
 await p.screenshot({ path: process.argv[3] + '/1-formula.png' });
 await p.click('.vtabs .pill[data-v="half"]'); await p.waitForTimeout(8000);
 await p.screenshot({ path: process.argv[3] + '/2-half.png' });
-await p.click('#steps button[data-p="shape"]'); await p.click('#shapeCard .chip:text-is("Heart")'); await p.waitForTimeout(15000);
-console.log('heart err:', await p.textContent('#err'));
-const holeOn = await p.locator('#shapeCard .chip.on:text-is("5.5 mm")').count();
-console.log('cord hole 5.5 on:', holeOn);
-if (!holeOn) errs.push('pendant cord hole is not 5.5 mm by default');
-await p.screenshot({ path: process.argv[3] + '/3-heart-half.png' });
+await p.click('#steps button[data-p="shape"]');
+const topOn = await p.locator('#shapeCard .chip.on:text-is("Plain band")').count();
+if (!topOn) errs.push('v6 top is not Plain band by default');
+if (await p.locator('#shapeCard .chip:text-is("Heart")').count()) errs.push('old outlines still shown');
+await p.click('#shapeCard .chip:text-is("Art over the band")'); await p.waitForTimeout(15000);
+console.log('full art err:', await p.textContent('#err'), '| top:', await p.evaluate(() => JSON.parse(localStorage.getItem('mould.v5b')).top));
+await p.screenshot({ path: process.argv[3] + '/3-full-art.png' });
 await p.click('#steps button[data-p="save"]');
 const dl = []; p.on('download', d => dl.push(d.suggestedFilename()));
-await p.click('#filesCard .tog:has-text("Back bed")'); await p.click('#filesCard .tog:has-text("Edge wand")'); await p.waitForTimeout(300);
-await p.click('#saveFiles'); await p.waitForFunction(() => /Downloaded|Could not/.test(document.querySelector('#saveMsg').textContent), null, { timeout: 180000 });
+await p.click('#filesCard .tog:has-text("Back bed")'); await p.click('#filesCard .tog:has-text("Edge wand")'); await p.click('#filesCard .tog:has-text("Logo stamp")'); await p.waitForTimeout(300);
+await p.click('#saveFiles'); await p.waitForFunction(() => /Downloaded|Could not/.test(document.querySelector('#saveMsg').textContent), null, { timeout: 240000 });
 await p.waitForTimeout(1500);
 console.log('save:', await p.textContent('#saveMsg'), dl);
-if (dl.some(n => /bottom-half/.test(n) && !/hole5\.5/.test(n))) errs.push('bottom half file is not the 5.5 mm hole one');
+for (const want of [/v6-insert\.stl$/, /^v6-bottom-half\.stl$/, /^v6-hole-rod\.stl$/, /back-bed\.stl$/, /^logo-stamp-.*\.stl$/, /^edge-wand\.stl$/, /notes\.txt$/])
+  if (!dl.some(n => want.test(n))) errs.push('save: missing ' + want);
+if (dl.some(n => /guide|v6-post/.test(n))) errs.push('save: has a stamp guide or post it should not');
 await p.screenshot({ path: process.argv[3] + '/4-save.png' });
 // Moulds: keep this design; Shop: add 2 pieces, sell 1
 await p.click('#nav button[data-nav="library"]');
@@ -202,61 +205,21 @@ await p.click('#nav button[data-nav="shop"]'); await p.waitForTimeout(400);
 await p.screenshot({ path: process.argv[3] + '/19-dark-shop.png' });
 await p.click('#nav button[data-nav="library"]'); await p.waitForTimeout(400);
 await p.screenshot({ path: process.argv[3] + '/20-dark-moulds.png' });
-// Product types: earrings (pair, mirrored second insert) and a charm, built from the Heart outline
-await p.click('#nav button[data-nav="design"]'); await p.click('#steps [data-p="shape"]');
-await p.click('#shapeCard .chip:has-text("Earrings")'); await p.click('.vtabs .pill[data-v="piece"]');
-await p.waitForFunction(() => document.querySelector('#busy')?.style.display === 'none' && /Earring/.test(document.querySelector('.vtabs .pill[data-v="piece"]').textContent), null, { timeout: 120000 });
-await p.waitForTimeout(3000);
-console.log('earrings stat:', await p.textContent('#stat'), '| err:', await p.textContent('#err'));
-await p.screenshot({ path: process.argv[3] + '/21-earrings.png' });
-await p.click('#steps [data-p="save"]');
-await p.click('#filesCard .tog:has-text("Back bed")'); await p.click('#filesCard .tog:has-text("Edge wand")');
-const dl0 = dl.length; await p.click('#saveFiles');
-await p.waitForFunction(() => /Downloaded|Could not/.test(document.querySelector('#saveMsg').textContent), null, { timeout: 240000 }); await p.waitForTimeout(1500);
-const eFiles = dl.slice(dl0); console.log('earring files:', eFiles, await p.textContent('#saveMsg'));
-if (!eFiles.some(f => /insert-left/.test(f)) || !eFiles.some(f => /insert-right/.test(f))) errs.push('earrings: no left/right inserts ' + eFiles.join(','));
-await p.click('#steps [data-p="shape"]'); await p.click('#shapeCard .chip:text-is("Charm")'); await p.click('.vtabs .pill[data-v="half"]');
-await p.waitForFunction(() => document.querySelector('#busy')?.style.display === 'none' && /Charm/.test(document.querySelector('.vtabs .pill[data-v="piece"]').textContent), null, { timeout: 120000 });
-await p.waitForTimeout(8000);
-console.log('charm stat:', await p.textContent('#stat'), '| err:', await p.textContent('#err'));
-await p.screenshot({ path: process.argv[3] + '/22-charm-half.png' });
-await p.click('.vtabs .pill[data-v="piece"]'); await p.waitForTimeout(3000);
-await p.screenshot({ path: process.argv[3] + '/23-charm.png' });
-// Q2 types: magnet (pocket press + texture plate), button (hole poker), ornament
-const pick = async (name) => {
-  await p.click('#steps [data-p="shape"]'); await p.click(`#shapeCard .chip:text-is("${name}")`); await p.click('.vtabs .pill[data-v="piece"]');
-  await p.waitForFunction(n => document.querySelector('#busy')?.style.display === 'none' && document.querySelector('.vtabs .pill[data-v="piece"]').textContent === n, name, { timeout: 120000 });
-  await p.waitForTimeout(3000);
-  console.log(name + ' stat:', await p.textContent('#stat'), '| err:', await p.textContent('#err'));
-};
-const saveAll = async (label) => {
-  const d0 = dl.length; await p.click('#saveFiles');
-  await p.waitForFunction(() => /Downloaded|Could not/.test(document.querySelector('#saveMsg').textContent), null, { timeout: 240000 }); await p.waitForTimeout(1500);
-  const f = dl.slice(d0); console.log(label + ' files:', f, await p.textContent('#saveMsg')); return f;
-};
-const ensure = async (label, key, on) => {
-  const cur = await p.evaluate(k => !!JSON.parse(localStorage.getItem('mould.v5b') || '{}')[k], key);
-  if (cur !== on) { await p.click(`#filesCard .tog:has-text("${label}")`); await p.waitForTimeout(300); }
-};
-await pick('Magnet');
-if (!/For fridge magnets/.test(await p.textContent('#examples'))) errs.push('magnet: no ideas row');
-if (!/Hex/.test(JSON.parse(await p.evaluate(() => localStorage.getItem('mould.v5b'))).shape)) errs.push('magnet: own look not applied');
-await p.screenshot({ path: process.argv[3] + '/24-magnet.png' });
-await p.click('#steps [data-p="save"]');
-if (!/magnet press/.test(await p.textContent('#filesCard'))) errs.push('magnet: no magnet press option');
-await ensure('Back bed', 'inc_bed', true); await ensure('Texture plate', 'inc_tex', true); await p.waitForTimeout(1500);
-console.log('texture:', await p.textContent('#texMsg'));
-await p.screenshot({ path: process.argv[3] + '/25-save-texture.png', fullPage: true });
-const mFiles = await saveAll('magnet');
-if (!mFiles.some(f => /pocket-press/.test(f)) || !mFiles.some(f => /texture-plate/.test(f))) errs.push('magnet: no pocket press or texture plate ' + mFiles.join(','));
-await ensure('Texture plate', 'inc_tex', false);
-await pick('Button');
-await p.screenshot({ path: process.argv[3] + '/26-button.png' });
-await p.click('#steps [data-p="save"]'); await ensure('Back bed', 'inc_bed', true); await p.click('#filesCard .chip:text-is("4 holes")');
-const bFiles = await saveAll('button');
-if (!bFiles.some(f => /hole-poker/.test(f))) errs.push('button: no hole poker ' + bFiles.join(','));
-await pick('Ornament');
-await p.screenshot({ path: process.argv[3] + '/27-ornament.png' });
+// Old data: a saved earring design opens as a v6 pendant and its badge says (old)
+await p.evaluate(() => { const db = JSON.parse(localStorage.getItem('mould.db')); const st = Object.assign({}, db.moulds[0].state || {}, { ptype: 'earring', shape: 'Heart' });
+  db.moulds.push(Object.assign({}, db.moulds[0], { id: 'old1', name: 'Old earrings', state: st })); localStorage.setItem('mould.db', JSON.stringify(db)); });
+await p.reload();
+await p.waitForFunction(() => document.querySelector('#busy')?.style.display === 'none' && document.querySelector('#stat')?.textContent.length > 0, null, { timeout: 120000 });
+await p.click('#nav button[data-nav="library"]'); await p.waitForTimeout(500);
+const oldItem = p.locator('#libList .item:has-text("Old earrings")');
+const badge = await oldItem.locator('.badge').first().textContent().catch(() => '');
+console.log('old badge:', badge);
+if (!/\(old\)/.test(badge)) errs.push('old type has no (old) badge');
+await oldItem.locator('.chip:text-is("Open")').click(); await p.waitForTimeout(8000);
+const st2 = await p.evaluate(() => JSON.parse(localStorage.getItem('mould.v5b')));
+console.log('opened old:', st2.ptype, st2.shape, '| err:', await p.textContent('#err'));
+if (st2.ptype !== 'pendant' || st2.shape !== 'V6') errs.push('old design did not open as v6');
+await p.screenshot({ path: process.argv[3] + '/21-old-opened.png' });
 console.log("errors:", errs);
 if (errs.length || dl.length < 3) process.exit(1);
 await b.close();
