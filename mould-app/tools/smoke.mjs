@@ -102,7 +102,7 @@ if (!(db3.sales.find(s => s.name === 'Mystery, blue') || {}).cost) errs.push('im
 if (/null/.test(await p.textContent('#shopMoney'))) errs.push('money card shows null');
 // Q4: price helper, collections, bulk listings, year summary + CSV
 await p.click('#nav button[data-nav="library"]');
-await p.click('#libList .chip:text-is("Edit")');
+if (!(await p.locator('#libList .chip:text-is("Save changes")').count())) await p.click('#libList .chip:text-is("Edit")');
 const helper = await p.locator('#libList .hint:has-text("Price helper")').textContent().catch(() => '');
 console.log('price helper:', helper);
 if (!/Price helper: \S+/.test(helper)) errs.push('no price helper');
