@@ -20,6 +20,9 @@ await p.click('.vtabs .pill[data-v="half"]'); await p.waitForTimeout(8000);
 await p.screenshot({ path: process.argv[3] + '/2-half.png' });
 await p.click('#steps button[data-p="shape"]'); await p.click('#shapeCard .chip:text-is("Heart")'); await p.waitForTimeout(15000);
 console.log('heart err:', await p.textContent('#err'));
+const holeOn = await p.locator('#shapeCard .chip.on:text-is("5.5 mm")').count();
+console.log('cord hole 5.5 on:', holeOn);
+if (!holeOn) errs.push('pendant cord hole is not 5.5 mm by default');
 await p.screenshot({ path: process.argv[3] + '/3-heart-half.png' });
 await p.click('#steps button[data-p="save"]');
 const dl = []; p.on('download', d => dl.push(d.suggestedFilename()));
@@ -27,6 +30,7 @@ await p.click('#filesCard .tog:has-text("Back bed")'); await p.click('#filesCard
 await p.click('#saveFiles'); await p.waitForFunction(() => /Downloaded|Could not/.test(document.querySelector('#saveMsg').textContent), null, { timeout: 180000 });
 await p.waitForTimeout(1500);
 console.log('save:', await p.textContent('#saveMsg'), dl);
+if (dl.some(n => /bottom-half/.test(n) && !/hole5\.5/.test(n))) errs.push('bottom half file is not the 5.5 mm hole one');
 await p.screenshot({ path: process.argv[3] + '/4-save.png' });
 // Moulds: keep this design; Shop: add 2 pieces, sell 1
 await p.click('#nav button[data-nav="library"]');

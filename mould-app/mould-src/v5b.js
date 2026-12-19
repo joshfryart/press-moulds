@@ -14,15 +14,28 @@ const ZB = 14.5, RC0 = 13.2, LAND = 1.2, RELIEF = 0.3, ROOF_GAP = 0.2, STROKE = 
 const POST_R = 6.0, HEAD_R = 7.5, HEAD_T = 3.0;
 const THR_R = 3.3, THR_D = 0.75, THR_P = 1.5, THR_L = 4.1, THR_HOLE = 4.5, THR_TIP_R = 0.8;
 const SLOT_W = 1.6, SLOT_D = 1.8;
-const PIN_R = 1.25, PIN_RT = 1.6, PIN_Z1 = 8.3, PIN_Z2 = 9.6, PIN_F0 = ZB - 3.6, PIN_F1 = ZB - 3.0, PIN_RF = 2.2;
-const PINH_UP = 1.8, PINH_CSK0 = ZB - 3.9, PINH_CSK_R = 3.4;
+const PIN_Z1 = 8.3, PIN_Z2 = 9.6, PIN_F0 = ZB - 3.6, PIN_F1 = ZB - 3.0, PINH_CSK0 = ZB - 3.9;
+let PIN_R = 1.25, PIN_RT = 1.6, PIN_RF = 2.2, PINH_UP = 1.8, PINH_CSK_R = 3.4;   // cord hole 2.5 mm (v5b); setHole() widens them
 const LEG_R0 = 18.6, LEG_R = 1.4, LEG_ANG = [30, 150, 270];
 const NECK_R = 13.0, ZN = ZB + 3.0, LUG_R = 15.2, LUG_HALF = 30.0, PLAY = 0.30, LIP_RI = 13.6;
 const ZR = ZN + 0.2, ZLIP = ZR + 1.5, ZLC = ZLIP + PLAY, ZDT = ZN + 6.5;
 const RIDGE_A = -24.0, RIDGE_H = 0.35, CH = 0.4, RIMW_EDGE = 0.9, LIPF = 0.3, ERO = 0.2, NSEG = 96;
 const R_DISC = 14.0, FIELD = 2.9, RIM_W = 1.5, RIM_H = 3.8, A_MAX = 0.8, RI = R_DISC - RIM_W;
-const BAIL_C = [0.0, 15.6], BAIL_R = 3.3, BAIL_H = 3.5;
-const PIN = [0.0, 15.52];
+const BAIL_H = 3.5;
+let BAIL_C = [0.0, 15.6], BAIL_R = 3.3, PIN = [0.0, 15.52];
+// cord hole size. v5b makes 2.5 mm. A wider hole (thick cord, lark's head) grows the pin, the bail ring and the insert's
+// pin hole by the same amount and moves them up, so the hole bottom and the clay wall round it stay as v5b.
+const BAIL0_TOP = 15.6 + 3.3;
+let HOLE = 2.5, dH = 0;
+function setHole(mm) {
+  mm = Math.round(Math.min(6, Math.max(2.5, +mm || 2.5)) * 10) / 10;
+  if (mm === HOLE) return HOLE;
+  HOLE = mm; dH = mm / 2 - 1.25;
+  PIN_R = 1.25 + dH; PIN_RT = 1.6 + dH; PIN_RF = 2.2 + dH; PINH_UP = 1.8 + dH; PINH_CSK_R = 3.4 + dH;
+  BAIL_R = 3.3 + dH; BAIL_C = [0.0, 15.6 + dH]; PIN = [0.0, 15.52 + dH];
+  return HOLE;
+}
+const hk = k => HOLE === 2.5 ? k : k + '#h' + HOLE;   // cache key: shape + hole
 const ENV_R = 14.05;                  // every outline stays inside this circle (bail tab apart): legs, cone and handle stay as v5b
 
 // ---------------------------------------------------------------- outlines (bottom half bore = pendant shape)
@@ -181,6 +194,14 @@ function band(outline, zr, n = 32, extEnds = 0) {
 const erodeCut = (outline, zr) => band(buf(outline, ERO), zr.map(([z, r]) => [z, r + ERO]), 32, 0.1);
 const offsetSolid = (outline, zr) => ext(outline, zr[0][0], zr[zr.length - 1][0]).add(band(outline, zr));
 const underCone = (zAt, r0, zlow = -2, R = 45) => rev([[0, zlow], [R, zlow], [R, zAt - (R - r0)], [r0, zAt], [0, zAt]]);
+// the 45 deg cone, plus (wide cord hole) a 45 deg cone round the bail so the bigger bail gets the same headroom as v5b's.
+// Stays under ZN, where the handle starts, and keeps 45 deg sides so it still prints without supports.
+function env(zAt, r0) {
+  const c = underCone(zAt, r0);
+  if (!dH) return c;
+  const K = zAt + r0 - BAIL0_TOP + BAIL_R;
+  return c.add(rev([[0, -2], [K + 2, -2], [0, K]]).translate([BAIL_C[0], BAIL_C[1], 0]));
+}
 function sector(a0, a1, z0, z1, R = 40) {
   const n = Math.max(3, Math.floor(Math.abs(a1 - a0) / 3) + 2), P = [[0, 0]];
   for (let i = 0; i < n; i++) { const t = (a0 + (a1 - a0) * i / (n - 1)) * Math.PI / 180; P.push([R * Math.cos(t), R * Math.sin(t)]); }
@@ -250,10 +271,10 @@ function rasterIn(P, X, Y, N) {        // point-in-polygon mask (even-odd) for g
 }
 
 // ---------------------------------------------------------------- pattern + pendant height map
-const DEF = { t_rim: T_RIM, shape: 'Disc', style: 'raised', amp_mm: 0.6, line_mm: 0.8, fill_pct: 92, rotate_deg: 0, mirror: false, off_x: 0, off_y: 0, px: 0.05, well: false };
+const DEF = { t_rim: T_RIM, shape: 'Disc', style: 'raised', amp_mm: 0.6, line_mm: 0.8, fill_pct: 92, rotate_deg: 0, mirror: false, off_x: 0, off_y: 0, px: 0.05, well: false, hole_mm: 2.5 };
 
 function grid(px) {
-  const x0 = -15.5, y0 = -15.5, x1 = 15.5, y1 = 20.5;
+  const x0 = -15.5, y0 = -15.5, x1 = 15.5, y1 = Math.max(20.5, Math.ceil(BAIL_C[1] + BAIL_R + 1.6));
   const nx = Math.round((x1 - x0) / px) + 1, ny = Math.round((y1 - y0) / px) + 1, N = nx * ny;
   const X = new Float64Array(N), Y = new Float64Array(N);
   for (let r = 0; r < ny; r++) for (let c = 0; c < nx; c++) { X[r * nx + c] = c * px - (-x0); Y[r * nx + c] = r * px - (-y0); }
@@ -262,12 +283,14 @@ function grid(px) {
 
 // bore outline (CrossSection, tool frame) for a shape; non-disc shapes get the v5b bail tab so the pin and bail stay
 function outlineCS(shape) {
-  if (isDisc(shape)) return poly(DISC.xy);
-  const pts = shapePts(shape), ty = custom[shape] ? Math.min(12, topAtAxis(pts) - 1) : 4;
+  if (isDisc(shape) && !dH) return poly(DISC.xy);
+  const pts = isDisc(shape) ? DISC.xy : shapePts(shape), ty = custom[shape] ? Math.min(12, topAtAxis(pts) - 1) : isDisc(shape) ? 12 : 4;
   if (noBail(shape)) return poly(pts).simplify(0.002);
-  const circ = poly(ring(96, t => [BAIL_C[0] + 3.27 * Math.cos(t), BAIL_C[1] + 3.27 * Math.sin(t)]));
-  const tab = custom[shape] ? circ : circ.add(poly([[-3.05, ty], [3.05, ty], [3.05, BAIL_C[1]], [-3.05, BAIL_C[1]]]));
-  return poly(pts).add(tab).simplify(0.002);
+  const rb = BAIL_R - 0.03, hw = BAIL_R - 0.25;
+  const circ = poly(ring(96, t => [BAIL_C[0] + rb * Math.cos(t), BAIL_C[1] + rb * Math.sin(t)]));
+  const tab = custom[shape] ? circ : circ.add(poly([[-hw, ty], [hw, ty], [hw, BAIL_C[1]], [-hw, BAIL_C[1]]]));
+  const o = poly(pts).add(tab);
+  return (dH ? o.offset(0.8, 'Round', 2, 48).offset(-0.8, 'Round', 2, 48) : o).simplify(0.002);   // wide hole: round the inside corners
 }
 
 function relief(smp, g, opt, inside) {
@@ -405,10 +428,10 @@ function heightfieldSolid(Z, g, ztop) {
 // pattern-free part of the face plate (outline prism, edge relief, back cone, pin hole, thread hole): cached per shape + pin face z
 const blanks = {};
 function faceBlank(p, key, zf, dz = DZ) {
-  const k = key + '|' + zf.toFixed(3) + '|' + dz.toFixed(2);
+  const k = hk(key) + '|' + zf.toFixed(3) + '|' + dz.toFixed(2);
   if (blanks[k]) return blanks[k];
   const F0 = buf(p, BORE_OFF - CLR_FACE), zlip = dz + H_RIM - CH;
-  let s = ext(F0, 0, ZB).subtract(erodeCut(F0, [[zlip + LAND, 0], [zlip + LAND + RELIEF, RELIEF], [ZB + 0.01, RELIEF]])).intersect(underCone(ZB, RC0));
+  let s = ext(F0, 0, ZB).subtract(erodeCut(F0, [[zlip + LAND, 0], [zlip + LAND + RELIEF, RELIEF], [ZB + 0.01, RELIEF]])).intersect(env(ZB, RC0));
   const rf = PIN_R + CLR_PINF, z1 = zf + 1.2;
   const ph = rev([[0, 0], [rf, 0], [rf, z1], [PINH_UP, z1 + PINH_UP - rf], [PINH_UP, PINH_CSK0],
     [PINH_CSK_R, PINH_CSK0 + PINH_CSK_R - PINH_UP], [PINH_CSK_R, ZB + 1], [0, ZB + 1]], 64).translate([PIN[0], PIN[1], 0]);
@@ -436,14 +459,14 @@ function die(p, pin = true) {
   const bore = ext(B, -1, ZN + 1);
   const legs = LEG_ANG.map(a => rotz(U([Manifold.cylinder(0.4, LEG_R - 0.4, LEG_R, 48), cyl(LEG_R, 0.4, ZN, 0, 0, 48)]).translate([LEG_R0, 0, 0]), a)
     .add(rotz(bx(6, LEG_R0, -0.8, 0.8, TIP + BEV + 0.7, ZN), a).subtract(bore)));
-  const outer = U([tube].concat(legs)).intersect(underCone(ZN, NECK_R));
-  const cav = ext(B, -1, ZB).intersect(underCone(ZB, RC0 + ROOF_GAP));
+  const outer = U([tube].concat(legs)).intersect(env(ZN, NECK_R));
+  const cav = ext(B, -1, ZB).intersect(env(ZB, RC0 + ROOF_GAP));
   const neck = rev([[0, ZN - 1.5], [NECK_R, ZN - 1.5], [NECK_R, ZDT - 0.5], [NECK_R - 0.5, ZDT], [0, ZDT]]);
   const lug = rev([[NECK_R - 1, ZLC - (LIP_RI - NECK_R + 1)], [LUG_R, ZLC + LUG_R - LIP_RI], [LUG_R, ZDT - 0.5], [LUG_R - 0.5, ZDT], [NECK_R - 1, ZDT]]);
   const rd = ext(poly([[NECK_R - 0.5, -0.55], [NECK_R, -0.55], [NECK_R + RIDGE_H, -0.15], [NECK_R + RIDGE_H, 0.15], [NECK_R, 0.55], [NECK_R - 0.5, 0.55]]), ZN - 0.4, ZLC + 0.1);
   const lugs = U([0, 180].map(k => rotz(lug.intersect(sector(-LUG_HALF, LUG_HALF, 0, 40)).add(rotz(rd, RIDGE_A)), k)));
   const pn = rev([[0, 0], [PIN_R - 0.3, 0], [PIN_R, 0.3], [PIN_R, PIN_Z1], [PIN_RT, PIN_Z2], [PIN_RT, PIN_F0], [PIN_RF, PIN_F1], [PIN_RF, ZN], [0, ZN]], 64)
-    .translate([PIN[0], PIN[1], 0]).intersect(underCone(ZN, NECK_R));
+    .translate([PIN[0], PIN[1], 0]).intersect(env(ZN, NECK_R));
   const hole = rev([[0, ZB - 1], [POST_R + CLR_POST, ZB - 1], [POST_R + CLR_POST, ZDT - 0.5], [POST_R + CLR_POST + 0.5, ZDT], [POST_R + CLR_POST + 0.5, ZDT + 1], [0, ZDT + 1]]);
   return clean((pin ? outer.subtract(cav).add(neck).add(lugs).add(pn) : outer.subtract(cav).add(neck).add(lugs)).subtract(hole));
 }
@@ -480,7 +503,7 @@ function backBed(f, p, o = {}) {
   const fb = foot.bounds(), pegX = Math.min(PEG_X, -fb.min[0] - 2.2, fb.max[0] - 2.2);
   const pegs = [-pegX, pegX].map(x => [x, sc[1]]);
   let bed = ext(foot, 0, zt).subtract(heightfieldSolid(Zc, g, zt + 2));
-  if (!noBail(f.opt.shape)) bed = bed.add(cyl(1.05, BED_FLOOR - 0.5, zt + BED_PROUD - 0.05, PIN[0], PIN[1], 32));   // keeps the cord hole open
+  if (!noBail(f.opt.shape)) bed = bed.add(cyl(PIN_R - 0.2, BED_FLOOR - 0.5, zt + BED_PROUD - 0.05, PIN[0], PIN[1], 32));   // keeps the cord hole open
   const pins = st.kind !== 'button' ? [] : (+st.holes === 4 ? [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]] : [[-1.6, 0], [1.6, 0]]);
   for (const [x, y] of pins) bed = bed.subtract(cyl(POKE_R + 0.3, 0.6, zt + 2, sc[0] + x, sc[1] + y, 32));
   for (const [x, y] of pegs) bed = bed.add(cyl(PEG_R, zt - 0.1, zt + PEG_H - 0.3, x, y, 48)).add(rev([[0, zt + PEG_H - 0.31], [PEG_R, zt + PEG_H - 0.31], [PEG_R - 0.3, zt + PEG_H], [0, zt + PEG_H]], 48).translate([x, y, 0]));
@@ -664,16 +687,19 @@ function tidy(mesh, tol = 1e-3) {
 }
 
 const cache = {}, outlines = {};
-const outline = shape => outlines[shape] || (outlines[shape] = outlineCS(shape));
-function shared(shape) {                 // die + post for a shape (post is the same for all)
-  if (!cache[shape]) cache[shape] = { die: die(outline(shape), !noBail(shape)) };
+const outline = shape => outlines[hk(shape)] || (outlines[hk(shape)] = outlineCS(shape));
+function shared(shape, hole) {           // die + post for a shape (post is the same for all)
+  if (hole !== undefined) setHole(hole);
+  const k = hk(shape);
+  if (!cache[k]) cache[k] = { die: die(outline(shape), !noBail(shape)) };
   if (!cache.post) cache.post = post();
-  return { die: cache[shape].die, post: cache.post };
+  return { die: cache[k].die, post: cache.post };
 }
 
 // one call: face plate (+ checks) for a sampled formula. opt.px: 0.05 print, ~0.15 preview
 function build(smp, opt, withFit) {
   opt = Object.assign({}, DEF, opt);
+  setHole(opt.hole_mm);
   const p = outline(opt.shape), f = field(smp, opt);
   const fp = facePlate(p, opt.shape, f, opt.px >= 0.1 ? 0 : 0.004);
   const { info, warn } = checkField(f);
@@ -692,7 +718,7 @@ async function init(factory, wasmBinary) {
   M.setup(); Manifold = M.Manifold; CrossSection = M.CrossSection;
   return M;
 }
-G.V5B = { init, tidy, fitOutline, sized, symmetric, noBail, backBed: (f, o) => backBed(f, outline(f.opt.shape), o), wand, logoStamp, setDisc: d => { DISC.xy = d.xy; }, build, shared, flip, meshOf, outlineCS, SHAPES: Object.keys(SHAPES), DEF,
+G.V5B = { init, tidy, fitOutline, sized, symmetric, noBail, backBed: (f, o) => { setHole(f.opt.hole_mm); return backBed(f, outline(f.opt.shape), o); }, setHole, hole: () => HOLE, pin: () => ({ x: PIN[0], y: PIN[1], r: PIN_R }), wand, logoStamp, setDisc: d => { DISC.xy = d.xy; }, build, shared, flip, meshOf, outlineCS, SHAPES: Object.keys(SHAPES), DEF,
   ZB, ZDT, STROKE, HEAD_T, T_RIM, DZ, FIELD, RIM_H, A_MAX,
   get M() { return M; } };
 })(typeof window !== 'undefined' ? window : globalThis);

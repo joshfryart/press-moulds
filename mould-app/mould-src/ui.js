@@ -20,11 +20,14 @@ const COL = { insert: [1, 0.79, 0.16], half: [0.62, 0.58, 0.95], post: [0.37, 0.
 
 const DEF = { text: EXAMPLES[0][1], params: Object.assign({}, EXAMPLES[0][2]), domain: {}, page: 'design', view: 'piece',
   ptype: 'pendant', shape: 'Disc', style: 'raised', amp_mm: 0.6, line_mm: 0.8, fill_pct: 92, rotate_deg: 0, mirror: false, off_x: 0, off_y: 0,
-  extra: 15, clay: 'Polymer clay', inc_half: true, inc_post: true, inc_bed: false, inc_wand: false, stamp_mm: 10, stamp_shape: 'round', mag_d: 10, mag_t: 2, holes: 2, inc_tex: false, tex_w: 100, tex_h: 60, tex_tile: 20, tex_depth: 0.6, tex_line: 0.8, tex_style: 'raised', tex_layout: 'auto', tex_join: false, tex_frame: 4, looks: {}, out_src: 'own', out_text: 'r = 1 + 0.3 cos(6 theta)' };
+  extra: 15, clay: 'Polymer clay', inc_half: true, inc_post: true, hole_pendant: 5.5, hole_ornament: 2.5, hole_earring: 2.5, hole_charm: 2.5, inc_bed: false, inc_wand: false, stamp_mm: 10, stamp_shape: 'round', mag_d: 10, mag_t: 2, holes: 2, inc_tex: false, tex_w: 100, tex_h: 60, tex_tile: 20, tex_depth: 0.6, tex_line: 0.8, tex_style: 'raised', tex_layout: 'auto', tex_join: false, tex_frame: 4, looks: {}, out_src: 'own', out_text: 'r = 1 + 0.3 cos(6 theta)' };
 let S;
 try { S = Object.assign({}, DEF, JSON.parse(localStorage.getItem('mould.v5b') || '{}')); } catch (e) { S = Object.assign({}, DEF); }
 if (!['piece', 'insert', 'half'].includes(S.view)) S.view = 'piece';
 const persist = () => { try { localStorage.setItem('mould.v5b', JSON.stringify(S)); } catch (e) {} };
+// cord hole (mm) for a product type: one setting per type, pendants default to 5.5 (2 mm cord, lark's head)
+const HOLES = [[2.5, '2.5 mm'], [4, '4 mm'], [5.5, '5.5 mm']];
+const holeFor = st => { const t = (st && st.ptype) || 'pendant'; return ptypeOf(st).nobail ? 2.5 : +S['hole_' + t] || 2.5; };
 
 let spec = null, last = null, ready = false;
 const viewer = new GLV.Viewer($('#cv'));
@@ -97,6 +100,13 @@ function buildShapeUI() {
   const h0 = document.createElement('div'); h0.className = 'lbl'; h0.textContent = 'Make'; host.appendChild(h0);
   chips(host, Object.entries(PTYPES).map(([k, t]) => [k, t.pair ? t.name + ' (pair)' : t.name]), 'ptype', () => { switchLook(); buildShapeUI(); buildFilesUI(); buildExamples(); pillName(); schedule(); });
   if (PT().hint) { const ph = document.createElement('p'); ph.className = 'hint'; ph.textContent = PT().hint; host.appendChild(ph); }
+  if (!PT().nobail) {
+    const hl = document.createElement('div'); hl.className = 'lbl'; hl.textContent = PT().cord ? 'Cord hole' : 'Hang hole'; host.appendChild(hl);
+    chips(host, HOLES, 'hole_' + S.ptype, () => { persist(); schedule(); });
+    const hh = document.createElement('p'); hh.className = 'hint'; hh.id = 'holeHint';
+    hh.textContent = '5.5 mm fits 2 mm cord tied with a lark\'s head (4 strands). 4 mm fits 1.5 mm cord. 2.5 mm is the old size, for a jump ring. The bottom half changes with it.';
+    host.appendChild(hh);
+  }
   const h = document.createElement('div'); h.className = 'lbl'; h.textContent = 'Outline'; host.appendChild(h);
   chips(host, P5.SHAPES.map(s => [s, s === 'Disc' ? 'Disc (v5b)' : s]).concat([['Custom', 'Custom']]), 'shape', () => { buildShapeUI(); schedule(); });
   if (S.shape === 'Custom') {
@@ -253,7 +263,7 @@ function sizeKey(base, ptype, flip) {
 let curKey = 'Disc', curBase = 'Disc', size = { s: 1, oy: 0 }, outWarn = [];
 function optsFor(st, key, sz, px) {
   return { shape: key, style: st.style, amp_mm: st.amp_mm, line_mm: st.line_mm, fill_pct: st.fill_pct * sz.s, rotate_deg: st.rotate_deg, mirror: st.mirror,
-    off_x: st.off_x * sz.s, off_y: st.off_y * sz.s + sz.oy, t_rim: ptypeOf(st).rim, well: ptypeOf(st).tool === 'button', px };
+    off_x: st.off_x * sz.s, off_y: st.off_y * sz.s + sz.oy, t_rim: ptypeOf(st).rim, well: ptypeOf(st).tool === 'button', hole_mm: holeFor(st), px };
 }
 function popt(px) { return optsFor(S, curKey, size, px); }
 // the other earring of a pair: the whole design mirrored left to right
@@ -320,13 +330,14 @@ function preview() {
 
 function pieceOf(f) {          // clay pendant: top surface H (+ DZ), bail hole where the pin goes
   const { g, H2, M } = f, Hp = new Float32Array(g.N), hole = !P5.noBail(f.opt.shape);
-  for (let k = 0; k < g.N; k++) Hp[k] = M[k] && (!hole || Math.hypot(g.X[k] - 0, g.Y[k] - 15.52) > 1.25) ? H2[k] + f.dz : 0;
+  P5.setHole(f.opt.hole_mm); const pin = P5.pin();
+  for (let k = 0; k < g.N; k++) Hp[k] = M[k] && (!hole || Math.hypot(g.X[k] - pin.x, g.Y[k] - pin.y) > pin.r) ? H2[k] + f.dz : 0;
   return GLV.pieceMesh({ H: Hp, nx: g.nx, ny: g.ny, px: g.px });
 }
 function halfView(b) {         // bottom half cut in half, insert seated, post screwed in
-  const key = 'half' + curKey;
+  const key = 'half' + curKey + '#' + holeFor(S);
   if (!halfCache[key]) {
-    const sp = P5.shared(curKey), M = P5.M.Manifold, keep = M.cube([60, 80, 60]).translate([0, -40, -10]);
+    const sp = P5.shared(curKey, holeFor(S)), M = P5.M.Manifold, keep = M.cube([60, 80, 60]).translate([0, -40, -10]);
     halfCache[key] = { die: P5.meshOf(sp.die.intersect(keep)), post: P5.meshOf(sp.post.intersect(keep)) };
   }
   const h = halfCache[key];
@@ -339,7 +350,7 @@ function show() {
   if (S.view === 'insert') viewer.set(P5.meshOf(P5.flip(b.face, P5.ZB)), COL.insert);
   else if (S.view === 'half') {
     const go = () => { const fresh = viewer.mode !== 'half'; viewer.set(halfView(b)); if (fresh) { viewer.mode = 'half'; viewer.yaw = -1.25; viewer.pitch = 1.25; viewer.draw(); } };
-    if (!halfCache['half' + curKey]) { busy(true, 'Building bottom half…'); setTimeout(() => { try { go(); } catch (e) { $('#err').textContent = e.message; } busy(false); }, 40); }
+    if (!halfCache['half' + curKey + '#' + holeFor(S)]) { busy(true, 'Building bottom half…'); setTimeout(() => { try { go(); } catch (e) { $('#err').textContent = e.message; } busy(false); }, 40); }
     else go();
     showInfo(); return;
   } else viewer.set(pieceOf(b.field), COL.piece);
@@ -425,7 +436,7 @@ function makeFiles(step) {
   if (b.info.overlap > 1e-3) throw new Error('insert hits the bottom half or post');
   if (last) { last.saveWarn = b.warn.filter(m => /lines|Grooves/.test(m)); showInfo(); }
   const base = (($('#dname').value || '').trim().replace(/[^A-Za-z0-9 _-]/g, '').replace(/\s+/g, '-') || 'v5b') + '-' + stamp();
-  const pair = PT().pair, halfName = k => `v5b-bottom-half-${k.toLowerCase().replace(/[:@]/g, '-')}.stl`;
+  const pair = PT().pair, halfName = k => `v5b-bottom-half-${k.toLowerCase().replace(/[:@]/g, '-')}${holeFor(S) !== 2.5 ? '-hole' + holeFor(S) : ''}.stl`;
   const files = [[base + (pair ? '-insert-left.stl' : '-insert.stl'), 'model/stl', C.stl(P5.tidy(P5.meshOf(P5.flip(b.face, P5.ZB))))]];
   let key2 = curKey;
   if (pair) {
@@ -437,9 +448,9 @@ function makeFiles(step) {
   }
   if (S.inc_half || S.inc_post) {
     step('Building bottom half…');
-    const sp = P5.shared(curKey);
+    const sp = P5.shared(curKey, holeFor(S));
     if (S.inc_half) files.push([halfName(curKey), 'model/stl', C.stl(P5.tidy(P5.meshOf(P5.flip(sp.die, P5.ZDT))))]);
-    if (S.inc_half && key2 !== curKey) files.push([halfName(key2), 'model/stl', C.stl(P5.tidy(P5.meshOf(P5.flip(P5.shared(key2).die, P5.ZDT))))]);
+    if (S.inc_half && key2 !== curKey) files.push([halfName(key2), 'model/stl', C.stl(P5.tidy(P5.meshOf(P5.flip(P5.shared(key2, holeFor(S)).die, P5.ZDT))))]);
     if (S.inc_post) files.push(['v5b-post.stl', 'model/stl', C.stl(P5.tidy(P5.meshOf(P5.flip(sp.post, P5.ZDT + P5.STROKE + P5.HEAD_T))))]);
   }
   let bedInfo = null;
