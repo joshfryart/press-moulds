@@ -182,6 +182,14 @@ function editor(m) {
   const name = h('input', { value: m.name }), grp = h('input', { value: m.group }), eq = h('textarea', { value: m.text, spellcheck: false, autocapitalize: 'off' });
   grp.setAttribute('list', groupList());
   const price = h('input', { type: 'number', inputMode: 'decimal', step: '0.01', min: '0', value: m.price || '' });
+  const clay = h('input', { type: 'number', inputMode: 'decimal', step: '0.1', min: '0', value: m.clay_g ? Math.round(m.clay_g * 10) / 10 : '' });
+  const MM = window.MouldMoney, costLine = h('p', { class: 'hint' });
+  const showCost = () => {
+    if (!MM || !MM.anyCosts()) { costLine.textContent = 'Fill in Costs on the Shop page to see what each one costs to make.'; return; }
+    const c = MM.costOf(Object.assign({}, m, { clay_g: parseFloat(clay.value) || 0 })), p = parseFloat(price.value) || 0;
+    costLine.textContent = `Costs about ${money(c)} to make` + (p ? `, so about ${money(p - c)} profit each before fees.` : '.');
+  };
+  price.oninput = showCost; clay.oninput = showCost; showCost();
   const notes = h('textarea', { value: m.notes || '', style: 'font-family:Bric,sans-serif' });
   const card = h('textarea', { value: m.card || '', placeholder: 'e.g. z = e^{πik/12}(0.58 + 0.42 cos t)', spellcheck: false, autocapitalize: 'off', style: 'min-height:54px' });
   let stock = m.stock, inserts = m.inserts;
@@ -190,7 +198,7 @@ function editor(m) {
     field('Equation', eq),
     field('Card formula (printed on the pendant card; ^{ } raises, blank uses the equation)', card),
     h('div', { class: 'two' }, field('Pieces in stock', stepper(() => stock, v => { stock = v; })), field('Printed moulds', stepper(() => inserts, v => { inserts = v; }))),
-    h('div', { class: 'two' }, field('Price each', price), h('div')),
+    h('div', { class: 'two' }, field('Price each', price), field('Clay per piece (g)', clay)), costLine,
     field('Notes', notes),
     h('div', { class: 'btns' }, chip(PH.get(m.id) ? 'Change photo' : 'Add photo', () => askPhoto(m)),
       PH.get(m.id) ? twoTap('Remove photo', () => { PH.del(m.id); m.updated = Date.now(); save(); renderAll(); UI.toast('Photo removed'); }) : null),
@@ -198,7 +206,7 @@ function editor(m) {
       chip('Save changes', () => {
         const n = name.value.trim(); if (!n) { UI.toast('Name cannot be empty'); return; }
         m.name = n; m.group = grp.value.trim() || NOGROUP; m.text = eq.value.trim(); m.state = Object.assign({}, m.state, { text: m.text });
-        m.stock = stock; m.inserts = inserts; m.price = parseFloat(price.value) || 0; m.notes = notes.value; m.card = card.value.trim(); m.updated = Date.now();
+        m.stock = stock; m.inserts = inserts; m.price = parseFloat(price.value) || 0; m.clay_g = parseFloat(clay.value) || 0; m.notes = notes.value; m.card = card.value.trim(); m.updated = Date.now();
         openEd.delete(m.id); save(); renderAll(); UI.toast('Saved ' + m.name);
       }, 'on'),
       twoTap('Delete', () => {
@@ -312,7 +320,9 @@ function renderSale() {
     h('div', { class: 'btns' }, chip(editSale ? 'Save sale' : 'Record sale', () => {
       const m = byId(sel.value), name = m ? m.name : other.value.trim();
       if (!name) { UI.toast('Pick a mould or type what was sold'); return; }
-      const rec = { id: editSale ? editSale.id : uid(), date: date.value || today(), mouldId: m ? m.id : '', name, qty, price: parseFloat(price.value) || 0, where, note: note.value.trim() };
+      let rec = { id: editSale ? editSale.id : uid(), date: date.value || today(), mouldId: m ? m.id : '', name, qty, price: parseFloat(price.value) || 0, where, note: note.value.trim() };
+      if (editSale && editSale.imp) rec.imp = editSale.imp;
+      if (window.MouldMoney) rec = window.MouldMoney.stamp(rec, m);
       if (editSale) { const o = byId(editSale.mouldId); if (o) o.stock += editSale.qty; DB.sales = DB.sales.map(x => x.id === rec.id ? rec : x); }
       else DB.sales.push(rec);
       if (m) m.stock = Math.max(0, m.stock - qty);
@@ -350,7 +360,8 @@ function renderLog() {
   if (!DB.sales.length) { host.append(h('p', { class: 'hint' }, 'No sales yet.')); return; }
   for (const s of DB.sales.slice().sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id)).slice(0, 200)) {
     host.append(h('div', { class: 'item' }, h('div', { class: 'head' },
-      h('div', { class: 't' }, h('div', {}, `${s.qty} × ${s.name}`), h('small', {}, `${s.date} · ${s.where}${s.note ? ' · ' + s.note : ''}`)),
+      h('div', { class: 't' }, h('div', {}, `${s.qty} × ${s.name}`), h('small', {}, `${s.date} · ${s.where}${s.note ? ' · ' + s.note : ''}` +
+        (window.MouldMoney && window.MouldMoney.anyCosts() ? ` · ${money(window.MouldMoney.saleProfit(s))} profit` : ''))),
       h('span', { class: 'badge' }, money(s.qty * s.price))),
       h('div', { class: 'btns', style: 'margin-top:6px' },
         chip('Change', () => { editSale = Object.assign({}, s); renderSale(); $('#shopSale').scrollIntoView({ behavior: 'smooth' }); }),

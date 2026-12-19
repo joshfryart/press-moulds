@@ -114,6 +114,8 @@ details summary { font-weight: 700; padding: 4px 0; }
 .big3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
 .big3 b { display: block; font: 24px Bagel, Bric, sans-serif; color: var(--yellow); }
 .big3 span { font-size: 13px; color: var(--muted); }
+table.money th { text-align: left; font-size: 13px; color: var(--muted); font-weight: 600; padding: 4px; }
+table.money td:first-child { width: auto; font-weight: 400; }
 .v5 { font: 700 13px Bric, sans-serif; background: var(--violet); color: #14102b; border-radius: 999px; padding: 2px 8px; vertical-align: middle; }
 .clay b { font: 22px Bagel, Bric, sans-serif; color: var(--yellow); }
 </style>
@@ -181,8 +183,11 @@ details summary { font-weight: 700; padding: 4px 0; }
 <section class="page" id="p-shop">
   <div class="card" id="shopTotals"></div>
   <div class="card" id="shopSale"></div>
+  <div class="card" id="shopMoney"></div>
   <div class="card" id="shopStock"></div>
   <div class="card" id="shopLog"></div>
+  <div class="card" id="shopImport"></div>
+  <div class="card slim" id="shopCosts"></div>
 </section>
 <section class="page" id="p-make">
   <div class="card" id="makePress"></div>
@@ -191,6 +196,7 @@ details summary { font-weight: 700; padding: 4px 0; }
 </section>
 <input type="file" id="importFile" accept="application/json,.json,text/plain" style="display:none">
 <input type="file" id="photoFile" accept="image/*" style="display:none">
+<input type="file" id="csvFile" accept=".csv,text/csv,text/plain,text/comma-separated-values" style="display:none">
 <div class="toast" id="toast"></div>
 <!--SCRIPTS-->
 </body>

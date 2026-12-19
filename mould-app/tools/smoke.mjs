@@ -71,6 +71,26 @@ const db2 = await p.evaluate(() => JSON.parse(localStorage.getItem('mould.db')))
 const m2 = db2.moulds[0];
 console.log('make:', `stock ${m2.stock}, printed ${m2.inserts}, presses ${db2.presses.length}, prints ${db2.prints.length}, ml ${m2.ml}, clay ${m2.clay_g}`);
 if (m2.stock !== 7 || m2.inserts !== 1 || db2.presses.length !== 1 || db2.presses[0].bad !== 1 || db2.prints.length !== 1) errs.push('make page check failed');
+// Money: set costs, import a sales file twice (second time adds nothing)
+await p.click('#steps button[data-p="shop"]');
+await p.click('#shopCosts summary');
+await p.locator('#shopCosts input').nth(0).fill('4'); await p.locator('#shopCosts input').nth(0).dispatchEvent('change');
+await p.locator('#shopCosts input').nth(2).fill('1.5'); await p.locator('#shopCosts input').nth(2).dispatchEvent('change');
+const csv = Buffer.from('Date,Item Name,Quantity,Received\n2026-12-10,Test heart,2,40.00\n"2026-12-11","Mystery, blue",1,CA$15.00\n');
+for (const round of [1, 2]) {
+  const fc2 = p.waitForEvent('filechooser');
+  await p.click('#shopImport button:has-text("Pick a sales file")');
+  await (await fc2).setFiles({ name: 'orders.csv', mimeType: 'text/csv', buffer: csv });
+  await p.waitForSelector('#shopImport .chip:has-text("Add ")');
+  if (round === 1) { await p.locator('#shopImport').screenshot({ path: process.argv[3] + '/10-import.png' }); await p.click('#shopImport .chip:has-text("Add 2 sales")'); }
+  else { console.log('import again:', await p.textContent('#shopImport .chip:has-text("Add ")')); await p.click('#shopImport .chip:text-is("Cancel")'); }
+  await p.waitForTimeout(400);
+}
+await p.locator('#shopMoney').screenshot({ path: process.argv[3] + '/11-money.png' });
+const db3 = await p.evaluate(() => JSON.parse(localStorage.getItem('mould.db')));
+console.log('money:', db3.sales.map(s => `${s.qty}x${s.name} ${s.price} cost ${s.cost}`), 'stock', db3.moulds[0].stock, 'costs', JSON.stringify(db3.costs));
+if (db3.sales.length !== 3 || db3.moulds[0].stock !== 5 || (db3.sales.find(s => s.name === 'Mystery, blue') || {}).price !== 15) errs.push('import check failed');
+if (!(await p.textContent('#shopMoney')).includes('profit')) errs.push('money card has no profit');
 if (db.moulds.length !== 1 || db.moulds[0].stock !== 1 || db.sales.length !== 1 || db.moulds[0].group !== 'Hearts') errs.push('library/shop check failed');
 console.log("errors:", errs);
 if (errs.length || dl.length < 3) process.exit(1);
