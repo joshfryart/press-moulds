@@ -98,7 +98,7 @@ async function copyText(ta) {
   try { ta.focus(); ta.select(); return document.execCommand('copy'); } catch (e) { return false; }
 }
 function listingPanel(m) {
-  const ta = h('textarea', { value: listingText(m), style: 'min-height:200px;font-family:Bric,sans-serif' });
+  const ta = h('textarea', { class: 'listing', value: listingText(m), style: 'min-height:200px;font-family:Bric,sans-serif' });
   return h('div', { class: 'ed' }, h('span', { class: 'fl' }, 'Listing text (change anything, then copy and paste it into Ko-fi or wherever you sell)'), ta,
     h('div', { class: 'btns' }, chip('Copy', async () => { UI.toast(await copyText(ta) ? 'Copied' : 'Could not copy. Press and hold the text to copy it.'); }, 'on'),
       chip('Start again', () => { ta.value = listingText(m); })));
