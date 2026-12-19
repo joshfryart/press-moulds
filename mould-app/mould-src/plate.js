@@ -48,7 +48,7 @@ function render() {
           const key = JSON.stringify(stateOf(m));
           if (!built.has(key)) built.set(key, UI.insertFor(stateOf(m)));
           const r = built.get(key);
-          for (let k = 0; k < n; k++) meshes.push(r.mesh);
+          for (let k = 0; k < n; k++) { meshes.push(r.mesh); if (r.mesh2) meshes.push(r.mesh2); }
           done.push({ m, n, ml: r.ml });
         } catch (e) { fails.push(`${m.name}: ${e.message}`); }
         next();

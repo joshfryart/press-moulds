@@ -31,7 +31,7 @@ jobs:
       - name: Geometry check (v5b parts)
         run: |
           node mould-src/test.js > /dev/null
-          node mould-src/v5btest.mjs Disc,Heart 0.1
+          SIZED="Heart:0.7:4,Disc:0.55:4" node mould-src/v5btest.mjs Disc,Heart 0.1
 
       - name: Page smoke test in Chrome
         run: |

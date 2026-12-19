@@ -55,7 +55,8 @@ const SHAPES = {
 };
 
 // custom outlines: any closed curve, centred and scaled to the v5b envelope (bail tab, pin, legs, lugs unchanged)
-const custom = {};
+const THREAD_KEEP = 3.5 + 1.2 + 0.1;   // thread hole + wall + face clearance (mm from the axis)
+const custom = {}, raw = {};          // raw: custom outline before its neck (for smaller product sizes)
 const isDisc = shape => shape === 'Disc' || (!SHAPES[shape] && !custom[shape]);
 function topAtAxis(P) {           // highest point where the outline crosses x = 0 (bail tab starts just below it)
   let t = -Infinity;
@@ -92,6 +93,7 @@ function fitOutline(lines) {
   const k = (ENV_R - 0.15) / rmax;
   P = P.map(([x, y]) => [(x - cx) * k, (y - cy) * k]);
   P = poly(P).simplify(0.01).toPolygons().map(r => Array.from(r, v => [v[0], v[1]])).sort((a, b) => Math.abs(area2(b)) - Math.abs(area2(a)))[0];
+  const P0 = P;
   {                                   // neck up to the bail, so the bail joins the pendant whatever the outline does near the top
     const ty = Math.min(12, topAtAxis(P) - 1);
     if (ty < 12) P = poly(P).add(poly([[-1.8, ty], [1.8, ty], [1.8, BAIL_C[1]], [-1.8, BAIL_C[1]]])).toPolygons()
@@ -101,8 +103,35 @@ function fitOutline(lines) {
   if (ar < 120) warn.push('Outline is small or thin: the pendant may be weak.');
   let h = 0; for (const [x, y] of P) h = (h * 31 + Math.round(x * 100) * 7 + Math.round(y * 100)) | 0;
   const key = 'Custom:' + (h >>> 0).toString(36);
-  custom[key] = P;
+  custom[key] = P; raw[key] = P0;
   return { key, ring: P, warn };
+}
+
+// smaller products (earrings, charms): the same outline scaled by s and moved up under the bail, with a neck to it.
+// The bail, pin and cord hole stay as v5b, so the bottom half still fits the handle. flip mirrors it left to right
+// (the other earring of a pair). Returns the new outline key and where the old centre went (for the pattern).
+function sized(base, s, flip) {
+  const key = base + '@' + Math.round(s * 100) + (flip ? 'm' : '');
+  if (custom[key]) return { key, s, oy: custom[key].oy };
+  let P = isDisc(base) ? ring(160, t => [R_DISC * Math.cos(t), R_DISC * Math.sin(t)]) : (raw[base] || SHAPES[base]());
+  const top = Math.max(...P.map(p => p[1]));
+  let oy = BAIL_C[1] - BAIL_R + 0.5 - top * s;
+  // the post screws into the middle of the insert: keep a 1.2 mm wall round the thread hole by moving the piece down
+  const core = poly(ring(64, t => [THREAD_KEEP * Math.cos(t), THREAD_KEEP * Math.sin(t)])), at = y0 => poly(P.map(([x, y]) => [x * s, y * s + y0]));
+  for (let i = 0; i < 80 && core.subtract(at(oy)).area() > 0.01; i++) oy -= 0.25;
+  if (core.subtract(at(oy)).area() > 0.01) throw new Error('this outline is too small or thin at that size: the post needs room in the middle');
+  P = P.map(([x, y]) => [(flip ? -x : x) * s, y * s + oy]);
+  if (area2(P) < 0) P.reverse();
+  const ty = Math.min(BAIL_C[1] - BAIL_R - 1, topAtAxis(P) - 1);
+  P = poly(P).add(poly([[-1.8, ty], [1.8, ty], [1.8, BAIL_C[1]], [-1.8, BAIL_C[1]]])).simplify(0.01).toPolygons()
+    .map(r => Array.from(r, v => [v[0], v[1]])).sort((a, b) => Math.abs(area2(b)) - Math.abs(area2(a)))[0];
+  custom[key] = P; P.oy = oy;
+  return { key, s, oy };
+}
+// is an outline its own mirror image? (then one bottom half makes both earrings of a pair)
+function symmetric(key) {
+  const p = outline(key), q = p.mirror([1, 0]);
+  return p.subtract(q).area() + q.subtract(p).area() < 0.02 * p.area();
 }
 
 // ---------------------------------------------------------------- small geometry helpers (build_print.py)
@@ -211,7 +240,7 @@ function rasterIn(P, X, Y, N) {        // point-in-polygon mask (even-odd) for g
 }
 
 // ---------------------------------------------------------------- pattern + pendant height map
-const DEF = { shape: 'Disc', style: 'raised', amp_mm: 0.6, line_mm: 0.8, fill_pct: 92, rotate_deg: 0, mirror: false, off_x: 0, off_y: 0, px: 0.05 };
+const DEF = { t_rim: T_RIM, shape: 'Disc', style: 'raised', amp_mm: 0.6, line_mm: 0.8, fill_pct: 92, rotate_deg: 0, mirror: false, off_x: 0, off_y: 0, px: 0.05 };
 
 function grid(px) {
   const x0 = -15.5, y0 = -15.5, x1 = 15.5, y1 = 20.5;
@@ -325,7 +354,7 @@ function field(smp, opt) {
   for (let k = 0; k < N; k++) if (Mk[k]) H2[k] = Math.max(H[nI[k]] - Math.min(Math.max(CH + LIPF - dE[k], 0), CH), H[k]);
   const nM = edtIdx(Mk, nx, ny).I, Hx = new Float64Array(N);
   for (let k = 0; k < N; k++) Hx[k] = H2[nM[k]];
-  return { g, H, H2, M: Mk, Hx, dr, opt };
+  return { g, H, H2, M: Mk, Hx, dr, opt, dz: Math.min(T_RIM, Math.max(3.8, +opt.t_rim || T_RIM)) - H_RIM };
 }
 
 function heightfieldSolid(Z, g, ztop) {
@@ -358,10 +387,10 @@ function heightfieldSolid(Z, g, ztop) {
 // ---------------------------------------------------------------- parts
 // pattern-free part of the face plate (outline prism, edge relief, back cone, pin hole, thread hole): cached per shape + pin face z
 const blanks = {};
-function faceBlank(p, key, zf) {
-  const k = key + '|' + zf.toFixed(3);
+function faceBlank(p, key, zf, dz = DZ) {
+  const k = key + '|' + zf.toFixed(3) + '|' + dz.toFixed(2);
   if (blanks[k]) return blanks[k];
-  const F0 = buf(p, BORE_OFF - CLR_FACE), zlip = T_RIM - CH;
+  const F0 = buf(p, BORE_OFF - CLR_FACE), zlip = dz + H_RIM - CH;
   let s = ext(F0, 0, ZB).subtract(erodeCut(F0, [[zlip + LAND, 0], [zlip + LAND + RELIEF, RELIEF], [ZB + 0.01, RELIEF]])).intersect(underCone(ZB, RC0));
   const rf = PIN_R + CLR_PINF, z1 = zf + 1.2;
   const ph = rev([[0, 0], [rf, 0], [rf, z1], [PINH_UP, z1 + PINH_UP - rf], [PINH_UP, PINH_CSK0],
@@ -375,9 +404,9 @@ function faceBlank(p, key, zf) {
 
 function facePlate(p, key, f, simplify = 0.004) {
   const { g, Hx } = f;
-  const zf = Hx[Math.round((PIN[1] + g.cy) / g.px) * g.nx + Math.round((PIN[0] + g.cx) / g.px)] + DZ;
-  const bl = faceBlank(p, key, zf);
-  const Z = new Float32Array(Hx.length); for (let k = 0; k < Z.length; k++) Z[k] = Hx[k] + DZ;
+  const zf = Hx[Math.round((PIN[1] + g.cy) / g.px) * g.nx + Math.round((PIN[0] + g.cx) / g.px)] + f.dz;
+  const bl = faceBlank(p, key, zf, f.dz);
+  const Z = new Float32Array(Hx.length); for (let k = 0; k < Z.length; k++) Z[k] = Hx[k] + f.dz;
   let s = heightfieldSolid(Z, g, ZB).intersect(bl.s);
   if (simplify) s = s.simplify(simplify);
   return { part: clean(s), holeEndZ: Math.round(bl.zend * 100) / 100, pinFaceZ: Math.round(zf * 100) / 100 };
@@ -421,7 +450,7 @@ function backBed(f, p, o = {}) {
   const st = Object.assign({ stamp_mm: 10, stamp_shape: 'round' }, o);
   const { g, H2, M: Mk, dr } = f, { N, nx, ny, px, X, Y } = g;
   const T = new Float64Array(N); let tmax = 0;
-  for (let k = 0; k < N; k++) if (Mk[k]) { T[k] = H2[k] + DZ; tmax = Math.max(tmax, T[k]); }
+  for (let k = 0; k < N; k++) if (Mk[k]) { T[k] = H2[k] + f.dz; tmax = Math.max(tmax, T[k]); }
   const zt = BED_FLOOR + tmax - BED_PROUD;
   const near = edtIdx(Mk, nx, ny), Zc = new Float32Array(N);
   for (let k = 0; k < N; k++) Zc[k] = near.D[k] * px <= BED_CLR + 1e-9 ? zt + BED_PROUD - T[near.I[k]] : zt + 0.5;
@@ -504,10 +533,10 @@ function opened(mask, nx, ny, w, px) {    // largest patch (mm2) lost when mask 
 }
 
 function checkField(f) {
-  const { g, H, M: Mk, Hx, dr, opt } = f, { N, nx, ny, px, X, Y } = g;
+  const { g, H, M: Mk, Hx, dr, opt, dz } = f, { N, nx, ny, px, X, Y } = g;
   let sH = 0, sM = 0, clay = 0;
-  for (let k = 0; k < N; k++) if (Mk[k]) { sH += H[k]; sM++; clay += H[k] + DZ; }
-  const meanT = sH / sM + DZ;
+  for (let k = 0; k < N; k++) if (Mk[k]) { sH += H[k]; sM++; clay += H[k] + dz; }
+  const meanT = sH / sM + dz;
   let slope = 0; const inner = new Uint8Array(N);
   for (let r = 0; r < ny; r++) for (let c = 0; c < nx; c++) {
     const k = r * nx + c; inner[k] = dr[k] > RIM_W + 0.3;
@@ -520,13 +549,13 @@ function checkField(f) {
   for (let k = 0; k < N; k++) { hi[k] = inner[k] && H[k] > lvl; lo[k] = inner[k] && H[k] <= lvl; }
   // thin-line test needs the print grid (0.05 mm, like hand_press); a coarse preview grid would raise false alarms
   const fine = px <= 0.06, thinHi = fine ? opened(hi, nx, ny, 0.5, px) : null, thinLo = fine ? opened(lo, nx, ny, 0.5, px) : null;
-  let zThr = -Infinity; for (let k = 0; k < N; k++) if (Math.hypot(X[k], Y[k]) < THR_R + 1) zThr = Math.max(zThr, Hx[k] + DZ);
-  const out = { meanT, sheet: meanT * 1.05, clay_cm3: clay * px * px / 1000, slope, thinHi, thinLo, zThr };
+  let zThr = -Infinity; for (let k = 0; k < N; k++) if (Math.hypot(X[k], Y[k]) < THR_R + 1) zThr = Math.max(zThr, Hx[k] + dz);
+  const out = { meanT, rim: dz + H_RIM, sheet: meanT * 1.05, clay_cm3: clay * px * px / 1000, slope, thinHi, thinLo, zThr };
   const warn = [];
   if (slope > 70) warn.push(`Steep walls ${slope.toFixed(0)}°: clay may stick. Lower relief or widen lines.`);
   if (fine && thinHi > 0.5) warn.push('Raised lines under 0.5 mm: may tear. Widen lines.');
   if (fine && thinLo > 0.5) warn.push('Grooves under 0.5 mm: fragile face ridge. Widen lines.');
-  if (out.sheet > 7.1) warn.push(`Needs a ${out.sheet.toFixed(2)} mm sheet: thicker than the 6.9 rails.`);
+  if (out.sheet > dz + H_RIM + 0.1) warn.push(`Needs a ${out.sheet.toFixed(2)} mm sheet: thicker than the ${(dz + H_RIM - 0.1).toFixed(1)} rails.`);
   return { info: out, warn };
 }
 
@@ -598,7 +627,7 @@ async function init(factory, wasmBinary) {
   M.setup(); Manifold = M.Manifold; CrossSection = M.CrossSection;
   return M;
 }
-G.V5B = { init, tidy, fitOutline, backBed: (f, o) => backBed(f, outline(f.opt.shape), o), wand, setDisc: d => { DISC.xy = d.xy; }, build, shared, flip, meshOf, outlineCS, SHAPES: Object.keys(SHAPES), DEF,
+G.V5B = { init, tidy, fitOutline, sized, symmetric, backBed: (f, o) => backBed(f, outline(f.opt.shape), o), wand, setDisc: d => { DISC.xy = d.xy; }, build, shared, flip, meshOf, outlineCS, SHAPES: Object.keys(SHAPES), DEF,
   ZB, ZDT, STROKE, HEAD_T, T_RIM, DZ, FIELD, RIM_H, A_MAX,
   get M() { return M; } };
 })(typeof window !== 'undefined' ? window : globalThis);

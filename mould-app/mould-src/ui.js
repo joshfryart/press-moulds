@@ -19,7 +19,7 @@ const CLAYS = { 'Polymer clay': 1.35, 'Earthenware': 1.7 };
 const COL = { insert: [1, 0.79, 0.16], half: [0.62, 0.58, 0.95], post: [0.37, 0.83, 0.91], piece: [0.96, 0.78, 0.6] };
 
 const DEF = { text: EXAMPLES[0][1], params: Object.assign({}, EXAMPLES[0][2]), domain: {}, page: 'design', view: 'piece',
-  shape: 'Disc', style: 'raised', amp_mm: 0.6, line_mm: 0.8, fill_pct: 92, rotate_deg: 0, mirror: false, off_x: 0, off_y: 0,
+  ptype: 'pendant', shape: 'Disc', style: 'raised', amp_mm: 0.6, line_mm: 0.8, fill_pct: 92, rotate_deg: 0, mirror: false, off_x: 0, off_y: 0,
   extra: 15, clay: 'Polymer clay', inc_half: true, inc_post: true, inc_bed: false, inc_wand: false, stamp_mm: 10, stamp_shape: 'round', out_src: 'own', out_text: 'r = 1 + 0.3 cos(6 theta)' };
 let S;
 try { S = Object.assign({}, DEF, JSON.parse(localStorage.getItem('mould.v5b') || '{}')); } catch (e) { S = Object.assign({}, DEF); }
@@ -83,6 +83,9 @@ function buildParamUI() {
 
 function buildShapeUI() {
   const host = $('#shapeCard'); host.innerHTML = '';
+  const h0 = document.createElement('div'); h0.className = 'lbl'; h0.textContent = 'Make'; host.appendChild(h0);
+  chips(host, Object.entries(PTYPES).map(([k, t]) => [k, t.pair ? t.name + ' (pair)' : t.name]), 'ptype', () => { buildShapeUI(); pillName(); schedule(); });
+  if (PT().hint) { const ph = document.createElement('p'); ph.className = 'hint'; ph.textContent = PT().hint; host.appendChild(ph); }
   const h = document.createElement('div'); h.className = 'lbl'; h.textContent = 'Outline'; host.appendChild(h);
   chips(host, P5.SHAPES.map(s => [s, s === 'Disc' ? 'Disc (v5b)' : s]).concat([['Custom', 'Custom']]), 'shape', () => { buildShapeUI(); schedule(); });
   if (S.shape === 'Custom') {
@@ -149,18 +152,47 @@ function buildExamples() {
 }
 
 // ---------- build
-let curKey = 'Disc', outWarn = [];
-function popt(px) { return { shape: curKey, style: S.style, amp_mm: S.amp_mm, line_mm: S.line_mm, fill_pct: S.fill_pct, rotate_deg: S.rotate_deg, mirror: S.mirror, off_x: S.off_x, off_y: S.off_y, px }; }
+// product types: the same press makes smaller pieces too. Size is the share of the pendant outline; rim is the
+// thickness at the edge (mm). Earrings come as a pair: a second insert with the design mirrored.
+const PTYPES = {
+  pendant: { name: 'Pendant', many: 'pendants', one: 'pendant', s: 1, rim: 7, hint: '' },
+  earring: { name: 'Earrings', many: 'earrings', one: 'pair', s: 0.7, rim: 4, pair: true, hint: 'Earrings: 70% of the pendant size, 4 mm thick. You get a left and a right insert (mirror images), and a hole for the ear wire ring.' },
+  charm: { name: 'Charm', many: 'charms', one: 'charm', s: 0.55, rim: 4, hint: 'Charm: about half the pendant size, 4 mm thick, with a hole for a jump ring.' },
+};
+const ptypeOf = st => PTYPES[st && st.ptype] || PTYPES.pendant;
+const PT = () => ptypeOf(S);
+function pillName() { const b = document.querySelector('.vtabs .pill[data-v="piece"]'); if (b) b.textContent = PT().pair ? 'Earring' : PT().name; }
+// outline key for a product: the base outline, scaled (and grown a little if the post needs more room)
+function sizeKey(base, ptype, flip) {
+  const t = PTYPES[ptype] || PTYPES.pendant;
+  if (t.s >= 1) return { key: base, s: 1, oy: 0 };
+  let err;
+  for (let s = t.s; s <= 1.0001; s += 0.05) { try { return P5.sized(base, Math.round(s * 100) / 100, flip); } catch (e) { err = e; } }
+  throw err;
+}
+let curKey = 'Disc', curBase = 'Disc', size = { s: 1, oy: 0 }, outWarn = [];
+function optsFor(st, key, sz, px) {
+  return { shape: key, style: st.style, amp_mm: st.amp_mm, line_mm: st.line_mm, fill_pct: st.fill_pct * sz.s, rotate_deg: st.rotate_deg, mirror: st.mirror,
+    off_x: st.off_x * sz.s, off_y: st.off_y * sz.s + sz.oy, t_rim: ptypeOf(st).rim, px };
+}
+function popt(px) { return optsFor(S, curKey, size, px); }
+// the other earring of a pair: the whole design mirrored left to right
+function mirrorOpts(o, key) { return Object.assign({}, o, { shape: key, mirror: !o.mirror, rotate_deg: -o.rotate_deg, off_x: -o.off_x }); }
 function domain() { return spec ? S.domain[spec.kind] : null; }
 function sampleNow(n) { return C.sample(spec, S.params, domain(), n); }
 // outline -> shape key (built-ins keep their name, Custom is fitted from a formula or from the pattern curve)
 function resolveShape() {
   outWarn = [];
-  if (S.shape !== 'Custom') { curKey = P5.SHAPES.includes(S.shape) ? S.shape : 'Disc'; return; }
+  baseShape();
+  size = sizeKey(curBase, S.ptype); curKey = size.key;
+  if (size.s > PT().s + 0.001) outWarn.push(`Made at ${Math.round(size.s * 100)}% so the post has room in the middle.`);
+}
+function baseShape() {
+  if (S.shape !== 'Custom') { curBase = P5.SHAPES.includes(S.shape) ? S.shape : 'Disc'; return; }
   let sm;
   if (S.out_src === 'pattern') { if (spec.kind === 'surface') throw new Error('Outline needs a curve: the pattern is a surface. Use Own formula.'); sm = sampleNow(1500); }
   else { const os = C.parse(S.out_text); if (os.kind === 'surface') throw new Error('Outline needs a curve, not z = …'); sm = C.sample(os, {}, null, 1500); }
-  const o = P5.fitOutline(sm.lines); curKey = o.key; outWarn = o.warn;
+  const o = P5.fitOutline(sm.lines); curBase = o.key; outWarn = o.warn;
 }
 
 function reparse() {
@@ -187,6 +219,7 @@ function schedule() { clearTimeout(histT); histT = setTimeout(commit, 700); if (
 const halfCache = {};
 function preview() {
   if (!spec || !ready) { if (!ready) busy(true, 'Setting up v5b parts…'); return; }
+  pillName();
   try { resolveShape(); } catch (e) { $('#err').textContent = e.message; busy(false); return; }
   const fresh = !halfCache['blank' + curKey];
   if (fresh) busy(true, 'Setting up ' + S.shape + ' parts…');
@@ -205,7 +238,7 @@ function preview() {
 
 function pieceOf(f) {          // clay pendant: top surface H (+ DZ), bail hole where the pin goes
   const { g, H2, M } = f, Hp = new Float32Array(g.N);
-  for (let k = 0; k < g.N; k++) Hp[k] = M[k] && Math.hypot(g.X[k] - 0, g.Y[k] - 15.52) > 1.25 ? H2[k] + P5.DZ : 0;
+  for (let k = 0; k < g.N; k++) Hp[k] = M[k] && Math.hypot(g.X[k] - 0, g.Y[k] - 15.52) > 1.25 ? H2[k] + f.dz : 0;
   return GLV.pieceMesh({ H: Hp, nx: g.nx, ny: g.ny, px: g.px });
 }
 function halfView(b) {         // bottom half cut in half, insert seated, post screwed in
@@ -249,8 +282,8 @@ function showInfo() {
     (warn.length ? `<span class="no"><svg class="ic" style="width:16px;height:16px;vertical-align:-3px"><use href="#i-alert"/></svg> ${warn.length} to check</span>` : '');
   const rows = [
     [true, 'Press', 'v5b, twist-on bottom half'],
-    [true, 'Pendant', `${fmt(w, 1)} × ${fmt(h, 1)} mm, ${S.shape}`],
-    [info.sheet <= 7.1, 'Clay sheet', fmt(info.sheet, 2) + ' mm (rails 6.9)'],
+    [true, PT().name, `${fmt(w, 1)} × ${fmt(h, 1)} mm, ${S.shape}${size.s < 1 ? ' at ' + Math.round(size.s * 100) + '%' : ''}, ${fmt(info.rim, 1)} mm thick${PT().pair ? ', left and right' : ''}`],
+    [info.sheet <= info.rim + 0.1, 'Clay sheet', fmt(info.sheet, 2) + ` mm (rails ${fmt(info.rim - 0.1, 1)})`],
     [info.slope <= 70, 'Steepest wall', fmt(info.slope, 0) + '°'],
     [info.skin >= 0.8, 'Resin over thread', fmt(info.skin, 1) + ' mm'],
   ];
@@ -291,11 +324,21 @@ function makeFiles(step) {
   if (b.info.overlap > 1e-3) throw new Error('insert hits the bottom half or post');
   if (last) { last.saveWarn = b.warn.filter(m => /lines|Grooves/.test(m)); showInfo(); }
   const base = (($('#dname').value || '').trim().replace(/[^A-Za-z0-9 _-]/g, '').replace(/\s+/g, '-') || 'v5b') + '-' + stamp();
-  const files = [[base + '-insert.stl', 'model/stl', C.stl(P5.tidy(P5.meshOf(P5.flip(b.face, P5.ZB))))]];
+  const pair = PT().pair, halfName = k => `v5b-bottom-half-${k.toLowerCase().replace(/[:@]/g, '-')}.stl`;
+  const files = [[base + (pair ? '-insert-left.stl' : '-insert.stl'), 'model/stl', C.stl(P5.tidy(P5.meshOf(P5.flip(b.face, P5.ZB))))]];
+  let key2 = curKey;
+  if (pair) {
+    step('Building the other earring…');
+    if (!P5.symmetric(curKey)) key2 = sizeKey(curBase, S.ptype, true).key;
+    const b2 = P5.build(smp, mirrorOpts(popt(0.05), key2), true);
+    if (b2.info.overlap > 1e-3) throw new Error('right insert hits the bottom half or post');
+    files.push([base + '-insert-right.stl', 'model/stl', C.stl(P5.tidy(P5.meshOf(P5.flip(b2.face, P5.ZB))))]);
+  }
   if (S.inc_half || S.inc_post) {
     step('Building bottom half…');
     const sp = P5.shared(curKey);
-    if (S.inc_half) files.push([`v5b-bottom-half-${curKey.toLowerCase().replace(':', '-')}.stl`, 'model/stl', C.stl(P5.tidy(P5.meshOf(P5.flip(sp.die, P5.ZDT))))]);
+    if (S.inc_half) files.push([halfName(curKey), 'model/stl', C.stl(P5.tidy(P5.meshOf(P5.flip(sp.die, P5.ZDT))))]);
+    if (S.inc_half && key2 !== curKey) files.push([halfName(key2), 'model/stl', C.stl(P5.tidy(P5.meshOf(P5.flip(P5.shared(key2).die, P5.ZDT))))]);
     if (S.inc_post) files.push(['v5b-post.stl', 'model/stl', C.stl(P5.tidy(P5.meshOf(P5.flip(sp.post, P5.ZDT + P5.STROKE + P5.HEAD_T))))]);
   }
   let bedInfo = null;
@@ -311,8 +354,9 @@ function makeFiles(step) {
   const notes = [`Formula: ${S.text}`, `Kind: ${spec.kind}`, `Sliders: ${spec.params.map(p => p + ' = ' + fmt(S.params[p], 3)).join(', ') || 'none'}`,
     `Outline: ${S.shape === 'Custom' ? 'Custom (' + (S.out_src === 'pattern' ? 'pattern curve' : S.out_text) + ')' : S.shape}. ${S.style === 'carved' ? 'Carved' : 'Raised'} ${S.amp_mm} mm, size ${S.fill_pct}%, rotate ${S.rotate_deg} deg, moved ${S.off_x}/${S.off_y} mm${S.mirror ? ', mirrored' : ''}${spec.kind !== 'surface' ? ', line ' + S.line_mm + ' mm' : ''}`,
     `Insert: ${fmt(i.ml, 2)} ml resin, ${b.face.numTri()} triangles. Fit: overlap with bottom half/post ${fmt(i.overlap, 4)} mm3 over the full ${P5.STROKE} mm stroke.`,
-    `Pendant: 7.0 mm at the rim, sheet ${fmt(i.sheet, 2)} mm. Clay (${S.clay}): ${fmt(cl.g, 2)} g (+${S.extra}%).`,
-    ...(b.warn.length ? ['Warnings: ' + b.warn.join(' ')] : []), '', USE, '',
+    `${PT().name}: ${fmt(i.rim, 1)} mm at the rim, sheet ${fmt(i.sheet, 2)} mm${size.s < 1 ? `, ${Math.round(size.s * 100)}% of the pendant outline` : ''}. Clay (${S.clay}): ${fmt(cl.g, 2)} g (+${S.extra}%)${pair ? ' each' : ''}.`,
+    ...(pair ? [key2 === curKey ? 'Pair: left and right inserts are mirror images and use the same bottom half.' : 'Pair: left and right inserts are mirror images. The outline is not symmetric, so each has its own bottom half (the -m file is for the right one).'] : []),
+    ...(b.warn.length ? ['Warnings: ' + b.warn.join(' ')] : []), '', USE.replace('6.9 rails', fmt(i.rim - 0.1, 1) + ' mm rails'), '',
     ...(bedInfo ? [`Back bed: logo stamp ${S.stamp_mm} mm ${S.stamp_shape}.` + (bedInfo.warn.length ? ' ' + bedInfo.warn.join(' ') : ''), BED_USE, ''] : []),
     ...(S.inc_wand ? [WAND_USE, ''] : []), 'Made with Mould Maker (v5b geometry from stamp-cutter/v5b/build_v5.py).'].join('\n');
   files.push([base + '-notes.txt', 'text/plain', new TextEncoder().encode(notes + '\n')]);
@@ -412,12 +456,17 @@ function shapeKeyFor(st, sp) {
 }
 function insertFor(st0) {
   if (!ready) throw new Error('still setting up');
-  const st = Object.assign({}, DEF, st0), sp = C.parse(st.text), key = shapeKeyFor(st, sp);
-  const smp = C.sample(sp, st.params, (st.domain || {})[sp.kind], 4000);
-  const b = P5.build(smp, { shape: key, style: st.style, amp_mm: st.amp_mm, line_mm: st.line_mm, fill_pct: st.fill_pct, rotate_deg: st.rotate_deg,
-    mirror: st.mirror, off_x: st.off_x, off_y: st.off_y, px: 0.05 }, true);
+  const st = Object.assign({}, DEF, st0), sp = C.parse(st.text), base = shapeKeyFor(st, sp), sz = sizeKey(base, st.ptype);
+  const smp = C.sample(sp, st.params, (st.domain || {})[sp.kind], 4000), o = optsFor(st, sz.key, sz, 0.05);
+  const b = P5.build(smp, o, true);
   if (b.info.overlap > 1e-3) throw new Error('insert hits the bottom half or post');
-  return { mesh: P5.tidy(P5.meshOf(P5.flip(b.face, P5.ZB))), ml: b.info.ml, shape: st.shape === 'Custom' ? 'Custom' : key };
+  const r = { mesh: P5.tidy(P5.meshOf(P5.flip(b.face, P5.ZB))), ml: b.info.ml, shape: st.shape === 'Custom' ? 'Custom' : base };
+  if (ptypeOf(st).pair) {     // earrings: the right one goes on the plate too
+    const k2 = P5.symmetric(sz.key) ? sz.key : sizeKey(base, st.ptype, true).key, b2 = P5.build(smp, mirrorOpts(o, k2), true);
+    if (b2.info.overlap > 1e-3) throw new Error('right insert hits the bottom half or post');
+    r.mesh2 = P5.tidy(P5.meshOf(P5.flip(b2.face, P5.ZB))); r.ml += b2.info.ml;
+  }
+  return r;
 }
 // lay inserts out in rows on the build plate (w x h mm), gap mm apart; returns one mesh, centred on the plate
 function plate(meshes, w, h, gap) {
@@ -453,10 +502,12 @@ function sendFiles(files, share) {          // files: [[name, mime, Uint8Array]]
   return (share === 'backup' ? A.saveBackup() : share ? A.share() : A.save()) || '';
 }
 window.MouldUI = {
+  ptype: st => ptypeOf(st), PTYPES,
   state: () => { const st = JSON.parse(JSON.stringify(S)); delete st.page; delete st.view; return st; },
   apply: st => {
     for (const k of Object.keys(DEF)) if (k in st && k !== 'page' && k !== 'view') S[k] = JSON.parse(JSON.stringify(st[k]));
     if (!P5.SHAPES.includes(S.shape) && S.shape !== 'Custom') S.shape = 'Disc';
+    if (!PTYPES[st.ptype]) S.ptype = 'pendant';
     $('#eq').value = S.text; buildFilesUI(); reparse(); page('design');
   },
   setName: n => { $('#dname').value = n; },

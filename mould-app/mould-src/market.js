@@ -20,7 +20,7 @@ function renderCard() {
   const DB = L.db(), host = $('#shopMarket'); if (!host) return;
   const t = todayTotals(DB);
   host.replaceChildren(h('h2', {}, 'Market day'),
-    hint('A big-button screen for selling at a market. Tap a pendant for each one sold, then tap Sold.' + (t.n ? ` Today so far: ${t.n} sold, ${money(t.sum)}.` : '')),
+    hint('A big-button screen for selling at a market. Tap a piece for each one sold, then tap Sold.' + (t.n ? ` Today so far: ${t.n} sold, ${money(t.sum)}.` : '')),
     h('button', { class: 'big', onclick: () => { open = true; renderScreen(); } }, 'Open market screen'));
   if (open) renderScreen();
 }
@@ -85,8 +85,9 @@ function plainFormula(s) { return (s || '').replace(/\^\{([^}]*)\}/g, (a, x) => 
 function listingText(m) {
   const f = plainFormula(m.card || m.text || (m.state && m.state.text));
   const clay = (m.clay || (m.state && m.state.clay) || 'Polymer clay').toLowerCase();
-  return [`${m.name}: handmade clay pendant`, '',
-    'Each pendant is pressed by hand in a mould I designed from a math formula' + (f ? ':' : '.'), ...(f ? [f] : []), '',
+  const pt = UI.ptype(m.state || {});
+  return [`${m.name}: handmade clay ${pt.pair ? 'earrings' : pt.one}`, '',
+    `Each ${pt.one} is pressed by hand in a mould I designed from a math formula` + (f ? ':' : '.'), ...(f ? [f] : []), '',
     ...(m.size ? [`Size: about ${m.size[0]} x ${m.size[1]} mm.`] : []),
     `Made from ${clay}.`,
     ...(m.price ? [`Price: ${money(m.price)}`] : []),
