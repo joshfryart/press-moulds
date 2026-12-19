@@ -1,0 +1,33 @@
+Formula: r = cos(7/4 theta)
+Kind: polar
+Sliders: none
+v6 pendant, art over the band. Carved 0.6 mm, size 100%, rotate -10 deg, moved 0/0 mm, line 1.35 mm
+Insert: 4.89 ml resin, 235812 triangles. Fit: overlap with bottom half/post 0 mm3 over the full 7.8 mm stroke.
+Pendant: 7 mm at the rim, sheet 6.77 mm. Cord hole 2.8 mm side to side: clay 1.65 mm over it, 1.65 mm under it, 3 mm above it. Clay (Polymer clay): 6.76 g (+15%).
+
+Hand press v6: print and use
+- Print the insert back down, design up. No supports, 0.05 layers.
+- Flush the blind thread hole in the back with IPA before curing.
+- The insert goes into the v6 bottom half's knife tube from below, narrow end to the guide holes. It must drop in and fall out by its own weight.
+- Hold it up, put the post in from the top, screw it in with a coin (clockwise), snug.
+- Twist the bottom half onto the handle (2 lugs). Same handle and post as v5b.
+- Clay: roll between the 6.9 mm rails. Cornstarch on the insert, the knife and the rod.
+- Press the handle down hard, right to the tile.
+- Cord hole: push the hole rod in through one guide hole in the side of the bottom half, through the clay and out the other side. Pull it back out with a slight twist.
+- Logo: while the pendant is still in the mould, press the logo stamp into the middle of the back.
+- Push the post head: the insert slides down 7.8 mm and pushes the pendant out.
+- New design: unscrew the post, swap the insert. Bottom half, post, handle and plunger stay.
+
+Logo stamp 10 mm round: logo 6.8 x 7.9 mm, lines 0.6 mm.
+Logo stamp
+- Print it standing: handle on the plate, logo up. No supports.
+- Press it into the middle of the back while the pendant is still in the mould. The logo goes about 0.6 mm in and reads right in the clay (dot bottom right).
+- The middle of the back is well below the cord hole, so the hole is safe.
+
+Back bed
+- Print flat side down. No supports.
+- Once the pendant is out, put the hole rod back through its cord hole and lay it face down in the bed: the rod rests in the two side slots and keeps the hole round.
+- The back stands 0.3 mm above the bed: smooth it with a finger, a roller or the wand's paddle resting on the bed.
+- Dust the bed with cornstarch so the face lets go.
+
+Made with Mould Maker, v6 press.
