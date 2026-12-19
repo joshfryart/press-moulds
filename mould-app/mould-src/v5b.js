@@ -65,6 +65,7 @@ function topAtAxis(P) {           // highest point where the outline crosses x =
   return isFinite(t) ? t : 4;
 }
 const shapePts = shape => custom[shape] || SHAPES[shape]();
+const noBail = shape => !!(custom[shape] && custom[shape].nobail);   // magnets, buttons: no bail tab, no cord hole
 function fitOutline(lines) {
   const rings = (lines || []).map(L => L.filter(p => isFinite(p[0]) && isFinite(p[1]))).filter(L => L.length >= 3);
   if (!rings.length) throw new Error('outline: nothing to draw');
@@ -110,22 +111,30 @@ function fitOutline(lines) {
 // smaller products (earrings, charms): the same outline scaled by s and moved up under the bail, with a neck to it.
 // The bail, pin and cord hole stay as v5b, so the bottom half still fits the handle. flip mirrors it left to right
 // (the other earring of a pair). Returns the new outline key and where the old centre went (for the pattern).
-function sized(base, s, flip) {
-  const key = base + '@' + Math.round(s * 100) + (flip ? 'm' : '');
+function sized(base, s, flip, nobail) {
+  const key = base + '@' + Math.round(s * 100) + (flip ? 'm' : '') + (nobail ? 'b' : '');
   if (custom[key]) return { key, s, oy: custom[key].oy };
   let P = isDisc(base) ? ring(160, t => [R_DISC * Math.cos(t), R_DISC * Math.sin(t)]) : (raw[base] || SHAPES[base]());
-  const top = Math.max(...P.map(p => p[1]));
-  let oy = BAIL_C[1] - BAIL_R + 0.5 - top * s;
+  const top = Math.max(...P.map(p => p[1])), bot = Math.min(...P.map(p => p[1]));
+  // with a bail: up under the bail. Without: centred on the press axis
+  let oy = nobail ? -(top + bot) / 2 * s : BAIL_C[1] - BAIL_R + 0.5 - top * s;
   // the post screws into the middle of the insert: keep a 1.2 mm wall round the thread hole by moving the piece down
   const core = poly(ring(64, t => [THREAD_KEEP * Math.cos(t), THREAD_KEEP * Math.sin(t)])), at = y0 => poly(P.map(([x, y]) => [x * s, y * s + y0]));
-  for (let i = 0; i < 80 && core.subtract(at(oy)).area() > 0.01; i++) oy -= 0.25;
+  if (!nobail) for (let i = 0; i < 80 && core.subtract(at(oy)).area() > 0.01; i++) oy -= 0.25;
+  else if (core.subtract(at(oy)).area() > 0.01) {      // no bail: slide up or down to the spot that has room for the post
+    const y0 = oy, fits = y => core.subtract(at(y)).area() <= 0.01 && Math.max(...P.map(([x, yy]) => Math.hypot(x * s, yy * s + y))) <= ENV_R + 0.05;
+    for (let i = 1; i <= 40; i++) { if (fits(y0 + i * 0.25)) { oy = y0 + i * 0.25; break; } if (fits(y0 - i * 0.25)) { oy = y0 - i * 0.25; break; } }
+  }
   if (core.subtract(at(oy)).area() > 0.01) throw new Error('this outline is too small or thin at that size: the post needs room in the middle');
   P = P.map(([x, y]) => [(flip ? -x : x) * s, y * s + oy]);
   if (area2(P) < 0) P.reverse();
-  const ty = Math.min(BAIL_C[1] - BAIL_R - 1, topAtAxis(P) - 1);
-  P = poly(P).add(poly([[-1.8, ty], [1.8, ty], [1.8, BAIL_C[1]], [-1.8, BAIL_C[1]]])).simplify(0.01).toPolygons()
-    .map(r => Array.from(r, v => [v[0], v[1]])).sort((a, b) => Math.abs(area2(b)) - Math.abs(area2(a)))[0];
-  custom[key] = P; P.oy = oy;
+  if (!nobail) {
+    const ty = Math.min(BAIL_C[1] - BAIL_R - 1, topAtAxis(P) - 1);
+    P = poly(P).add(poly([[-1.8, ty], [1.8, ty], [1.8, BAIL_C[1]], [-1.8, BAIL_C[1]]])).simplify(0.01).toPolygons()
+      .map(r => Array.from(r, v => [v[0], v[1]])).sort((a, b) => Math.abs(area2(b)) - Math.abs(area2(a)))[0];
+  }
+  if (Math.max(...P.map(p => Math.hypot(p[0], p[1]))) > ENV_R + 0.05 && nobail) throw new Error('too big for the press at that size');
+  custom[key] = P; P.oy = oy; P.nobail = !!nobail;
   return { key, s, oy };
 }
 // is an outline its own mirror image? (then one bottom half makes both earrings of a pair)
@@ -254,6 +263,7 @@ function grid(px) {
 function outlineCS(shape) {
   if (isDisc(shape)) return poly(DISC.xy);
   const pts = shapePts(shape), ty = custom[shape] ? Math.min(12, topAtAxis(pts) - 1) : 4;
+  if (noBail(shape)) return poly(pts).simplify(0.002);
   const circ = poly(ring(96, t => [BAIL_C[0] + 3.27 * Math.cos(t), BAIL_C[1] + 3.27 * Math.sin(t)]));
   const tab = custom[shape] ? circ : circ.add(poly([[-3.05, ty], [3.05, ty], [3.05, BAIL_C[1]], [-3.05, BAIL_C[1]]]));
   return poly(pts).add(tab).simplify(0.002);
@@ -342,7 +352,7 @@ function field(smp, opt) {
     let v = d > RIM_W * 0.85 ? h[k] : 0;
     if (d > 0 && d < RIM_W) v = Math.max(v, bead);
     const rb = Math.hypot(X[k] - BAIL_C[0], Y[k] - BAIL_C[1]);
-    const bail = rb < BAIL_R ? BAIL_H * Math.pow(Math.min(Math.max((BAIL_R - rb) / 0.5, 0), 1), 0.5) : 0;
+    const bail = noBail(opt.shape) ? 0 : rb < BAIL_R ? BAIL_H * Math.pow(Math.min(Math.max((BAIL_R - rb) / 0.5, 0), 1), 0.5) : 0;
     H[k] = Math.max(v, bail);
   }
   // edge_mod: vertical side, LIPF flat + CH x 45 deg chamfer at the edge
@@ -399,12 +409,12 @@ function faceBlank(p, key, zf, dz = DZ) {
   let th = U([thread(rmin, rmaj, zt, THR_HOLE + 0.2), cyl(rcrest, zend, ZB + 0.2)])
     .intersect(rev([[0, zend], [THR_TIP_R, zend], [rmaj + 1, zend + rmaj + 1 - THR_TIP_R], [rmaj + 1, ZB + 1], [0, ZB + 1]]));
   th = th.add(rev([[0, ZB - (rmaj + 0.2 - rcrest) - 0.01], [rcrest, ZB - (rmaj + 0.2 - rcrest)], [rmaj + 0.2, ZB], [rmaj + 0.2, ZB + 1], [0, ZB + 1]]));
-  return (blanks[k] = { s: s.subtract(ph).subtract(th), zend });
+  return (blanks[k] = { s: (noBail(key) ? s : s.subtract(ph)).subtract(th), zend });
 }
 
 function facePlate(p, key, f, simplify = 0.004) {
   const { g, Hx } = f;
-  const zf = Hx[Math.round((PIN[1] + g.cy) / g.px) * g.nx + Math.round((PIN[0] + g.cx) / g.px)] + f.dz;
+  const zf = noBail(key) ? f.dz : Hx[Math.round((PIN[1] + g.cy) / g.px) * g.nx + Math.round((PIN[0] + g.cx) / g.px)] + f.dz;
   const bl = faceBlank(p, key, zf, f.dz);
   const Z = new Float32Array(Hx.length); for (let k = 0; k < Z.length; k++) Z[k] = Hx[k] + f.dz;
   let s = heightfieldSolid(Z, g, ZB).intersect(bl.s);
@@ -412,7 +422,7 @@ function facePlate(p, key, f, simplify = 0.004) {
   return { part: clean(s), holeEndZ: Math.round(bl.zend * 100) / 100, pinFaceZ: Math.round(zf * 100) / 100 };
 }
 
-function die(p) {
+function die(p, pin = true) {
   const B = buf(p, BORE_OFF);
   const tube = offsetSolid(B, [[TIP, TIPW], [TIP + BEV, WALL], [ZN, WALL]]);
   // leg bridge reaches in to the knife tube; for shapes narrower than the disc it runs further in (never into the bore)
@@ -428,7 +438,7 @@ function die(p) {
   const pn = rev([[0, 0], [PIN_R - 0.3, 0], [PIN_R, 0.3], [PIN_R, PIN_Z1], [PIN_RT, PIN_Z2], [PIN_RT, PIN_F0], [PIN_RF, PIN_F1], [PIN_RF, ZN], [0, ZN]], 64)
     .translate([PIN[0], PIN[1], 0]).intersect(underCone(ZN, NECK_R));
   const hole = rev([[0, ZB - 1], [POST_R + CLR_POST, ZB - 1], [POST_R + CLR_POST, ZDT - 0.5], [POST_R + CLR_POST + 0.5, ZDT], [POST_R + CLR_POST + 0.5, ZDT + 1], [0, ZDT + 1]]);
-  return clean(outer.subtract(cav).add(neck).add(lugs).add(pn).subtract(hole));
+  return clean((pin ? outer.subtract(cav).add(neck).add(lugs).add(pn) : outer.subtract(cav).add(neck).add(lugs)).subtract(hole));
 }
 
 function post() {
@@ -445,9 +455,11 @@ function post() {
 // Back bed: the pendant lies face down in a bed shaped from its own face, so the pattern is held while the back is
 // smoothed. The back stands BED_PROUD above the bed top. A guide plate sits on two pegs and centres the logo stamp.
 const BED_FLOOR = 2.0, BED_PROUD = 0.3, BED_CLR = 0.15, BED_MARGIN = 6.0, PEG_R = 1.5, PEG_H = 2.5, PEG_X = 17.5;
-const GUIDE_T = 3.0, GUIDE_GAP = 1.2, GUIDE_CLR = 0.2;
+const GUIDE_T = 3.0, GUIDE_GAP = 1.2, GUIDE_CLR = 0.2, MAG_CLR = 0.15, POKE_R = 0.8;
+// kind 'stamp': guide centres a logo stamp. 'magnet': guide + pocket press that pushes a pocket for a round magnet
+// (mag_d x mag_t mm). 'button': guide + poker with 2 or 4 pins that make the thread holes (bed has holes under them).
 function backBed(f, p, o = {}) {
-  const st = Object.assign({ stamp_mm: 10, stamp_shape: 'round' }, o);
+  const st = Object.assign({ stamp_mm: 10, stamp_shape: 'round', kind: 'stamp', mag_d: 10, mag_t: 2, holes: 2 }, o);
   const { g, H2, M: Mk, dr } = f, { N, nx, ny, px, X, Y } = g;
   const T = new Float64Array(N); let tmax = 0;
   for (let k = 0; k < N; k++) if (Mk[k]) { T[k] = H2[k] + f.dz; tmax = Math.max(tmax, T[k]); }
@@ -461,21 +473,38 @@ function backBed(f, p, o = {}) {
   const fb = foot.bounds(), pegX = Math.min(PEG_X, -fb.min[0] - 2.2, fb.max[0] - 2.2);
   const pegs = [-pegX, pegX].map(x => [x, sc[1]]);
   let bed = ext(foot, 0, zt).subtract(heightfieldSolid(Zc, g, zt + 2));
-  bed = bed.add(cyl(1.05, BED_FLOOR - 0.5, zt + BED_PROUD - 0.05, PIN[0], PIN[1], 32));               // keeps the cord hole open
+  if (!noBail(f.opt.shape)) bed = bed.add(cyl(1.05, BED_FLOOR - 0.5, zt + BED_PROUD - 0.05, PIN[0], PIN[1], 32));   // keeps the cord hole open
+  const pins = st.kind !== 'button' ? [] : (+st.holes === 4 ? [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]] : [[-1.6, 0], [1.6, 0]]);
+  for (const [x, y] of pins) bed = bed.subtract(cyl(POKE_R + 0.3, 0.6, zt + 2, sc[0] + x, sc[1] + y, 32));
   for (const [x, y] of pegs) bed = bed.add(cyl(PEG_R, zt - 0.1, zt + PEG_H - 0.3, x, y, 48)).add(rev([[0, zt + PEG_H - 0.31], [PEG_R, zt + PEG_H - 0.31], [PEG_R - 0.3, zt + PEG_H], [0, zt + PEG_H]], 48).translate([x, y, 0]));
   bed = clean(bed);
   // guide plate, use frame: its bottom rests on the bed top (z = zt)
-  const sd = st.stamp_mm + 2 * GUIDE_CLR;
-  const hole = st.stamp_shape === 'square'
+  const sd = st.kind === 'button' ? 2 * (2.3 + POKE_R + GUIDE_CLR) : (st.kind === 'magnet' ? +st.mag_d + 2 * MAG_CLR : st.stamp_mm) + 2 * GUIDE_CLR;
+  const hole = st.kind === 'button' ? CrossSection.union(pins.map(([x, y]) => poly(ring(32, t => [x + (POKE_R + GUIDE_CLR) * Math.cos(t), y + (POKE_R + GUIDE_CLR) * Math.sin(t)]))))
+    : st.stamp_shape === 'square' && st.kind === 'stamp'
     ? buf(new CrossSection([[[-sd / 2 + 0.6, -sd / 2 + 0.6], [sd / 2 - 0.6, -sd / 2 + 0.6], [sd / 2 - 0.6, sd / 2 - 0.6], [-sd / 2 + 0.6, sd / 2 - 0.6]]], 'Positive'), 0.6)
     : poly(ring(96, t => [sd / 2 * Math.cos(t), sd / 2 * Math.sin(t)]));
   let guide = ext(foot, 0, GUIDE_T).subtract(ext(buf(p, 1.0), -1, GUIDE_GAP)).subtract(ext(hole.translate(sc), -1, GUIDE_T + 1));
   for (const [x, y] of pegs) guide = guide.subtract(cyl(PEG_R + GUIDE_CLR, -1, GUIDE_T + 1, x, y, 48));
   guide = clean(guide);
   const warn = [];
-  if (sd / 2 > room - 1.0) warn.push(`Stamp is ${st.stamp_mm} mm: the back has room for about ${Math.floor(2 * (room - 1.0))} mm at its centre.`);
+  if (st.kind === 'magnet' && sd / 2 > room - 1.0) warn.push(`Magnet is ${st.mag_d} mm: the back has room for about ${Math.floor((2 * (room - 1.0) - 2 * MAG_CLR - 2 * GUIDE_CLR) * 2) / 2} mm at its centre.`);
+  else if (st.kind === 'stamp' && sd / 2 > room - 1.0) warn.push(`Stamp is ${st.stamp_mm} mm: the back has room for about ${Math.floor((2 * (room - 1.0) - 2 * GUIDE_CLR) * 2) / 2} mm at its centre.`);
+  // tool that goes through the guide; cap rests on the guide top. Print frame: cap on the plate, pins or stem up.
+  let tool = null;
+  const tmin = (() => { let m = Infinity; for (let k = 0; k < N; k++) if (Mk[k] && Math.hypot(X[k] - sc[0], Y[k] - sc[1]) < 4) m = Math.min(m, T[k]); return m; })();
+  if (st.kind === 'magnet') {
+    const depth = +st.mag_t + 0.2, L = GUIDE_T - BED_PROUD + depth, r = +st.mag_d / 2 + MAG_CLR;
+    tool = cyl(r + 3, 0, 3, 0, 0, 96).add(cyl(r, 2.9, 3 + L, 0, 0, 96));
+    if (depth > tmin - 1.2) warn.push(`Pocket is ${depth.toFixed(1)} mm deep but the piece is only ${tmin.toFixed(1)} mm there: use a thinner magnet.`);
+  } else if (st.kind === 'button') {
+    const L = GUIDE_T - BED_PROUD + tmin + 0.8;
+    tool = cyl(7, 0, 3, 0, 0, 64);
+    for (const [x, y] of pins) tool = tool.add(cyl(POKE_R, 2.9, 3 + L, x, y, 32)).add(rev([[0, 3 + L - 0.01], [POKE_R, 3 + L - 0.01], [POKE_R - 0.35, 3 + L + 0.5], [0, 3 + L + 0.5]], 32).translate([x, y, 0]));
+    if (sd / 2 > room - 1.0) warn.push('The holes sit close to the edge: the button may be too small.');
+  }
   // mirror: the pendant is turned face down into the bed
-  return { bed: bed.mirror([1, 0, 0]), guide: guide.mirror([1, 0, 0]), zt, guideT: GUIDE_T, stamp: [-sc[0], sc[1]], warn };
+  return { bed: bed.mirror([1, 0, 0]), guide: guide.mirror([1, 0, 0]), tool: tool && clean(tool), zt, guideT: GUIDE_T, stamp: [-sc[0], sc[1]], warn };
 }
 
 // Edge wand: grip, a flat paddle (smooths backs and edges) and a thin blade with three rounded inside corners
@@ -601,7 +630,7 @@ function tidy(mesh, tol = 1e-3) {
 const cache = {}, outlines = {};
 const outline = shape => outlines[shape] || (outlines[shape] = outlineCS(shape));
 function shared(shape) {                 // die + post for a shape (post is the same for all)
-  if (!cache[shape]) cache[shape] = { die: die(outline(shape)) };
+  if (!cache[shape]) cache[shape] = { die: die(outline(shape), !noBail(shape)) };
   if (!cache.post) cache.post = post();
   return { die: cache[shape].die, post: cache.post };
 }
@@ -627,7 +656,7 @@ async function init(factory, wasmBinary) {
   M.setup(); Manifold = M.Manifold; CrossSection = M.CrossSection;
   return M;
 }
-G.V5B = { init, tidy, fitOutline, sized, symmetric, backBed: (f, o) => backBed(f, outline(f.opt.shape), o), wand, setDisc: d => { DISC.xy = d.xy; }, build, shared, flip, meshOf, outlineCS, SHAPES: Object.keys(SHAPES), DEF,
+G.V5B = { init, tidy, fitOutline, sized, symmetric, noBail, backBed: (f, o) => backBed(f, outline(f.opt.shape), o), wand, setDisc: d => { DISC.xy = d.xy; }, build, shared, flip, meshOf, outlineCS, SHAPES: Object.keys(SHAPES), DEF,
   ZB, ZDT, STROKE, HEAD_T, T_RIM, DZ, FIELD, RIM_H, A_MAX,
   get M() { return M; } };
 })(typeof window !== 'undefined' ? window : globalThis);

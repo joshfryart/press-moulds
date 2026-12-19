@@ -185,6 +185,35 @@ console.log('charm stat:', await p.textContent('#stat'), '| err:', await p.textC
 await p.screenshot({ path: process.argv[3] + '/22-charm-half.png' });
 await p.click('.vtabs .pill[data-v="piece"]'); await p.waitForTimeout(3000);
 await p.screenshot({ path: process.argv[3] + '/23-charm.png' });
+// Q2 types: magnet (pocket press + texture plate), button (hole poker), ornament
+const pick = async (name) => {
+  await p.click('#steps [data-p="shape"]'); await p.click(`#shapeCard .chip:text-is("${name}")`); await p.click('.vtabs .pill[data-v="piece"]');
+  await p.waitForFunction(n => document.querySelector('#busy')?.style.display === 'none' && document.querySelector('.vtabs .pill[data-v="piece"]').textContent === n, name, { timeout: 120000 });
+  await p.waitForTimeout(3000);
+  console.log(name + ' stat:', await p.textContent('#stat'), '| err:', await p.textContent('#err'));
+};
+const saveAll = async (label) => {
+  const d0 = dl.length; await p.click('#saveFiles');
+  await p.waitForFunction(() => /Downloaded|Could not/.test(document.querySelector('#saveMsg').textContent), null, { timeout: 240000 }); await p.waitForTimeout(1500);
+  const f = dl.slice(d0); console.log(label + ' files:', f, await p.textContent('#saveMsg')); return f;
+};
+await pick('Magnet');
+await p.screenshot({ path: process.argv[3] + '/24-magnet.png' });
+await p.click('#steps [data-p="save"]');
+if (!/magnet press/.test(await p.textContent('#filesCard'))) errs.push('magnet: no magnet press option');
+await p.click('#filesCard .tog:has-text("Texture plate")'); await p.waitForTimeout(1500);
+console.log('texture:', await p.textContent('#texMsg'));
+await p.screenshot({ path: process.argv[3] + '/25-save-texture.png', fullPage: true });
+const mFiles = await saveAll('magnet');
+if (!mFiles.some(f => /pocket-press/.test(f)) || !mFiles.some(f => /texture-plate/.test(f))) errs.push('magnet: no pocket press or texture plate ' + mFiles.join(','));
+await p.click('#filesCard .tog:has-text("Texture plate")');
+await pick('Button');
+await p.screenshot({ path: process.argv[3] + '/26-button.png' });
+await p.click('#steps [data-p="save"]'); await p.click('#filesCard .chip:text-is("4 holes")');
+const bFiles = await saveAll('button');
+if (!bFiles.some(f => /hole-poker/.test(f))) errs.push('button: no hole poker ' + bFiles.join(','));
+await pick('Ornament');
+await p.screenshot({ path: process.argv[3] + '/27-ornament.png' });
 console.log("errors:", errs);
 if (errs.length || dl.length < 3) process.exit(1);
 await b.close();

@@ -20,7 +20,7 @@ const COL = { insert: [1, 0.79, 0.16], half: [0.62, 0.58, 0.95], post: [0.37, 0.
 
 const DEF = { text: EXAMPLES[0][1], params: Object.assign({}, EXAMPLES[0][2]), domain: {}, page: 'design', view: 'piece',
   ptype: 'pendant', shape: 'Disc', style: 'raised', amp_mm: 0.6, line_mm: 0.8, fill_pct: 92, rotate_deg: 0, mirror: false, off_x: 0, off_y: 0,
-  extra: 15, clay: 'Polymer clay', inc_half: true, inc_post: true, inc_bed: false, inc_wand: false, stamp_mm: 10, stamp_shape: 'round', out_src: 'own', out_text: 'r = 1 + 0.3 cos(6 theta)' };
+  extra: 15, clay: 'Polymer clay', inc_half: true, inc_post: true, inc_bed: false, inc_wand: false, stamp_mm: 10, stamp_shape: 'round', mag_d: 10, mag_t: 2, holes: 2, inc_tex: false, tex_w: 100, tex_h: 60, tex_tile: 20, tex_depth: 0.6, tex_line: 0.8, tex_style: 'raised', out_src: 'own', out_text: 'r = 1 + 0.3 cos(6 theta)' };
 let S;
 try { S = Object.assign({}, DEF, JSON.parse(localStorage.getItem('mould.v5b') || '{}')); } catch (e) { S = Object.assign({}, DEF); }
 if (!['piece', 'insert', 'half'].includes(S.view)) S.view = 'piece';
@@ -84,7 +84,7 @@ function buildParamUI() {
 function buildShapeUI() {
   const host = $('#shapeCard'); host.innerHTML = '';
   const h0 = document.createElement('div'); h0.className = 'lbl'; h0.textContent = 'Make'; host.appendChild(h0);
-  chips(host, Object.entries(PTYPES).map(([k, t]) => [k, t.pair ? t.name + ' (pair)' : t.name]), 'ptype', () => { buildShapeUI(); pillName(); schedule(); });
+  chips(host, Object.entries(PTYPES).map(([k, t]) => [k, t.pair ? t.name + ' (pair)' : t.name]), 'ptype', () => { buildShapeUI(); buildFilesUI(); pillName(); schedule(); });
   if (PT().hint) { const ph = document.createElement('p'); ph.className = 'hint'; ph.textContent = PT().hint; host.appendChild(ph); }
   const h = document.createElement('div'); h.className = 'lbl'; h.textContent = 'Outline'; host.appendChild(h);
   chips(host, P5.SHAPES.map(s => [s, s === 'Disc' ? 'Disc (v5b)' : s]).concat([['Custom', 'Custom']]), 'shape', () => { buildShapeUI(); schedule(); });
@@ -134,12 +134,49 @@ function buildFilesUI() {
   toggle(host, 'inc_half', 'Bottom half', 'twists onto the handle, one per outline', persist);
   toggle(host, 'inc_post', 'Post', 'same for every insert', persist);
   const t = document.createElement('div'); t.className = 'lbl'; t.textContent = 'Finishing tools'; host.appendChild(t);
-  toggle(host, 'inc_bed', 'Back bed + stamp guide', 'holds this design face down while you smooth the back', () => { persist(); buildFilesUI(); });
-  if (S.inc_bed) {
+  const tool = PT().tool;
+  toggle(host, 'inc_bed', tool === 'magnet' ? 'Back bed + magnet press' : tool === 'button' ? 'Back bed + hole poker' : 'Back bed + stamp guide',
+    tool === 'magnet' ? 'holds the magnet face down and presses a pocket the magnet fits in' : tool === 'button' ? 'holds the button face down and pokes the thread holes in the same spot every time'
+      : 'holds this design face down while you smooth the back', () => { persist(); buildFilesUI(); });
+  if (S.inc_bed && tool === 'magnet') {
+    slider(host, 'mag_d', 'Magnet width', 6, 20, 0.5, 'mm', persist);
+    slider(host, 'mag_t', 'Magnet thickness', 1, 5, 0.1, 'mm', persist);
+  } else if (S.inc_bed && tool === 'button') {
+    chips(host, [[2, '2 holes'], [4, '4 holes']], 'holes', persist);
+  } else if (S.inc_bed) {
     slider(host, 'stamp_mm', 'Logo stamp width', 5, 22, 0.5, 'mm', persist);
     chips(host, [['round', 'Round stamp'], ['square', 'Square stamp']], 'stamp_shape', persist);
   }
   toggle(host, 'inc_wand', 'Edge wand', 'rounds and smooths edges, same for every shape', persist);
+  const tx = document.createElement('div'); tx.className = 'lbl'; tx.textContent = 'Texture plate'; host.appendChild(tx);
+  toggle(host, 'inc_tex', 'Texture plate', 'this design as repeating tiles on a flat plate: roll a clay sheet on it', () => { persist(); buildFilesUI(); });
+  if (S.inc_tex) {
+    const redo = () => { persist(); texPreview(); };
+    slider(host, 'tex_w', 'Plate width', 30, 130, 1, 'mm', redo);
+    slider(host, 'tex_h', 'Plate height', 20, 72, 1, 'mm', redo);
+    slider(host, 'tex_tile', 'Tile size', 5, 40, 0.5, 'mm', redo);
+    slider(host, 'tex_depth', 'Depth', 0.2, 1.5, 0.05, 'mm', redo);
+    if (spec && spec.kind !== 'surface') slider(host, 'tex_line', 'Line width', 0.4, 2.5, 0.05, 'mm', redo);
+    chips(host, [['raised', 'Raised lines'], ['carved', 'Carved lines']], 'tex_style', redo);
+    const cv = document.createElement('canvas'); cv.id = 'texCv'; cv.width = 600; cv.height = 340;
+    cv.style.cssText = 'width:100%;border-radius:12px;background:var(--surface-2,#0000);margin:6px 0 2px';
+    host.appendChild(cv);
+    const n = document.createElement('p'); n.className = 'hint'; n.id = 'texMsg'; host.appendChild(n);
+    texPreview();
+  }
+}
+function texOpts() { return { w: S.tex_w, h: S.tex_h, tile: S.tex_tile, depth: S.tex_depth, line_mm: S.tex_line, style: S.tex_style }; }
+let texT = 0;
+function texPreview() {
+  clearTimeout(texT);
+  texT = setTimeout(() => {
+    const cv = $('#texCv'), msg = $('#texMsg'); if (!cv || !spec) return;
+    try {
+      const t = window.MouldTex.build(sampleNow(1500), texOpts());
+      window.MouldTex.draw(cv, t);
+      msg.textContent = `${fmt(t.w, 0)} × ${fmt(t.h, 0)} mm, ${fmt(t.tile, 1)} mm tiles, ${fmt(window.MouldTex.BASE + t.depth, 1)} mm thick. Light = high.`;
+    } catch (e) { msg.textContent = e.message; }
+  }, 200);
 }
 
 function buildExamples() {
@@ -158,6 +195,9 @@ const PTYPES = {
   pendant: { name: 'Pendant', many: 'pendants', one: 'pendant', s: 1, rim: 7, hint: '' },
   earring: { name: 'Earrings', many: 'earrings', one: 'pair', s: 0.7, rim: 4, pair: true, hint: 'Earrings: 70% of the pendant size, 4 mm thick. You get a left and a right insert (mirror images), and a hole for the ear wire ring.' },
   charm: { name: 'Charm', many: 'charms', one: 'charm', s: 0.55, rim: 4, hint: 'Charm: about half the pendant size, 4 mm thick, with a hole for a jump ring. Some outlines come out a bit bigger, so the post has room in the middle.' },
+  magnet: { name: 'Magnet', many: 'fridge magnets', one: 'fridge magnet', s: 1, rim: 5.5, nobail: true, tool: 'magnet', hint: 'Fridge magnet: pendant size, 5.5 mm thick, no hang hole. Turn on Back bed on the Save page to get a press that makes the magnet pocket.' },
+  ornament: { name: 'Ornament', many: 'ornaments', one: 'ornament', s: 1, rim: 5, hint: 'Ornament: pendant size (about 28 mm, the most this press makes), 5 mm thick, with a hole for a ribbon or hook.' },
+  button: { name: 'Button', many: 'buttons', one: 'button', s: 0.7, rim: 4, nobail: true, tool: 'button', hint: 'Button: 70% of the pendant size, 4 mm thick. Turn on Back bed on the Save page to get a poker that makes the 2 or 4 thread holes.' },
 };
 const ptypeOf = st => PTYPES[st && st.ptype] || PTYPES.pendant;
 const PT = () => ptypeOf(S);
@@ -165,9 +205,11 @@ function pillName() { const b = document.querySelector('.vtabs .pill[data-v="pie
 // outline key for a product: the base outline, scaled (and grown a little if the post needs more room)
 function sizeKey(base, ptype, flip) {
   const t = PTYPES[ptype] || PTYPES.pendant;
-  if (t.s >= 1) return { key: base, s: 1, oy: 0 };
+  if (t.s >= 1 && !t.nobail) return { key: base, s: 1, oy: 0 };
   let err;
-  for (let s = t.s; s <= 1.0001; s += 0.05) { try { return P5.sized(base, Math.round(s * 100) / 100, flip); } catch (e) { err = e; } }
+  const tries = []; for (let s = t.s; s <= 1.0001; s += 0.05) tries.push(s);
+  for (let s = t.s - 0.05; s >= 0.5; s -= 0.05) tries.push(s);   // too big for the press without a bail: go smaller
+  for (const s of tries) { try { return P5.sized(base, Math.round(s * 100) / 100, flip, t.nobail); } catch (e) { err = e; } }
   throw err;
 }
 let curKey = 'Disc', curBase = 'Disc', size = { s: 1, oy: 0 }, outWarn = [];
@@ -186,6 +228,7 @@ function resolveShape() {
   baseShape();
   size = sizeKey(curBase, S.ptype); curKey = size.key;
   if (size.s > PT().s + 0.001) outWarn.push(`Made at ${Math.round(size.s * 100)}% so the post has room in the middle.`);
+  else if (size.s < PT().s - 0.001) outWarn.push(`Made at ${Math.round(size.s * 100)}% so it fits the press.`);
 }
 function baseShape() {
   if (S.shape !== 'Custom') { curBase = P5.SHAPES.includes(S.shape) ? S.shape : 'Disc'; return; }
@@ -231,14 +274,15 @@ function preview() {
       last = { b, smp };
       $('#err').textContent = smp.warnings.join('; ');
       show();
+      if (S.inc_tex) texPreview();
     } catch (e) { $('#err').textContent = e.message; last = null; viewer.set({ pos: new Float32Array(0), idx: new Uint32Array(0) }, [1, 1, 1]); $('#stat').innerHTML = ''; }
     busy(false);
   }, fresh ? 40 : 0);
 }
 
 function pieceOf(f) {          // clay pendant: top surface H (+ DZ), bail hole where the pin goes
-  const { g, H2, M } = f, Hp = new Float32Array(g.N);
-  for (let k = 0; k < g.N; k++) Hp[k] = M[k] && Math.hypot(g.X[k] - 0, g.Y[k] - 15.52) > 1.25 ? H2[k] + f.dz : 0;
+  const { g, H2, M } = f, Hp = new Float32Array(g.N), hole = !P5.noBail(f.opt.shape);
+  for (let k = 0; k < g.N; k++) Hp[k] = M[k] && (!hole || Math.hypot(g.X[k] - 0, g.Y[k] - 15.52) > 1.25) ? H2[k] + f.dz : 0;
   return GLV.pieceMesh({ H: Hp, nx: g.nx, ny: g.ny, px: g.px });
 }
 function halfView(b) {         // bottom half cut in half, insert seated, post screwed in
@@ -312,6 +356,23 @@ const BED_USE = `Back bed and stamp guide
 - The back stands 0.3 mm above the bed: smooth it with a finger, a roller or the wand's paddle resting on the bed.
 - Put the stamp guide on the two pegs and press the logo stamp through the hole: it lands in the same spot every time.
 - Dust the bed with cornstarch so the face lets go.`;
+const MAG_USE = `Back bed and magnet pocket press
+- Print the bed, the guide and the pocket press flat side down (as saved). No supports.
+- Press the magnet as usual. While it is still soft, lay it face down in the bed.
+- Put the guide on the two pegs, push the pocket press through the hole until its cap sits on the guide: the pocket is the magnet's size plus a little room.
+- Bake, then glue the magnet into the pocket (super glue or two-part epoxy).
+- Dust the bed and the press with cornstarch so the clay lets go.`;
+const BTN_USE = `Back bed and hole poker
+- Print the bed, the guide and the poker flat side down (as saved). No supports.
+- Press the button as usual. While it is still soft, lay it face down in the bed.
+- Put the guide on the two pegs, push the poker through until its cap sits on the guide: the pins go right through, into the holes in the bed.
+- Lift the guide straight up, then the button. Clean the holes from the front with a needle if they closed.
+- Dust the bed and the pins with cornstarch.`;
+const TEX_USE = `Texture plate
+- Print flat side down, straight on the build plate. No supports.
+- Dust the plate with cornstarch. Lay a rolled clay sheet on it and roll once, firmly, with an acrylic roller.
+- Peel the sheet off: it carries the pattern the other way round (raised on the plate = sunk in the clay).
+- Cut shapes from the sheet with cutters, or press it in the press like any other clay.`;
 const WAND_USE = `Edge wand
 - Paddle end (thin round tip): smooth backs and edges, lift a pendant off the tile.
 - Blade end: three rounded inside corners, marked by dots on the grip. 1 dot = 0.8 mm, 2 dots = 1.2 mm, 3 dots = 1.6 mm (middle notch).
@@ -344,10 +405,17 @@ function makeFiles(step) {
   let bedInfo = null;
   if (S.inc_bed) {
     step('Building back bed…');
-    const r = P5.backBed(b.field, { stamp_mm: S.stamp_mm, stamp_shape: S.stamp_shape });
+    const kind = PT().tool || 'stamp';
+    const r = P5.backBed(b.field, { stamp_mm: S.stamp_mm, stamp_shape: S.stamp_shape, kind, mag_d: S.mag_d, mag_t: S.mag_t, holes: S.holes });
     files.push([base + '-back-bed.stl', 'model/stl', C.stl(P5.tidy(P5.meshOf(r.bed)))]);
-    files.push([base + '-stamp-guide.stl', 'model/stl', C.stl(P5.tidy(P5.meshOf(P5.flip(r.guide, r.guideT))))]);
-    bedInfo = r;
+    files.push([base + (kind === 'stamp' ? '-stamp-guide.stl' : '-guide.stl'), 'model/stl', C.stl(P5.tidy(P5.meshOf(P5.flip(r.guide, r.guideT))))]);
+    if (r.tool) files.push([base + (kind === 'magnet' ? '-pocket-press.stl' : '-hole-poker.stl'), 'model/stl', C.stl(P5.tidy(P5.meshOf(r.tool)))]);
+    bedInfo = Object.assign({ kind }, r);
+  }
+  if (S.inc_tex) {
+    step('Building texture plate…');
+    const t = window.MouldTex.build(smp, texOpts());
+    files.push([base + '-texture-plate.stl', 'model/stl', C.stl(window.MouldTex.mesh(t))]);
   }
   if (S.inc_wand) { step('Building edge wand…'); files.push(['edge-wand.stl', 'model/stl', C.stl(P5.tidy(P5.meshOf(P5.wand())))]); }
   const cl = clayOf(b.info), i = b.info;
@@ -357,8 +425,10 @@ function makeFiles(step) {
     `${PT().name}: ${fmt(i.rim, 1)} mm at the rim, sheet ${fmt(i.sheet, 2)} mm${size.s < 1 ? `, ${Math.round(size.s * 100)}% of the pendant outline` : ''}. Clay (${S.clay}): ${fmt(cl.g, 2)} g (+${S.extra}%)${pair ? ' each' : ''}.`,
     ...(pair ? [key2 === curKey ? 'Pair: left and right inserts are mirror images and use the same bottom half.' : 'Pair: left and right inserts are mirror images. The outline is not symmetric, so each has its own bottom half (the -m file is for the right one).'] : []),
     ...(b.warn.length ? ['Warnings: ' + b.warn.join(' ')] : []), '', USE.replace('6.9 rails', fmt(i.rim - 0.1, 1) + ' mm rails'), '',
-    ...(bedInfo ? [`Back bed: logo stamp ${S.stamp_mm} mm ${S.stamp_shape}.` + (bedInfo.warn.length ? ' ' + bedInfo.warn.join(' ') : ''), BED_USE, ''] : []),
-    ...(S.inc_wand ? [WAND_USE, ''] : []), 'Made with Mould Maker (v5b geometry from stamp-cutter/v5b/build_v5.py).'].join('\n');
+    ...(bedInfo ? [(bedInfo.kind === 'magnet' ? `Back bed: magnet ${S.mag_d} x ${S.mag_t} mm.` : bedInfo.kind === 'button' ? `Back bed: ${S.holes} button holes.` : `Back bed: logo stamp ${S.stamp_mm} mm ${S.stamp_shape}.`)
+      + (bedInfo.warn.length ? ' ' + bedInfo.warn.join(' ') : ''), bedInfo.kind === 'magnet' ? MAG_USE : bedInfo.kind === 'button' ? BTN_USE : BED_USE, ''] : []),
+    ...(S.inc_wand ? [WAND_USE, ''] : []),
+    ...(S.inc_tex ? [`Texture plate: ${S.tex_w} x ${S.tex_h} mm, ${S.tex_tile} mm tiles, ${S.tex_depth} mm deep, ${S.tex_style === 'carved' ? 'carved' : 'raised'}.`, TEX_USE, ''] : []), 'Made with Mould Maker (v5b geometry from stamp-cutter/v5b/build_v5.py).'].join('\n');
   files.push([base + '-notes.txt', 'text/plain', new TextEncoder().encode(notes + '\n')]);
   return files;
 }

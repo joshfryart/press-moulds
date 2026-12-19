@@ -51,3 +51,13 @@ if (process.env.SIZED) {   // smaller products: SIZED="Heart:0.7:4,Disc:0.55:4" 
     if (process.env.OUT) fs.writeFileSync(`${process.env.OUT}/S_${base}${sc}_die.json`, JSON.stringify(V.meshOf(V.flip(sp.die, V.ZDT)), (k, v) => ArrayBuffer.isView(v) ? Array.from(v) : v));
   }
 }
+if (process.env.NOBAIL) {   // bail-less pieces: NOBAIL="Disc:1:5.5:magnet,Heart:0.7:4:button"
+  for (const it of process.env.NOBAIL.split(',')) {
+    const [base, sc, tr, kind] = it.split(':'), o = V.sized(base, +sc, false, true), sp = V.shared(o.key);
+    const b = V.build(C.sample(C.parse('r = 1 + cos(5 theta)'), {}, null, 600), { shape: o.key, style: 'carved', px, t_rim: +tr, fill_pct: 92 * o.s, off_y: o.oy }, true), i = b.info;
+    const r = V.backBed(b.field, { kind, mag_d: 10, mag_t: 2, holes: 4 });
+    console.log('nobail', it, o.key, 'die', (sp.die.volume() / 1000).toFixed(2), 'face', i.ml.toFixed(2), 'bodies', i.bodies, 'overlap', i.overlap.toExponential(1), 'bbox', i.bbox.map(v => v.toFixed(1)).join(','), b.warn,
+      '| bed', r.bed.decompose().length, 'guide', r.guide.decompose().length, 'tool', r.tool ? r.tool.decompose().length + ' ' + (r.tool.volume() / 1000).toFixed(2) + 'ml' : '-', r.warn);
+    if (i.bodies !== 1 || i.overlap > 1e-3 || r.bed.decompose().length !== 1 || r.guide.decompose().length !== 1 || (r.tool && r.tool.decompose().length !== 1)) throw new Error('bail-less part check failed');
+  }
+}
