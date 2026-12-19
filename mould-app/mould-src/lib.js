@@ -364,7 +364,7 @@ function renderParts() {
   for (const p of DB.parts) {
     host.append(h('div', { class: 'item' }, h('div', { style: 'display:flex;align-items:center;gap:8px' },
       h('div', { style: 'flex:1;font-weight:700' }, p.name), stepper(() => p.qty, v => { p.qty = v; save(); }),
-      twoTap('×', () => { DB.parts = DB.parts.filter(x => x !== p); save(); renderParts(); }))));
+      twoTap('Remove', () => { DB.parts = DB.parts.filter(x => x !== p); save(); renderParts(); }))));
   }
   const add = h('input', { class: 'field', placeholder: 'Part name, e.g. Bottom half (Heart)' });
   host.append(h('div', { class: 'ed' }, add, h('div', { class: 'btns' }, chip('Add part', () => {
@@ -394,7 +394,6 @@ function renderAll() {
   for (const f of hooks) { try { f(); } catch (e) { console.error(e); } }
 }
 $('#libFind').addEventListener('input', renderList);
-document.querySelectorAll('#steps button').forEach(b => b.addEventListener('click', () => { if (b.dataset.p !== 'design' && b.dataset.p !== 'shape' && b.dataset.p !== 'save') renderAll(); }));
 window.MouldLib = { db: () => DB, save, renderAll, hooks, photos: PH, askPhoto, thumb, measure,
   kit: { h, chip, twoTap, stepper, field, byId, today, uid, money, groups, NOGROUP, WHERE } };
 renderAll();

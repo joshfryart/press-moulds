@@ -240,12 +240,13 @@ function sizeOf(field) {         // pendant width and height in mm
   const g = field.g; for (let k = 0; k < g.N; k++) if (field.M[k]) { x0 = Math.min(x0, g.X[k]); x1 = Math.max(x1, g.X[k]); y0 = Math.min(y0, g.Y[k]); y1 = Math.max(y1, g.Y[k]); }
   return [x1 - x0 + g.px, y1 - y0 + g.px];
 }
+const ICON_OK = '<svg class="ic" aria-label="OK"><use href="#i-check"/></svg>', ICON_NO = '<svg class="ic" aria-label="Check"><use href="#i-alert"/></svg>';
 function showInfo() {
   if (!last) return;
   const { info, warn, field } = last.b, cl = clayOf(info);
   const [w, h] = sizeOf(field);
   $('#stat').innerHTML = `<span><b>${fmt(w, 1)}×${fmt(h, 1)}</b> mm</span><span><b>${fmt(cl.g, 1)}</b> g clay</span><span><b>${fmt(info.ml, 1)}</b> ml resin</span>` +
-    (warn.length ? `<span class="no">⚠ ${warn.length}</span>` : '');
+    (warn.length ? `<span class="no"><svg class="ic" style="width:16px;height:16px;vertical-align:-3px"><use href="#i-alert"/></svg> ${warn.length} to check</span>` : '');
   const rows = [
     [true, 'Press', 'v5b, twist-on bottom half'],
     [true, 'Pendant', `${fmt(w, 1)} × ${fmt(h, 1)} mm, ${S.shape}`],
@@ -256,8 +257,8 @@ function showInfo() {
   for (const m of warn) if (!/sheet|Steep|thread/.test(m)) rows.push([false, 'Check', m]);
   for (const m of outWarn) rows.push([false, 'Outline', m]);
   for (const m of (last.saveWarn || [])) rows.push([false, 'Saved file', m]);
-  $('#checks').innerHTML = rows.map(([ok, what, d]) => `<tr><td class="${ok ? 'ok' : 'no'}">${ok ? '✓' : '!'}</td><td><b>${what}</b> ${d}</td></tr>`).join('') +
-    `<tr><td class="ok">✓</td><td><b>Fit + thin lines</b> checked at print quality when saving</td></tr>`;
+  $('#checks').innerHTML = rows.map(([ok, what, d]) => `<tr><td class="${ok ? 'ok' : 'no'}">${ok ? ICON_OK : ICON_NO}</td><td><b>${what}</b> ${d}</td></tr>`).join('') +
+    `<tr><td class="ok">${ICON_OK}</td><td><b>Fit + thin lines</b> checked at print quality when saving</td></tr>`;
   $('#clay').innerHTML = `<b>${fmt(cl.g, 2)} g</b> clay · one <b>${fmt(cl.d, 1)} mm</b> ball, or roll a ${fmt(info.sheet, 1)} mm sheet`;
 }
 
@@ -466,12 +467,47 @@ window.MouldUI = {
 };
 
 // ---------- wiring
+const DESIGN = ['design', 'shape', 'save'];
+const areaOf = p => DESIGN.includes(p) ? 'design' : p;
 function page(p) {
+  const was = S.page;
   S.page = p; persist();
-  document.querySelectorAll('#steps button').forEach(b => b.classList.toggle('on', b.dataset.p === p));
+  if (DESIGN.includes(p)) try { localStorage.setItem('mould.lastDesign', p); } catch (e) {}
+  document.body.dataset.area = areaOf(p);
+  document.querySelectorAll('#steps button').forEach(b => { b.classList.toggle('on', b.dataset.p === p); b.setAttribute('aria-selected', b.dataset.p === p); });
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.nav === areaOf(p)));
   document.querySelectorAll('.page').forEach(s => s.classList.toggle('on', s.id === 'p-' + p));
+  if (was !== p && areaOf(was) !== areaOf(p)) window.scrollTo(0, 0);
+  if (!DESIGN.includes(p) && window.MouldLib) window.MouldLib.renderAll();
 }
 document.querySelectorAll('#steps button').forEach(b => b.onclick = () => page(b.dataset.p));
+document.querySelectorAll('#nav button').forEach(b => b.onclick = () => {
+  const a = b.dataset.nav;
+  page(a === 'design' ? (DESIGN.includes(S.page) ? 'design' : (localStorage.getItem('mould.lastDesign') || 'design')) : a);
+});
+// Android Back: close the market screen, then go back to Design, then Formula; only then leave the app.
+window.MouldBack = () => {
+  const mk = document.querySelector('#market .mhead .chip'); if (mk) { mk.click(); return true; }
+  if (!DESIGN.includes(S.page)) { page(localStorage.getItem('mould.lastDesign') || 'design'); return true; }
+  if (S.page !== 'design') { page('design'); return true; }
+  return false;
+};
+// Look: Auto (follows the phone), Light, Dark
+const LOOKS = { auto: 'Auto, follows the phone', light: 'Light', dark: 'Dark' };
+function applyLook() {
+  const L = localStorage.getItem('mould.look') || 'auto', A = window.MouldApp;
+  const dark = L === 'dark' || (L === 'auto' && (A && A.isNight ? A.isNight() : matchMedia('(prefers-color-scheme: dark)').matches));
+  document.documentElement.dataset.look = dark ? 'dark' : 'light';
+  try { if (A && A.setBars) A.setBars(dark); } catch (e) {}
+}
+$('#look').onclick = () => {
+  const order = ['auto', 'light', 'dark'], L = localStorage.getItem('mould.look') || 'auto', nx = order[(order.indexOf(L) + 1) % 3];
+  try { localStorage.setItem('mould.look', nx); } catch (e) {}
+  applyLook(); toast('Look: ' + LOOKS[nx]);
+};
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyLook);
+window.MouldLook = applyLook;
+applyLook();
 document.querySelectorAll('.vtabs .pill').forEach(b => b.onclick = () => {
   S.view = b.dataset.v; persist();
   document.querySelectorAll('.vtabs .pill').forEach(x => x.classList.toggle('on', x === b)); show();

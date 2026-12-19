@@ -6,6 +6,7 @@ import android.content.ClipData
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
@@ -20,6 +21,8 @@ import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.core.view.WindowCompat
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
 import java.io.File
@@ -62,8 +65,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         web = WebView(this).apply {
-            setBackgroundColor(Color.rgb(0x0F, 0x2A, 0x1C))
+            setBackgroundColor(if (isNight()) Color.rgb(0x0F, 0x18, 0x13) else Color.rgb(0xF3, 0xEE, 0xE5))
             settings.javaScriptEnabled = true
+            settings.textZoom = (resources.configuration.fontScale * 100).toInt().coerceIn(85, 200)   // follow the phone's font size
             settings.domStorageEnabled = true
             webViewClient = WebViewClient()
             webChromeClient = object : WebChromeClient() {
@@ -77,7 +81,31 @@ class MainActivity : ComponentActivity() {
         }
         web.loadUrl("file:///android_asset/mould/index.html")   // the page keeps its own state in localStorage
         setContentView(web)
+        setBars(isNight())
+        // Back: the page closes the market screen or steps back to Design first; only then the app closes.
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                web.evaluateJavascript("window.MouldBack ? MouldBack() : false") { r ->
+                    if (r != "true") { isEnabled = false; onBackPressedDispatcher.onBackPressed(); isEnabled = true }
+                }
+            }
+        })
         Updater.checkSoon(this)
+    }
+
+    fun isNight(): Boolean = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
+    /** Status and navigation bars match the page's look (light or dark). */
+    fun setBars(dark: Boolean) {
+        val c = if (dark) Color.rgb(0x0F, 0x18, 0x13) else Color.rgb(0xF3, 0xEE, 0xE5)
+        val nav = if (dark) Color.rgb(0x1F, 0x2E, 0x25) else Color.rgb(0xEC, 0xE5, 0xD8)
+        @Suppress("DEPRECATION") run { window.statusBarColor = c; window.navigationBarColor = nav }
+        WindowCompat.getInsetsController(window, window.decorView).apply { isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        web.evaluateJavascript("window.MouldLook && MouldLook()", null)
     }
 
     override fun onPause() { super.onPause(); web.onPause() }
@@ -86,7 +114,10 @@ class MainActivity : ComponentActivity() {
 }
 
 /** Files come in as base64 chunks; save() copies them to Downloads/Mould Maker, share() opens the share sheet. */
-class MouldBridge(private val act: ComponentActivity) {
+class MouldBridge(private val act: MainActivity) {
+    @JavascriptInterface fun isNight(): Boolean = act.isNight()
+    @JavascriptInterface fun setBars(dark: Boolean) { act.runOnUiThread { act.setBars(dark) } }
+
     private val root = File(act.cacheDir, "mould")
     private var dir = root
     private val files = mutableListOf<Pair<File, String>>()
