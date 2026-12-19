@@ -6,7 +6,7 @@ const url = 'file://' + process.argv[2];
 const b = await chromium.launch({ channel: process.env.PW_CHANNEL || undefined, args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
 const p = await b.newPage({ acceptDownloads: true, viewport: { width: 412, height: 900 }, deviceScaleFactor: 2 });
 const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
-await p.addInitScript(() => { if (!localStorage.getItem('mould.seed') && !sessionStorage.getItem('seedtest')) localStorage.setItem('mould.seed', '1'); });   // old designs are checked at the end
+await p.addInitScript(() => { window.addEventListener('error', e => { window.__lastErr = String(e.message) + ' @' + (e.lineno || ''); }); if (!localStorage.getItem('mould.seed') && !sessionStorage.getItem('seedtest')) localStorage.setItem('mould.seed', '1'); });   // old designs are checked at the end
 await p.addInitScript(() => { window.__glLost = []; addEventListener('webglcontextlost', e => window.__glLost.push(performance.now() | 0), true); });
 await p.goto(url);
 await p.waitForFunction(() => document.querySelector('#busy')?.style.display === 'none' && document.querySelector('#stat')?.textContent.length > 0, null, { timeout: 120000 });
@@ -212,6 +212,7 @@ await p.evaluate(() => { const db = JSON.parse(localStorage.getItem('mould.db'))
 await p.reload();
 await p.waitForFunction(() => document.querySelector('#busy')?.style.display === 'none' && document.querySelector('#stat')?.textContent.length > 0, null, { timeout: 120000 });
 await p.click('#nav button[data-nav="library"]'); await p.waitForTimeout(500);
+console.log('after reload:', await p.evaluate(() => ({ db: JSON.parse(localStorage.getItem('mould.db')).moulds.map(m => m.name), shown: [...document.querySelectorAll('section')].filter(x => getComputedStyle(x).display !== 'none').map(x => x.id), items: [...document.querySelectorAll('#libList .item')].map(x => x.textContent.slice(0, 40)), err: window.__lastErr || null })));
 const oldItem = p.locator('#libList .item:has-text("Old earrings")');
 const badge = await oldItem.locator('.badge').first().textContent().catch(() => '');
 console.log('old badge:', badge);
