@@ -20,7 +20,7 @@ const COL = { insert: [1, 0.79, 0.16], half: [0.62, 0.58, 0.95], post: [0.37, 0.
 
 const DEF = { text: EXAMPLES[0][1], params: Object.assign({}, EXAMPLES[0][2]), domain: {}, page: 'design', view: 'piece',
   shape: 'Disc', style: 'raised', amp_mm: 0.6, line_mm: 0.8, fill_pct: 92, rotate_deg: 0, mirror: false, off_x: 0, off_y: 0,
-  extra: 15, clay: 'Polymer clay', inc_half: true, inc_post: true, out_src: 'own', out_text: 'r = 1 + 0.3 cos(6 theta)' };
+  extra: 15, clay: 'Polymer clay', inc_half: true, inc_post: true, inc_bed: false, inc_wand: false, stamp_mm: 10, stamp_shape: 'round', out_src: 'own', out_text: 'r = 1 + 0.3 cos(6 theta)' };
 let S;
 try { S = Object.assign({}, DEF, JSON.parse(localStorage.getItem('mould.v5b') || '{}')); } catch (e) { S = Object.assign({}, DEF); }
 if (!['piece', 'insert', 'half'].includes(S.view)) S.view = 'piece';
@@ -130,6 +130,13 @@ function buildFilesUI() {
   const p = document.createElement('p'); p.className = 'hint'; p.style.margin = '0'; p.textContent = 'Insert is always saved.'; host.appendChild(p);
   toggle(host, 'inc_half', 'Bottom half', 'twists onto the handle, one per outline', persist);
   toggle(host, 'inc_post', 'Post', 'same for every insert', persist);
+  const t = document.createElement('div'); t.className = 'lbl'; t.textContent = 'Finishing tools'; host.appendChild(t);
+  toggle(host, 'inc_bed', 'Back bed + stamp guide', 'holds this design face down while you smooth the back', () => { persist(); buildFilesUI(); });
+  if (S.inc_bed) {
+    slider(host, 'stamp_mm', 'Logo stamp width', 5, 22, 0.5, 'mm', persist);
+    chips(host, [['round', 'Round stamp'], ['square', 'Square stamp']], 'stamp_shape', persist);
+  }
+  toggle(host, 'inc_wand', 'Edge wand', 'rounds and smooths edges, same for every shape', persist);
 }
 
 function buildExamples() {
@@ -265,6 +272,17 @@ const USE = `Hand press v5b: print and fit
 - Push the post head: the insert slides down 7.8 mm and falls back when you turn it over.
 - New design: unscrew the post, swap the insert. Bottom half, post, handle and plunger stay.
 - Clay: roll between the 6.9 rails, cornstarch on the insert, knife and pin.`;
+const BED_USE = `Back bed and stamp guide
+- Print the bed flat side down, the stamp guide flat side down (as saved). No supports needed on the bed.
+- Press the pendant as usual. While it is still soft, lay it face down in the bed, cord hole over the small pin.
+- The back stands 0.3 mm above the bed: smooth it with a finger, a roller or the wand's paddle resting on the bed.
+- Put the stamp guide on the two pegs and press the logo stamp through the hole: it lands in the same spot every time.
+- Dust the bed with cornstarch so the face lets go.`;
+const WAND_USE = `Edge wand
+- Paddle end (thin round tip): smooth backs and edges, lift a pendant off the tile.
+- Blade end: three rounded inside corners, marked by dots on the grip. 1 dot = 0.8 mm, 2 dots = 1.2 mm, 3 dots = 1.6 mm (middle notch).
+- Hold the blade upright, set the corner over the pendant's sharp back edge and pull it round the edge. Light passes, cornstarch helps.
+- Print lying flat, flat side down.`;
 function makeFiles(step) {
   const smp = sampleNow(4000);
   step('Building insert…');
@@ -279,12 +297,23 @@ function makeFiles(step) {
     if (S.inc_half) files.push([`v5b-bottom-half-${curKey.toLowerCase().replace(':', '-')}.stl`, 'model/stl', C.stl(P5.tidy(P5.meshOf(P5.flip(sp.die, P5.ZDT))))]);
     if (S.inc_post) files.push(['v5b-post.stl', 'model/stl', C.stl(P5.tidy(P5.meshOf(P5.flip(sp.post, P5.ZDT + P5.STROKE + P5.HEAD_T))))]);
   }
+  let bedInfo = null;
+  if (S.inc_bed) {
+    step('Building back bed…');
+    const r = P5.backBed(b.field, { stamp_mm: S.stamp_mm, stamp_shape: S.stamp_shape });
+    files.push([base + '-back-bed.stl', 'model/stl', C.stl(P5.tidy(P5.meshOf(r.bed)))]);
+    files.push([base + '-stamp-guide.stl', 'model/stl', C.stl(P5.tidy(P5.meshOf(P5.flip(r.guide, r.guideT))))]);
+    bedInfo = r;
+  }
+  if (S.inc_wand) { step('Building edge wand…'); files.push(['edge-wand.stl', 'model/stl', C.stl(P5.tidy(P5.meshOf(P5.wand())))]); }
   const cl = clayOf(b.info), i = b.info;
   const notes = [`Formula: ${S.text}`, `Kind: ${spec.kind}`, `Sliders: ${spec.params.map(p => p + ' = ' + fmt(S.params[p], 3)).join(', ') || 'none'}`,
     `Outline: ${S.shape === 'Custom' ? 'Custom (' + (S.out_src === 'pattern' ? 'pattern curve' : S.out_text) + ')' : S.shape}. ${S.style === 'carved' ? 'Carved' : 'Raised'} ${S.amp_mm} mm, size ${S.fill_pct}%, rotate ${S.rotate_deg} deg, moved ${S.off_x}/${S.off_y} mm${S.mirror ? ', mirrored' : ''}${spec.kind !== 'surface' ? ', line ' + S.line_mm + ' mm' : ''}`,
     `Insert: ${fmt(i.ml, 2)} ml resin, ${b.face.numTri()} triangles. Fit: overlap with bottom half/post ${fmt(i.overlap, 4)} mm3 over the full ${P5.STROKE} mm stroke.`,
     `Pendant: 7.0 mm at the rim, sheet ${fmt(i.sheet, 2)} mm. Clay (${S.clay}): ${fmt(cl.g, 2)} g (+${S.extra}%).`,
-    ...(b.warn.length ? ['Warnings: ' + b.warn.join(' ')] : []), '', USE, '', 'Made with Mould Maker (v5b geometry from stamp-cutter/v5b/build_v5.py).'].join('\n');
+    ...(b.warn.length ? ['Warnings: ' + b.warn.join(' ')] : []), '', USE, '',
+    ...(bedInfo ? [`Back bed: logo stamp ${S.stamp_mm} mm ${S.stamp_shape}.` + (bedInfo.warn.length ? ' ' + bedInfo.warn.join(' ') : ''), BED_USE, ''] : []),
+    ...(S.inc_wand ? [WAND_USE, ''] : []), 'Made with Mould Maker (v5b geometry from stamp-cutter/v5b/build_v5.py).'].join('\n');
   files.push([base + '-notes.txt', 'text/plain', new TextEncoder().encode(notes + '\n')]);
   return files;
 }

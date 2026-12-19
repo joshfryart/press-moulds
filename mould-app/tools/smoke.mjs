@@ -1,4 +1,4 @@
-// Page smoke test: loads the built mould page in headless Chrome, builds Disc and Heart parts, saves files, keeps a mould, records a sale,
+// Page smoke test: loads the built mould page in headless Chrome, builds Disc and Heart parts, saves files (with back bed, stamp guide and edge wand), keeps a mould, records a sale,
 // makes cards, logs pressed pieces and a print, adds a photo, writes screenshots.
 // Usage: node tools/smoke.mjs app/src/main/assets/mould/index.html OUTDIR
 import { chromium } from 'playwright';
@@ -17,6 +17,7 @@ console.log('heart err:', await p.textContent('#err'));
 await p.screenshot({ path: process.argv[3] + '/3-heart-half.png' });
 await p.click('#steps button[data-p="save"]');
 const dl = []; p.on('download', d => dl.push(d.suggestedFilename()));
+await p.click('#filesCard .tog:has-text("Back bed")'); await p.click('#filesCard .tog:has-text("Edge wand")'); await p.waitForTimeout(300);
 await p.click('#saveFiles'); await p.waitForFunction(() => /Downloaded|Could not/.test(document.querySelector('#saveMsg').textContent), null, { timeout: 180000 });
 await p.waitForTimeout(1500);
 console.log('save:', await p.textContent('#saveMsg'), dl);

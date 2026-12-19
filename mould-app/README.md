@@ -10,6 +10,10 @@ What it makes:
   (Disc, Oval, Drop, Heart, Hex, Flower, or Custom from any closed curve), so one handle takes many insert shapes.
   The lugs, neck, legs, pin and bail tab stay the v5b ones, so every bottom half still attaches to the same handle.
 - **Post**: the same for every insert.
+- **Back bed + stamp guide** (optional): a bed shaped from the design's own face, so the soft pendant lies face down
+  while you smooth the back; a guide plate on two pegs centres the logo stamp (stamp width and shape are settings).
+- **Edge wand** (optional, same for every shape): paddle for smoothing, blade with rounded inside corners
+  (R 0.8 / 1.2 / 1.6, marked by 1-3 dots) for rounding cut edges.
 - A notes file with the formula, sliders, resin volume, clay amount and the print and fit steps.
 
 Files go to Downloads › Mould Maker, or to the share sheet.

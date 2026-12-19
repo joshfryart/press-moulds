@@ -412,6 +412,74 @@ function post() {
   return clean(body.add(th).subtract(Manifold.hull(P)));
 }
 
+// ---------------------------------------------------------------- finishing tools: back bed (+ stamp guide) and edge wand
+// Back bed: the pendant lies face down in a bed shaped from its own face, so the pattern is held while the back is
+// smoothed. The back stands BED_PROUD above the bed top. A guide plate sits on two pegs and centres the logo stamp.
+const BED_FLOOR = 2.0, BED_PROUD = 0.3, BED_CLR = 0.15, BED_MARGIN = 6.0, PEG_R = 1.5, PEG_H = 2.5, PEG_X = 17.5;
+const GUIDE_T = 3.0, GUIDE_GAP = 1.2, GUIDE_CLR = 0.2;
+function backBed(f, p, o = {}) {
+  const st = Object.assign({ stamp_mm: 10, stamp_shape: 'round' }, o);
+  const { g, H2, M: Mk, dr } = f, { N, nx, ny, px, X, Y } = g;
+  const T = new Float64Array(N); let tmax = 0;
+  for (let k = 0; k < N; k++) if (Mk[k]) { T[k] = H2[k] + DZ; tmax = Math.max(tmax, T[k]); }
+  const zt = BED_FLOOR + tmax - BED_PROUD;
+  const near = edtIdx(Mk, nx, ny), Zc = new Float32Array(N);
+  for (let k = 0; k < N; k++) Zc[k] = near.D[k] * px <= BED_CLR + 1e-9 ? zt + BED_PROUD - T[near.I[k]] : zt + 0.5;
+  // stamp centre: centre of the largest circle inside the main shape (bail tab left out)
+  let kb = -1; for (let k = 0; k < N; k++) if (Mk[k] && (kb < 0 || dr[k] > dr[kb])) kb = k;
+  const sc = [X[kb], Y[kb]], room = dr[kb];
+  const foot = CrossSection.hull([buf(p, BED_MARGIN)]);
+  const fb = foot.bounds(), pegX = Math.min(PEG_X, -fb.min[0] - 2.2, fb.max[0] - 2.2);
+  const pegs = [-pegX, pegX].map(x => [x, sc[1]]);
+  let bed = ext(foot, 0, zt).subtract(heightfieldSolid(Zc, g, zt + 2));
+  bed = bed.add(cyl(1.05, BED_FLOOR - 0.5, zt + BED_PROUD - 0.05, PIN[0], PIN[1], 32));               // keeps the cord hole open
+  for (const [x, y] of pegs) bed = bed.add(cyl(PEG_R, zt - 0.1, zt + PEG_H - 0.3, x, y, 48)).add(rev([[0, zt + PEG_H - 0.31], [PEG_R, zt + PEG_H - 0.31], [PEG_R - 0.3, zt + PEG_H], [0, zt + PEG_H]], 48).translate([x, y, 0]));
+  bed = clean(bed);
+  // guide plate, use frame: its bottom rests on the bed top (z = zt)
+  const sd = st.stamp_mm + 2 * GUIDE_CLR;
+  const hole = st.stamp_shape === 'square'
+    ? buf(new CrossSection([[[-sd / 2 + 0.6, -sd / 2 + 0.6], [sd / 2 - 0.6, -sd / 2 + 0.6], [sd / 2 - 0.6, sd / 2 - 0.6], [-sd / 2 + 0.6, sd / 2 - 0.6]]], 'Positive'), 0.6)
+    : poly(ring(96, t => [sd / 2 * Math.cos(t), sd / 2 * Math.sin(t)]));
+  let guide = ext(foot, 0, GUIDE_T).subtract(ext(buf(p, 1.0), -1, GUIDE_GAP)).subtract(ext(hole.translate(sc), -1, GUIDE_T + 1));
+  for (const [x, y] of pegs) guide = guide.subtract(cyl(PEG_R + GUIDE_CLR, -1, GUIDE_T + 1, x, y, 48));
+  guide = clean(guide);
+  const warn = [];
+  if (sd / 2 > room - 1.0) warn.push(`Stamp is ${st.stamp_mm} mm: the back has room for about ${Math.floor(2 * (room - 1.0))} mm at its centre.`);
+  // mirror: the pendant is turned face down into the bed
+  return { bed: bed.mirror([1, 0, 0]), guide: guide.mirror([1, 0, 0]), zt, guideT: GUIDE_T, stamp: [-sc[0], sc[1]], warn };
+}
+
+// Edge wand: grip, a flat paddle (smooths backs and edges) and a thin blade with three rounded inside corners
+// (R 0.8, 1.2, 1.6) that round the cut edge when dragged around it. Lies flat: z = 0 is the print plate.
+const WAND_R = [0.8, 1.2, 1.6];
+function wand() {
+  const rr = (x0, x1, w, r) => buf(new CrossSection([[[x0 + r, -w / 2 + r], [x1 - r, -w / 2 + r], [x1 - r, w / 2 - r], [x0 + r, w / 2 - r]]], 'Positive'), r);
+  const grip = Manifold.hull([ext(rr(0.8, 49.2, 8.4, 2.2), 0, 5), ext(rr(0, 50, 10, 3), 0.8, 4.2)]);
+  // paddle: 3 mm at the grip, 0.8 mm at its round tip
+  const paddle = Manifold.hull([ext(rr(-0.5, 6, 10, 2), 0, 3), ext(poly(ring(64, t => [-20 + 8 * Math.cos(t), 8 * Math.sin(t)])), 0, 0.8)]);
+  // blade 1.6 mm, 18 wide, 16 long past the grip. Bites: corner bites (R 0.8 left, R 1.2 right), middle bite R 1.6.
+  const L0 = 46, L1 = 66, W = 18, BT = 1.6;
+  let blade = ext(rr(L0, L1, W, 1.0), 0, BT);
+  const bite = (x0, x1, y0, y1, r, corners) => {        // rectangle cut whose listed inside corners keep a fillet of radius r
+    let c = new CrossSection([[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]], 'Positive');
+    for (const [cx, cy, sxn, syn] of corners) {
+      const sq = new CrossSection([[[cx, cy], [cx + sxn * r, cy], [cx + sxn * r, cy + syn * r], [cx, cy + syn * r]]], 'Positive');
+      const cir = poly(ring(48, t => [cx + sxn * r + r * Math.cos(t), cy + syn * r + r * Math.sin(t)]));
+      c = c.subtract(sq.subtract(cir));
+    }
+    return ext(c, -1, BT + 1);
+  };
+  blade = blade.subtract(bite(L1 - 5, L1 + 1, W / 2 - 4, W / 2 + 1, WAND_R[0], [[L1 - 5, W / 2 - 4, 1, 1]]))
+    .subtract(bite(L1 - 5, L1 + 1, -W / 2 - 1, -W / 2 + 4, WAND_R[1], [[L1 - 5, -W / 2 + 4, 1, -1]]))
+    .subtract(bite(L1 - 4, L1 + 1, -2.5, 2.5, WAND_R[2], [[L1 - 4, -2.5, 1, 1], [L1 - 4, 2.5, 1, -1]]));
+  // size dots on the grip top: 1, 2, 3 dots next to the R 0.8, R 1.2, R 1.6 bites
+  let w = U([grip, paddle, blade]);
+  const dot = (x, y) => Manifold.sphere(0.6, 24).translate([x, y, 5]);
+  const dots = [dot(44, 2.5), dot(44, -2.5), dot(42.6, -2.5), dot(44, 0), dot(42.6, 0), dot(41.2, 0)];
+  w = w.subtract(U(dots));
+  return clean(w);
+}
+
 // ---------------------------------------------------------------- checks
 function opened(mask, nx, ny, w, px) {    // largest patch (mm2) lost when mask is opened with a w-wide disc
   const k = Math.max(1, Math.round(w / 2 / px)), offs = [];
@@ -530,7 +598,7 @@ async function init(factory, wasmBinary) {
   M.setup(); Manifold = M.Manifold; CrossSection = M.CrossSection;
   return M;
 }
-G.V5B = { init, tidy, fitOutline, setDisc: d => { DISC.xy = d.xy; }, build, shared, flip, meshOf, outlineCS, SHAPES: Object.keys(SHAPES), DEF,
+G.V5B = { init, tidy, fitOutline, backBed: (f, o) => backBed(f, outline(f.opt.shape), o), wand, setDisc: d => { DISC.xy = d.xy; }, build, shared, flip, meshOf, outlineCS, SHAPES: Object.keys(SHAPES), DEF,
   ZB, ZDT, STROKE, HEAD_T, T_RIM, DZ, FIELD, RIM_H, A_MAX,
   get M() { return M; } };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -19,8 +19,12 @@ for (const sh of shapes) {
       'bodies', i.bodies, 'overlap', i.overlap.toExponential(1), 'bbox', i.bbox.map(v => v.toFixed(2)).join(','), b.warn, Date.now() - t, 'ms'); t = Date.now();
     if (process.env.OUT) fs.writeFileSync(`${process.env.OUT}/${sh}_${n}.json`, JSON.stringify(V.meshOf(V.flip(b.face, V.ZB)), (k, v) => ArrayBuffer.isView(v) ? Array.from(v) : v));
   }
+  { const b = V.build(C.sample(C.parse('r = 1 + cos(5 theta)'), {}, null, 600), { shape: sh, style: 'carved', px }, false), r = V.backBed(b.field, {});
+    console.log('  back bed ml', (r.bed.volume() / 1000).toFixed(2), 'bodies', r.bed.decompose().length, 'guide ml', (r.guide.volume() / 1000).toFixed(2), 'bodies', r.guide.decompose().length, 'top', r.zt.toFixed(2), r.warn);
+    if (r.bed.decompose().length !== 1 || r.guide.decompose().length !== 1) throw new Error('back bed or guide is not one body'); }
   if (process.env.OUT) { fs.writeFileSync(`${process.env.OUT}/${sh}_die.json`, JSON.stringify(V.meshOf(V.flip(sp.die, V.ZDT)), (k, v) => ArrayBuffer.isView(v) ? Array.from(v) : v)); }
 }
+{ const w = V.wand(); console.log('edge wand ml', (w.volume() / 1000).toFixed(2), 'bodies', w.decompose().length); if (w.decompose().length !== 1) throw new Error('wand is not one body'); }
 if (process.env.CUSTOM) {
   for (const txt of process.env.CUSTOM.split(';')) {
     const o = V.fitOutline(C.sample(C.parse(txt), {}, null, 1500).lines);
