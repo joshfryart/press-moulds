@@ -157,7 +157,7 @@ function buildExamples() {
 const PTYPES = {
   pendant: { name: 'Pendant', many: 'pendants', one: 'pendant', s: 1, rim: 7, hint: '' },
   earring: { name: 'Earrings', many: 'earrings', one: 'pair', s: 0.7, rim: 4, pair: true, hint: 'Earrings: 70% of the pendant size, 4 mm thick. You get a left and a right insert (mirror images), and a hole for the ear wire ring.' },
-  charm: { name: 'Charm', many: 'charms', one: 'charm', s: 0.55, rim: 4, hint: 'Charm: about half the pendant size, 4 mm thick, with a hole for a jump ring.' },
+  charm: { name: 'Charm', many: 'charms', one: 'charm', s: 0.55, rim: 4, hint: 'Charm: about half the pendant size, 4 mm thick, with a hole for a jump ring. Some outlines come out a bit bigger, so the post has room in the middle.' },
 };
 const ptypeOf = st => PTYPES[st && st.ptype] || PTYPES.pendant;
 const PT = () => ptypeOf(S);
