@@ -375,7 +375,7 @@ const TEX_USE = `Texture plate
 - Cut shapes from the sheet with cutters, or press it in the press like any other clay.`;
 const WAND_USE = `Edge wand
 - Paddle end (thin round tip): smooth backs and edges, lift a pendant off the tile.
-- Blade end: three rounded inside corners, marked by dots on the grip. 1 dot = 0.8 mm, 2 dots = 1.2 mm, 3 dots = 1.6 mm (middle notch).
+- Blade end: three rounded inside corners, marked by dots on the grip. 1 dot = 0.8 mm, 2 dots = 1.2 mm (middle notch), 3 dots = 1.6 mm.
 - Hold the blade upright, set the corner over the pendant's sharp back edge and pull it round the edge. Light passes, cornstarch helps.
 - Print lying flat, flat side down.`;
 function makeFiles(step) {

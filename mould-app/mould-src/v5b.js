@@ -508,32 +508,31 @@ function backBed(f, p, o = {}) {
 }
 
 // Edge wand: grip, a flat paddle (smooths backs and edges) and a thin blade with three rounded inside corners
-// (R 0.8, 1.2, 1.6) that round the cut edge when dragged around it. Lies flat: z = 0 is the print plate.
+// (R 0.8, 1.2, 1.6) that round the cut edge when dragged around it. Each bite has two rounded corners. Lies flat: z = 0 is the print plate.
 const WAND_R = [0.8, 1.2, 1.6];
 function wand() {
   const rr = (x0, x1, w, r) => buf(new CrossSection([[[x0 + r, -w / 2 + r], [x1 - r, -w / 2 + r], [x1 - r, w / 2 - r], [x0 + r, w / 2 - r]]], 'Positive'), r);
   const grip = Manifold.hull([ext(rr(0.8, 49.2, 8.4, 2.2), 0, 5), ext(rr(0, 50, 10, 3), 0.8, 4.2)]);
   // paddle: 3 mm at the grip, 0.8 mm at its round tip
   const paddle = Manifold.hull([ext(rr(-0.5, 6, 10, 2), 0, 3), ext(poly(ring(64, t => [-20 + 8 * Math.cos(t), 8 * Math.sin(t)])), 0, 0.8)]);
-  // blade 1.6 mm, 18 wide, 16 long past the grip. Bites: corner bites (R 0.8 left, R 1.2 right), middle bite R 1.6.
-  const L0 = 46, L1 = 66, W = 18, BT = 1.6;
-  let blade = ext(rr(L0, L1, W, 1.0), 0, BT);
-  const bite = (x0, x1, y0, y1, r, corners) => {        // rectangle cut whose listed inside corners keep a fillet of radius r
-    let c = new CrossSection([[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]], 'Positive');
-    for (const [cx, cy, sxn, syn] of corners) {
-      const sq = new CrossSection([[[cx, cy], [cx + sxn * r, cy], [cx + sxn * r, cy + syn * r], [cx, cy + syn * r]]], 'Positive');
-      const cir = poly(ring(48, t => [cx + sxn * r + r * Math.cos(t), cy + syn * r + r * Math.sin(t)]));
-      c = c.subtract(sq.subtract(cir));
+  // blade 2 mm thick, 26 wide, 18 long past the grip. Three end bites, 4 wide x 4 deep, with rounded inside corners:
+  // R 0.8 at +y, R 1.2 in the middle, R 1.6 at -y. Prongs between bites stay 4 mm wide.
+  const L0 = 48, L1 = 66, W = 26, BT = 2.0;
+  let blade = Manifold.hull([ext(rr(L0, L1, W, 1.5), 0, BT), ext(rr(L0 - 4, L0, 10, 3), 0, 3)]);
+  const bite = (yc, r) => {
+    const x0 = L1 - 4, y0 = yc - 2, y1 = yc + 2;
+    let c = new CrossSection([[[x0, y0], [L1 + 1, y0], [L1 + 1, y1], [x0, y1]]], 'Positive');
+    for (const [cy, syn] of [[y0, 1], [y1, -1]]) {
+      const sq = new CrossSection([[[x0, cy], [x0 + r, cy], [x0 + r, cy + syn * r], [x0, cy + syn * r]]], 'Positive');
+      c = c.subtract(sq.subtract(poly(ring(48, t => [x0 + r + r * Math.cos(t), cy + syn * r + r * Math.sin(t)]))));
     }
-    return ext(c, -1, BT + 1);
+    return ext(c, -1, BT + 4);
   };
-  blade = blade.subtract(bite(L1 - 5, L1 + 1, W / 2 - 4, W / 2 + 1, WAND_R[0], [[L1 - 5, W / 2 - 4, 1, 1]]))
-    .subtract(bite(L1 - 5, L1 + 1, -W / 2 - 1, -W / 2 + 4, WAND_R[1], [[L1 - 5, -W / 2 + 4, 1, -1]]))
-    .subtract(bite(L1 - 4, L1 + 1, -2.5, 2.5, WAND_R[2], [[L1 - 4, -2.5, 1, 1], [L1 - 4, 2.5, 1, -1]]));
+  blade = blade.subtract(bite(8, WAND_R[0])).subtract(bite(0, WAND_R[1])).subtract(bite(-8, WAND_R[2]));
   // size dots on the grip top: 1, 2, 3 dots next to the R 0.8, R 1.2, R 1.6 bites
   let w = U([grip, paddle, blade]);
   const dot = (x, y) => Manifold.sphere(0.6, 24).translate([x, y, 5]);
-  const dots = [dot(44, 2.5), dot(44, -2.5), dot(42.6, -2.5), dot(44, 0), dot(42.6, 0), dot(41.2, 0)];
+  const dots = [dot(40, 2.8), dot(40, 0.7), dot(40, -0.7), dot(40, -2.8), dot(38.6, -2.8), dot(41.4, -2.8)];
   w = w.subtract(U(dots));
   return clean(w);
 }
