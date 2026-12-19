@@ -53,6 +53,16 @@ textarea:focus { outline: none; border-color: var(--yellow); }
 .gal { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .gal button { border: 0; border-radius: 14px; background: var(--raised); color: var(--ink); padding: 6px; display: grid; gap: 4px; font: 600 12px Bric, sans-serif; }
 .gal img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; }
+.market { position: fixed; inset: 0; z-index: 8; background: var(--bg); overflow-y: auto; padding: 12px 12px 230px; }
+.mhead { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; } .mhead .muted { flex: 1; color: var(--muted); font-size: 14px; }
+.mgrid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.mtile { position: relative; border: 3px solid transparent; border-radius: 18px; background: var(--panel); color: var(--ink); padding: 8px; display: grid; gap: 4px; text-align: left; font: 600 16px Bric, sans-serif; }
+.mtile.on { border-color: var(--yellow); } .mtile:disabled { opacity: .45; }
+.mtile img, .mtile .noimg { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 12px; background: var(--raised); display: grid; place-items: center; font: 40px Bagel, Bric, sans-serif; }
+.mtile small { font-weight: 400; color: var(--muted); }
+.mtile .cnt { position: absolute; top: 4px; right: 4px; min-width: 40px; height: 40px; border-radius: 20px; background: var(--yellow); color: #1A1408; display: grid; place-items: center; font: 22px Bagel, Bric, sans-serif; }
+.mbar { position: fixed; left: 0; right: 0; bottom: 0; background: var(--panel); padding: 10px 12px 16px; border-radius: 20px 20px 0 0; box-shadow: 0 -6px 20px #0006; max-height: 45vh; overflow-y: auto; }
+.bline { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; padding: 3px 0; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { border: 0; border-radius: 999px; padding: 7px 12px; background: var(--raised); color: var(--ink); font: 600 14px Bric, sans-serif; }
 .chip.on { background: var(--green); color: #102a10; }
@@ -191,6 +201,7 @@ table.money td:first-child { width: auto; font-weight: 400; }
   <div class="card" id="libBackup"></div>
 </section>
 <section class="page" id="p-shop">
+  <div class="card" id="shopMarket"></div>
   <div class="card" id="shopTotals"></div>
   <div class="card" id="shopSale"></div>
   <div class="card" id="shopMoney"></div>

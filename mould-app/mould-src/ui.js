@@ -228,12 +228,15 @@ function clayOf(info) {
   const v = info.clay_cm3 * 1000 * (1 + S.extra / 100), g = v / 1000 * CLAYS[S.clay];
   return { g, d: Math.cbrt(6 * v / Math.PI) };
 }
+function sizeOf(field) {         // pendant width and height in mm
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  const g = field.g; for (let k = 0; k < g.N; k++) if (field.M[k]) { x0 = Math.min(x0, g.X[k]); x1 = Math.max(x1, g.X[k]); y0 = Math.min(y0, g.Y[k]); y1 = Math.max(y1, g.Y[k]); }
+  return [x1 - x0 + g.px, y1 - y0 + g.px];
+}
 function showInfo() {
   if (!last) return;
   const { info, warn, field } = last.b, cl = clayOf(info);
-  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-  const g = field.g; for (let k = 0; k < g.N; k++) if (field.M[k]) { x0 = Math.min(x0, g.X[k]); x1 = Math.max(x1, g.X[k]); y0 = Math.min(y0, g.Y[k]); y1 = Math.max(y1, g.Y[k]); }
-  const w = x1 - x0 + g.px, h = y1 - y0 + g.px;
+  const [w, h] = sizeOf(field);
   $('#stat').innerHTML = `<span><b>${fmt(w, 1)}×${fmt(h, 1)}</b> mm</span><span><b>${fmt(cl.g, 1)}</b> g clay</span><span><b>${fmt(info.ml, 1)}</b> ml resin</span>` +
     (warn.length ? `<span class="no">⚠ ${warn.length}</span>` : '');
   const rows = [
@@ -429,7 +432,7 @@ window.MouldUI = {
   setName: n => { $('#dname').value = n; },
   name: () => ($('#dname').value || '').trim(),
   toast, sendFiles, page: p => page(p),
-  measure: () => last ? { ml: last.b.info.ml, clay_g: clayOf(last.b.info).g } : null,
+  measure: () => last ? { ml: last.b.info.ml, clay_g: clayOf(last.b.info).g, size: sizeOf(last.b.field), clay: S.clay } : null,
   sketch, insertFor, plate, stl: C.stl, ready: () => ready, USE,
 };
 

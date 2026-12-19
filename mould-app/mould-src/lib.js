@@ -144,7 +144,7 @@ function groupList() {
 }
 
 // ---------- Moulds page
-const openEd = new Set();
+const openEd = new Set(), openLst = new Set();
 function renderLibSave() {
   const host = $('#libSave'); host.replaceChildren();
   const cur = byId(DB.cur);
@@ -163,7 +163,7 @@ function renderLibSave() {
     } }, cur ? 'Save as a new mould' : 'Save as a mould')));
 }
 function measure(m) {                  // resin and clay of the open design, kept with the mould for the print log and costs
-  const x = UI.measure && UI.measure(); if (x) { m.ml = Math.round(x.ml * 100) / 100; m.clay_g = Math.round(x.clay_g * 100) / 100; }
+  const x = UI.measure && UI.measure(); if (x) { m.ml = Math.round(x.ml * 100) / 100; m.clay_g = Math.round(x.clay_g * 100) / 100; m.size = x.size.map(v => Math.round(v * 10) / 10); m.clay = x.clay; }
 }
 const thumb = (m, size = 52) => { const u = PH.get(m.id); return u ? h('img', { src: u, alt: '', style: `width:${size}px;height:${size}px;object-fit:cover;border-radius:12px;flex:none` }) : null; };
 function mouldItem(m) {
@@ -174,8 +174,10 @@ function mouldItem(m) {
     h('div', { class: 'btns', style: 'margin-top:8px' },
       chip('Open', () => openMould(m)),
       chip('Card', () => window.MouldCards && window.MouldCards.pick(m.id)),
-      chip(openEd.has(m.id) ? 'Close' : 'Edit', () => { openEd.has(m.id) ? openEd.delete(m.id) : openEd.add(m.id); renderList(); })));
+      chip(openEd.has(m.id) ? 'Close' : 'Edit', () => { openEd.has(m.id) ? openEd.delete(m.id) : openEd.add(m.id); renderList(); }),
+      window.MouldMarket ? chip(openLst.has(m.id) ? 'Close listing' : 'Listing', () => { openLst.has(m.id) ? openLst.delete(m.id) : openLst.add(m.id); renderList(); }) : null));
   if (openEd.has(m.id)) item.append(editor(m));
+  if (openLst.has(m.id) && window.MouldMarket) item.append(window.MouldMarket.listingPanel(m));
   return item;
 }
 function editor(m) {

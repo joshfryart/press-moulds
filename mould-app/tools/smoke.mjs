@@ -124,6 +124,27 @@ await p.click('#libPlate .chip:has-text("Log these")'); await p.waitForTimeout(4
 const db4 = await p.evaluate(() => JSON.parse(localStorage.getItem('mould.db')));
 console.log('gallery tiles with pictures:', gal, '| plate:', plateMsg, dl.slice(before3), '| prints', db4.prints.length, 'inserts', db4.moulds[0].inserts);
 if (!gal || !dl.slice(before3).some(n => /^plate-.*\.stl$/.test(n)) || db4.prints.length !== db3.prints.length + 2 || db4.moulds[0].inserts !== 3) errs.push('gallery or plate failed');
+// Week 4: market screen, cards for all stock, listing text
+await p.click('#steps button[data-p="shop"]');
+await p.click('#shopMarket button.big');
+await p.waitForSelector('#market .mtile');
+await p.locator('#market .mtile').first().click(); await p.locator('#market .mtile').first().click();
+await p.screenshot({ path: process.argv[3] + '/15-market.png' });
+await p.click('#market .mbar button.big'); await p.waitForTimeout(400);
+const db5 = await p.evaluate(() => JSON.parse(localStorage.getItem('mould.db')));
+await p.click('#market .chip:text-is("Undo last sale")'); await p.waitForTimeout(400);
+const db6 = await p.evaluate(() => JSON.parse(localStorage.getItem('mould.db')));
+await p.click('#market .chip:text-is("Close")');
+console.log('market: sold', db5.sales.length - db4.sales.length, 'stock', db5.moulds[0].stock, 'market sales', db5.sales.filter(s => s.where === 'Market').length, '| after undo sales', db6.sales.length, 'stock', db6.moulds[0].stock);
+if (db5.sales.length !== db4.sales.length + 1 || db5.moulds[0].stock !== db4.moulds[0].stock - 2 || db6.sales.length !== db4.sales.length || db6.moulds[0].stock !== db4.moulds[0].stock) errs.push('market failed');
+await p.click('#steps button[data-p="library"]');
+const before4 = dl.length;
+await p.click('#libCards button.big.alt'); await p.waitForTimeout(4000);
+await p.locator('#libList .chip:text-is("Listing")').first().click();
+const listing = await p.inputValue('#libList .ed textarea');
+await p.locator('#libList .item').first().screenshot({ path: process.argv[3] + '/16-listing.png' });
+console.log('cards all stock:', dl.slice(before4), '| listing:', JSON.stringify(listing));
+if (!dl.slice(before4).some(n => /^cards-all-stock-.*\.pdf$/.test(n)) || !/Test heart: handmade clay pendant/.test(listing) || !/Size: about/.test(listing)) errs.push('cards or listing failed');
 if (db.moulds.length !== 1 || db.moulds[0].stock !== 1 || db.sales.length !== 1 || db.moulds[0].group !== 'Hearts') errs.push('library/shop check failed');
 console.log("errors:", errs);
 if (errs.length || dl.length < 3) process.exit(1);

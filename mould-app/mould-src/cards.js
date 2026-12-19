@@ -109,10 +109,12 @@ async function makeFile(moulds) {
   await ready;
   const f = FORMATS[fmt], cv = document.createElement('canvas'); cv.width = f.W; cv.height = f.H;
   const ctx = cv.getContext('2d'), jpegs = [];
+  const seen = new Map();                 // the same mould twice (one card per piece) draws once
   for (const m of moulds) {
+    if (seen.has(m.id)) { jpegs.push(seen.get(m.id)); continue; }
     const t = cardText(m); drawCard(ctx, f, t.name, t.formula);
     const url = cv.toDataURL('image/jpeg', 0.95), bin = atob(url.slice(url.indexOf(',') + 1));
-    const b = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i); jpegs.push(b);
+    const b = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i); jpegs.push(b); seen.set(m.id, b);
   }
   return pdf(jpegs, f.W, f.H);
 }
@@ -148,6 +150,18 @@ function render() {
     } catch (e) { UI.toast('Could not make the card: ' + e.message); }
     label();
   };
+  const stockList = () => list.flatMap(m => Array(Math.max(0, m.stock | 0)).fill(m));
+  const all = h('button', { class: 'big alt', style: 'margin-top:8px' });
+  const allLabel = () => { const n = stockList().length; all.textContent = n ? `One card for every piece in stock (${n})` : 'No pieces in stock yet'; all.disabled = !n; };
+  all.onclick = async () => {
+    const ms = stockList(); if (!ms.length) return;
+    all.disabled = true; all.textContent = 'Making…';
+    try {
+      const data = await makeFile(ms), f = FORMATS[fmt];
+      const msg = UI.sendFiles([[`cards-all-stock-${f.file}.pdf`, 'application/pdf', data]], false); UI.toast(msg || 'Saved');
+    } catch (e) { UI.toast('Could not make the cards: ' + e.message); }
+    allLabel();
+  };
   const fchips = h('div', { class: 'chips' }, Object.entries(FORMATS).map(([k, f]) => h('button', { class: 'chip' + (k === fmt ? ' on' : ''), onclick: () => { fmt = k; localStorage.setItem('mould.cardfmt', k); render(); } }, f.label)));
   const rows = list.map(m => {
     const box = h('input', { type: 'checkbox', checked: picked.has(m.id), onchange: () => { box.checked ? picked.add(m.id) : picked.delete(m.id); label(); preview(cv, chosen()[0] || m); } });
@@ -156,8 +170,8 @@ function render() {
   });
   host.replaceChildren(h('h2', {}, 'Pendant cards'),
     h('p', { class: 'hint' }, 'Print file for the card each pendant goes on: name and formula on top, JoshFry.art on the bottom. Set the card formula under Edit.'),
-    fchips, cv, ...(list.length ? rows : [h('p', { class: 'hint' }, 'Save a mould first.')]), btn);
-  label(); preview(cv, chosen()[0]);
+    fchips, cv, ...(list.length ? rows : [h('p', { class: 'hint' }, 'Save a mould first.')]), btn, all);
+  label(); allLabel(); preview(cv, chosen()[0]);
 }
 function pick(id) { picked.clear(); picked.add(id); render(); const c = $('#libCards'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
 window.MouldCards = { render, pick, makeFile, drawCard, FORMATS };
