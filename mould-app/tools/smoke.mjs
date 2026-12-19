@@ -51,12 +51,19 @@ await p.click('#libList .chip:text-is("Save changes")');
 await p.waitForTimeout(800);
 if ((await p.textContent('#libCards')).includes('[object')) errs.push('cards list shows [object]');
 await p.locator('#libCards').screenshot({ path: process.argv[3] + '/7-cards.png' });
-for (const k of ['tag', 'flat']) {
+for (const k of ['tag', 'flat', 'sheet']) {
   if (k === 'flat') { await p.click('#libCards .chip:has-text("Flat")'); await p.waitForTimeout(500); }
+  if (k === 'sheet') { await p.click('#libCards .chip:has-text("Kraft sheet")'); await p.waitForTimeout(800); await p.locator('#libCards').screenshot({ path: process.argv[3] + '/7b-kraft-sheet.png' }); }
   const wait = p.waitForEvent('download', { timeout: 60000 });
   await p.click('#libCards button.big');
   const d = await wait; await d.saveAs(process.argv[3] + '/card-' + k + '.pdf');
   console.log('card file:', d.suggestedFilename());
+  if (k === 'sheet') {
+    const pdfTxt = (await import('fs')).readFileSync(process.argv[3] + '/card-sheet.pdf').toString('latin1');
+    const mb = (pdfTxt.match(/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/) || []).slice(1).join('x');
+    console.log('kraft sheet page:', mb, 'pt');
+    if (mb !== '468.00x324.00' || !/kraft-3-per-sheet-6\.5x4\.5/.test(d.suggestedFilename())) errs.push('kraft sheet wrong: ' + mb);
+  }
 }
 // Make: press 6 good + 1 reject, log a good insert print; then add a photo to the mould
 await p.click('#nav button[data-nav="make"]');
