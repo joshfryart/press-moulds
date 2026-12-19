@@ -1,6 +1,9 @@
 package art.joshfry.mouldmaker
 
 import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.ClipData
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Intent
 import android.graphics.Color
@@ -29,10 +32,30 @@ import java.io.FileOutputStream
 class MainActivity : ComponentActivity() {
     private lateinit var web: WebView
     private var pending: ValueCallback<Array<Uri>>? = null
+    private var photo: File? = null
 
-    // "Restore from a backup" opens the phone's file picker
-    private val pick = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        pending?.onReceiveValue(if (uri != null) arrayOf(uri) else null); pending = null
+    // File picker for "Restore from a backup"; for a mould photo it also offers the camera
+    private val pick = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val cb = pending; pending = null
+        val shot = photo?.takeIf { it.length() > 0 }?.let { FileProvider.getUriForFile(this, "$packageName.files", it) }
+        val uri = if (r.resultCode != Activity.RESULT_OK) null else r.data?.data ?: r.data?.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri ?: shot
+        cb?.onReceiveValue(if (uri != null) arrayOf(uri) else null)
+    }
+
+    private fun chooser(image: Boolean): Intent {
+        val get = Intent(Intent.ACTION_GET_CONTENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = if (image) "image/*" else "*/*" }
+        val c = Intent.createChooser(get, if (image) "Photo of the pendant" else "Pick a file")
+        photo = null
+        if (image) {
+            val f = File(File(cacheDir, "camera").apply { mkdirs() }, "photo.jpg").apply { delete() }
+            val u = FileProvider.getUriForFile(this, "$packageName.files", f)
+            val cam = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
+                putExtra(MediaStore.EXTRA_OUTPUT, u); clipData = ClipData.newRawUri("", u)
+                addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            if (cam.resolveActivity(packageManager) != null) { photo = f; c.putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(cam)) }
+        }
+        return c
     }
 
     @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
@@ -46,7 +69,8 @@ class MainActivity : ComponentActivity() {
             webChromeClient = object : WebChromeClient() {
                 override fun onShowFileChooser(view: WebView?, cb: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean {
                     pending?.onReceiveValue(null); pending = cb
-                    return try { pick.launch("*/*"); true } catch (e: Exception) { pending = null; false }
+                    val image = params?.acceptTypes?.any { it.startsWith("image") } == true
+                    return try { pick.launch(chooser(image)); true } catch (e: Exception) { pending = null; false }
                 }
             }
             addJavascriptInterface(MouldBridge(this@MainActivity), "MouldApp")
@@ -63,13 +87,17 @@ class MainActivity : ComponentActivity() {
 
 /** Files come in as base64 chunks; save() copies them to Downloads/Mould Maker, share() opens the share sheet. */
 class MouldBridge(private val act: ComponentActivity) {
-    private val dir = File(act.cacheDir, "mould")
+    private val root = File(act.cacheDir, "mould")
+    private var dir = root
     private val files = mutableListOf<Pair<File, String>>()
     private var out: FileOutputStream? = null
 
+    /** Each batch gets its own folder, so a backup written in the background never removes files a share is still reading. */
     @JavascriptInterface fun reset() {
         out?.close(); out = null; files.clear()
-        dir.deleteRecursively(); dir.mkdirs()
+        val old = System.currentTimeMillis() - 30 * 60 * 1000
+        root.listFiles()?.forEach { if (it.isFile || it.lastModified() < old) it.deleteRecursively() }
+        dir = File(root, System.nanoTime().toString()).apply { mkdirs() }
     }
 
     @JavascriptInterface fun begin(name: String, mime: String) {
@@ -101,6 +129,43 @@ class MouldBridge(private val act: ComponentActivity) {
             "Saved ${files.size} files to ${d.absolutePath}"
         }
     } catch (e: Exception) { "Could not save: ${e.message}" }
+
+    /**
+     * Automatic backup: Downloads/Mould Maker/Backups, the same day's file is rewritten, only the newest 14 auto files are kept.
+     * Files there stay when the app is uninstalled, so a backup can be restored after a reinstall.
+     */
+    @JavascriptInterface fun saveBackup(): String = try {
+        val keep = 14
+        val auto = { n: String -> n.startsWith("mould-maker-auto-") }
+        val base = { n: String -> n.replace(Regex(" \\(\\d+\\)(?=\\.[^.]*$)"), "") }
+        if (Build.VERSION.SDK_INT >= 29) {
+            val cr = act.contentResolver
+            val col = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+            val rel = Environment.DIRECTORY_DOWNLOADS + "/Mould Maker/Backups/"
+            val mine = mutableListOf<Pair<String, Uri>>()       // our own files there (other apps' files are not listed)
+            cr.query(col, arrayOf(MediaStore.Downloads._ID, MediaStore.Downloads.DISPLAY_NAME),
+                "${MediaStore.Downloads.RELATIVE_PATH}=?", arrayOf(rel), null)?.use { c ->
+                while (c.moveToNext()) mine.add(c.getString(1) to ContentUris.withAppendedId(col, c.getLong(0)))
+            }
+            for ((f, mime) in files) {
+                val uri = mine.firstOrNull { base(it.first) == f.name }?.second ?: run {
+                    val v = ContentValues().apply {
+                        put(MediaStore.Downloads.DISPLAY_NAME, f.name)
+                        put(MediaStore.Downloads.MIME_TYPE, mimeFor(f.name, mime))
+                        put(MediaStore.Downloads.RELATIVE_PATH, rel)
+                    }
+                    (cr.insert(col, v) ?: error("no space")).also { mine.add(f.name to it) }
+                }
+                cr.openOutputStream(uri, "wt")!!.use { o -> f.inputStream().use { it.copyTo(o) } }
+            }
+            mine.filter { auto(it.first) }.sortedBy { base(it.first) }.dropLast(keep).forEach { runCatching { cr.delete(it.second, null, null) } }
+        } else {
+            val d = File(act.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "Mould Maker/Backups").apply { mkdirs() }
+            for ((f, _) in files) f.copyTo(File(d, f.name), overwrite = true)
+            (d.listFiles() ?: arrayOf()).filter { auto(it.name) }.sortedBy { it.name }.dropLast(keep).forEach { it.delete() }
+        }
+        "Backed up ${files.size} file to Downloads › Mould Maker › Backups"
+    } catch (e: Exception) { "Could not back up: ${e.message}" }
 
     /**
      * Downloads renames a file to match the type it is given (an .stl saved as octet-stream became .bin).

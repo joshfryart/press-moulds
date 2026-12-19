@@ -292,16 +292,16 @@ function deliver(share) {
 }
 
 // ---------- hooks for lib.js (mould library, stock and sales)
-function sendFiles(files, share) {          // files: [[name, mime, Uint8Array]]; returns the message to show
+function sendFiles(files, share) {          // files: [[name, mime, Uint8Array]]; share: false saves, true shares, 'backup' = Backups folder
   const A = window.MouldApp;
-  if (!A) { for (const [name, mime, data] of files) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: mime })); a.download = name; a.click(); } return 'Downloaded ' + files.length + ' files'; }
+  if (!A) { if (share === 'backup') return ''; for (const [name, mime, data] of files) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: mime })); a.download = name; a.click(); } return 'Downloaded ' + files.length + ' files'; }
   A.reset();
   for (const [name, mime, data] of files) {
     A.begin(name, mime);
     for (let i = 0; i < data.length; i += 3 * 1024 * 512) A.chunk(b64(data.subarray(i, i + 3 * 1024 * 512)));
     A.end();
   }
-  return (share ? A.share() : A.save()) || '';
+  return (share === 'backup' ? A.saveBackup() : share ? A.share() : A.save()) || '';
 }
 window.MouldUI = {
   state: () => { const st = JSON.parse(JSON.stringify(S)); delete st.page; delete st.view; return st; },
@@ -313,6 +313,7 @@ window.MouldUI = {
   setName: n => { $('#dname').value = n; },
   name: () => ($('#dname').value || '').trim(),
   toast, sendFiles, page: p => page(p),
+  measure: () => last ? { ml: last.b.info.ml, clay_g: clayOf(last.b.info).g } : null,
 };
 
 // ---------- wiring

@@ -25,16 +25,84 @@ function load() {
       if (old.length) db.groups.push('Kept');
     } catch (e) {}
   }
-  for (const k of ['moulds', 'groups', 'sales', 'parts']) if (!Array.isArray(db[k])) db[k] = [];
+  for (const k of LISTS) if (!Array.isArray(db[k])) db[k] = [];
   return db;
 }
+const LISTS = ['moulds', 'groups', 'sales', 'parts', 'presses', 'prints'];
 function newMould(name, group, state) {
   const t = Date.now();
   return { id: uid(), name: name || 'Mould', group: group || NOGROUP, text: (state && state.text) || '', state: state || {},
     stock: 0, inserts: 0, price: 0, notes: '', card: '', created: t, updated: t };
 }
 let DB = load();
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { UI.toast('Could not save: ' + e.message); } };
+const save = () => {
+  try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { UI.toast('Could not save: ' + e.message); }
+  autoSoon();
+};
+
+// ---------- photos: one picture per mould, kept in IndexedDB (localStorage is too small for pictures)
+const PH = (() => {
+  const cache = new Map(); let dbp = null;
+  const open = () => dbp || (dbp = new Promise((res, rej) => {
+    if (!window.indexedDB) { rej(new Error('this phone cannot keep photos')); return; }
+    const r = indexedDB.open('mould-maker', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('photos');
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  }));
+  const run = (mode, fn) => open().then(db => new Promise((res, rej) => {
+    const t = db.transaction('photos', mode); fn(t.objectStore('photos'));
+    t.oncomplete = () => res(); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
+  }));
+  const ready = run('readonly', st => {
+    const c = st.openCursor();
+    c.onsuccess = () => { const k = c.result; if (k) { cache.set(k.key, k.value); k.continue(); } };
+  }).catch(() => {});
+  return {
+    ready, get: id => cache.get(id), all: () => Object.fromEntries(cache),
+    set: (id, url) => { cache.set(id, url); return run('readwrite', st => st.put(url, id)); },
+    del: id => { cache.delete(id); return run('readwrite', st => st.delete(id)).catch(() => {}); },
+  };
+})();
+function shrink(file, max = 720) {     // camera photo -> small JPEG data URL
+  return new Promise((res, rej) => {
+    const img = new Image(), u = URL.createObjectURL(file);
+    img.onload = () => {
+      const s = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u); res(c.toDataURL('image/jpeg', 0.82));
+    };
+    img.onerror = () => { URL.revokeObjectURL(u); rej(new Error('that file is not a picture')); };
+    img.src = u;
+  });
+}
+let photoFor = null;
+$('#photoFile').addEventListener('change', async e => {
+  const f = e.target.files[0], m = byId(photoFor); e.target.value = ''; if (!f || !m) return;
+  try { await PH.set(m.id, await shrink(f)); m.updated = Date.now(); save(); renderAll(); UI.toast('Photo added to ' + m.name); }
+  catch (err) { UI.toast('Could not add the photo: ' + err.message); }
+});
+const askPhoto = m => { photoFor = m.id; $('#photoFile').click(); };
+
+// ---------- automatic backup: today's file in Downloads › Mould Maker › Backups, rewritten a few seconds after each change
+const backupJSON = () => JSON.stringify(Object.assign({}, DB, { photos: PH.all() }), null, 1);
+let autoT = 0;
+function autoSoon() { clearTimeout(autoT); autoT = setTimeout(autoBackup, 6000); }
+function autoBackup() {
+  clearTimeout(autoT); autoT = 0;
+  const A = window.MouldApp; if (!A || typeof A.saveBackup !== 'function') return;     // only in the app, not in a browser
+  if (!DB.moulds.length && !DB.sales.length) return;
+  const name = `mould-maker-auto-${today().replace(/-/g, '')}.json`;
+  const msg = UI.sendFiles([[name, 'application/json', new TextEncoder().encode(backupJSON())]], 'backup');
+  if (/^Backed up/.test(msg)) { localStorage.setItem('mould.autolast', new Date().toISOString()); const n = $('#autoNote'); if (n) n.textContent = lastAuto(); }
+  else if (msg) localStorage.setItem('mould.autoerr', msg);
+}
+function lastAuto() {
+  const t = localStorage.getItem('mould.autolast');
+  if (!t) return 'No automatic backup yet. It runs a few seconds after you change something.';
+  const d = new Date(t), p = n => String(n).padStart(2, '0');
+  return `Last automatic backup: ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}, in Downloads › Mould Maker › Backups (last 14 days kept).`;
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden && autoT) autoBackup(); });
 const byId = id => DB.moulds.find(m => m.id === id);
 function groups() {                     // explicit groups first (their order), then any used by moulds
   const g = DB.groups.slice();
@@ -83,22 +151,26 @@ function renderLibSave() {
   host.append(h('h2', {}, 'Keep this design'));
   if (cur) host.append(h('p', { class: 'hint' }, 'Open now: ', h('b', {}, cur.name), ` (${cur.group})`),
     h('button', { class: 'big', onclick: () => {
-      const st = UI.state(); cur.state = st; cur.text = st.text; cur.updated = Date.now(); save(); renderAll(); UI.toast('Updated ' + cur.name);
+      const st = UI.state(); cur.state = st; cur.text = st.text; measure(cur); cur.updated = Date.now(); save(); renderAll(); UI.toast('Updated ' + cur.name);
     } }, 'Update ' + cur.name));
   const name = h('input', { class: 'field', placeholder: 'Name', value: '' });
   const grp = h('input', { class: 'field', placeholder: 'Group', list: groupList(), value: cur ? cur.group : '' });
   host.append(h('div', { class: 'ed' }, h('div', { class: 'two' }, field('Name', name), field('Group', grp)),
     h('button', { class: 'big alt', onclick: () => {
       const n = name.value.trim(); if (!n) { UI.toast('Type a name first'); name.focus(); return; }
-      const st = UI.state(), m = newMould(n, grp.value.trim() || NOGROUP, st);
+      const st = UI.state(), m = newMould(n, grp.value.trim() || NOGROUP, st); measure(m);
       DB.moulds.unshift(m); DB.cur = m.id; save(); UI.setName(n); renderAll(); UI.toast('Kept ' + n);
     } }, cur ? 'Save as a new mould' : 'Save as a mould')));
 }
+function measure(m) {                  // resin and clay of the open design, kept with the mould for the print log and costs
+  const x = UI.measure && UI.measure(); if (x) { m.ml = Math.round(x.ml * 100) / 100; m.clay_g = Math.round(x.clay_g * 100) / 100; }
+}
+const thumb = (m, size = 52) => { const u = PH.get(m.id); return u ? h('img', { src: u, alt: '', style: `width:${size}px;height:${size}px;object-fit:cover;border-radius:12px;flex:none` }) : null; };
 function mouldItem(m) {
   const badges = h('span', { style: 'display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end' },
     h('span', { class: 'badge' + (m.stock ? '' : ' low') }, m.stock + ' in stock'), h('span', { class: 'badge' }, m.inserts + (m.inserts === 1 ? ' mould' : ' moulds')));
   const item = h('div', { class: 'item' },
-    h('div', { class: 'head' }, h('div', { class: 't' }, h('div', {}, m.name, m.id === DB.cur ? ' •' : ''), h('small', {}, m.text || '(no equation)')), badges),
+    h('div', { class: 'head' }, thumb(m), h('div', { class: 't' }, h('div', {}, m.name, m.id === DB.cur ? ' •' : ''), h('small', {}, m.text || '(no equation)')), badges),
     h('div', { class: 'btns', style: 'margin-top:8px' },
       chip('Open', () => openMould(m)),
       chip('Card', () => window.MouldCards && window.MouldCards.pick(m.id)),
@@ -120,6 +192,8 @@ function editor(m) {
     h('div', { class: 'two' }, field('Pieces in stock', stepper(() => stock, v => { stock = v; })), field('Printed moulds', stepper(() => inserts, v => { inserts = v; }))),
     h('div', { class: 'two' }, field('Price each', price), h('div')),
     field('Notes', notes),
+    h('div', { class: 'btns' }, chip(PH.get(m.id) ? 'Change photo' : 'Add photo', () => askPhoto(m)),
+      PH.get(m.id) ? twoTap('Remove photo', () => { PH.del(m.id); m.updated = Date.now(); save(); renderAll(); UI.toast('Photo removed'); }) : null),
     h('div', { class: 'btns' },
       chip('Save changes', () => {
         const n = name.value.trim(); if (!n) { UI.toast('Name cannot be empty'); return; }
@@ -128,7 +202,7 @@ function editor(m) {
         openEd.delete(m.id); save(); renderAll(); UI.toast('Saved ' + m.name);
       }, 'on'),
       twoTap('Delete', () => {
-        DB.moulds = DB.moulds.filter(x => x !== m); if (DB.cur === m.id) DB.cur = null; openEd.delete(m.id);
+        DB.moulds = DB.moulds.filter(x => x !== m); if (DB.cur === m.id) DB.cur = null; openEd.delete(m.id); PH.del(m.id);
         save(); renderAll(); UI.toast('Deleted ' + m.name);
       })));
 }
@@ -176,9 +250,10 @@ function renderGroups() {
 function stamp() { return today().replace(/-/g, ''); }
 function renderBackup() {
   const host = $('#libBackup'); host.replaceChildren(h('h2', {}, 'Back up'),
-    h('p', { class: 'hint' }, 'Moulds, stock and sales stay on this phone and go if the app is uninstalled. Back up first, restore after.'),
+    h('p', { class: 'hint' }, 'Moulds, photos, stock and sales live in this app. Each day a copy is also kept in Downloads, which stays if the app is removed. To get it back, use Restore and pick the newest file in Downloads › Mould Maker › Backups.'),
+    h('p', { class: 'hint', id: 'autoNote' }, window.MouldApp ? lastAuto() : 'Automatic backups run in the app.'),
     h('button', { class: 'big', onclick: () => {
-      const data = new TextEncoder().encode(JSON.stringify(DB, null, 1));
+      const data = new TextEncoder().encode(backupJSON());
       const msg = UI.sendFiles([[`mould-maker-backup-${stamp()}.json`, 'application/json', data]], false); UI.toast(msg || 'Saved');
     } }, 'Back up to phone'),
     h('button', { class: 'big alt', onclick: () => $('#importFile').click() }, 'Restore from a backup'),
@@ -197,10 +272,13 @@ $('#importFile').addEventListener('change', e => {
     try {
       const inc = JSON.parse(r.result); if (!inc || !Array.isArray(inc.moulds)) throw new Error('not a Mould Maker backup');
       let added = 0;
-      for (const k of ['moulds', 'sales', 'parts']) for (const x of inc[k] || []) {   // same id: backup wins; new id: added
+      for (const k of LISTS) if (k !== 'groups') for (const x of inc[k] || []) {   // same id: backup wins; new id: added
         const i = DB[k].findIndex(y => y.id === x.id); if (i >= 0) DB[k][i] = x; else { DB[k].push(x); added++; }
       }
       for (const g of inc.groups || []) if (!DB.groups.includes(g)) DB.groups.push(g);
+      for (const [k, v] of Object.entries(inc))          // settings (costs, …): backup values fill in
+        if (k !== 'photos' && v && typeof v === 'object' && !Array.isArray(v)) DB[k] = Object.assign({}, DB[k], v);
+      for (const [id, u] of Object.entries(inc.photos || {})) if (typeof u === 'string' && u.startsWith('data:image/')) PH.set(id, u).catch(() => {});
       save(); renderAll(); UI.toast(`Restored. ${inc.moulds.length} moulds, ${(inc.sales || []).length} sales.`);
     } catch (err) { UI.toast('Could not restore: ' + err.message); }
   };
@@ -248,7 +326,9 @@ function renderStock() {
   if (!DB.moulds.length) { host.append(h('p', { class: 'hint' }, 'Save a mould in Moulds first.')); return; }
   for (const m of DB.moulds.slice().sort((a, b) => a.group.localeCompare(b.group) || a.name.localeCompare(b.name))) {
     const set = k => v => { m[k] = v; m.updated = Date.now(); save(); renderTotals(); };
-    host.append(h('div', { class: 'item' }, h('div', { class: 'head' }, h('div', { class: 't' }, h('div', {}, m.name), h('small', {}, m.group))),
+    const made = DB.presses.filter(p => p.mouldId === m.id), good = made.reduce((a, p) => a + p.good, 0), bad = made.reduce((a, p) => a + p.bad, 0);
+    const info = m.group + (good + bad ? ` · made ${good}, ${bad} reject${bad === 1 ? '' : 's'} (${Math.round(100 * bad / (good + bad))}%)` : '');
+    host.append(h('div', { class: 'item' }, h('div', { class: 'head' }, thumb(m, 40), h('div', { class: 't' }, h('div', {}, m.name), h('small', {}, info))),
       h('div', { class: 'two', style: 'margin-top:6px' }, field('Pieces', stepper(() => m.stock, set('stock'))), field('Printed moulds', stepper(() => m.inserts, set('inserts'))))));
   }
 }
@@ -281,9 +361,15 @@ function renderLog() {
   }
 }
 
-function renderAll() { renderLibSave(); renderList(); if (window.MouldCards) window.MouldCards.render(); renderGroups(); renderBackup(); renderTotals(); renderSale(); renderStock(); renderParts(); renderLog(); }
+const hooks = [];                       // other pages (make.js, …) add their render functions here
+function renderAll() {
+  renderLibSave(); renderList(); if (window.MouldCards) window.MouldCards.render(); renderGroups(); renderBackup(); renderTotals(); renderSale(); renderStock(); renderParts(); renderLog();
+  for (const f of hooks) { try { f(); } catch (e) { console.error(e); } }
+}
 $('#libFind').addEventListener('input', renderList);
-document.querySelectorAll('#steps button').forEach(b => b.addEventListener('click', () => { if (b.dataset.p === 'library' || b.dataset.p === 'shop') renderAll(); }));
+document.querySelectorAll('#steps button').forEach(b => b.addEventListener('click', () => { if (b.dataset.p !== 'design' && b.dataset.p !== 'shape' && b.dataset.p !== 'save') renderAll(); }));
+window.MouldLib = { db: () => DB, save, renderAll, hooks, photos: PH, askPhoto, thumb, measure,
+  kit: { h, chip, twoTap, stepper, field, byId, today, uid, money, groups, NOGROUP, WHERE } };
 renderAll();
-window.MouldLib = { db: () => DB, save, renderAll };
+PH.ready.then(() => { renderAll(); if (!localStorage.getItem('mould.autolast') || localStorage.getItem('mould.autolast').slice(0, 10) !== new Date().toISOString().slice(0, 10)) autoSoon(); });
 })();

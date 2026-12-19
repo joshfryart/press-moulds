@@ -14,6 +14,15 @@ What it makes:
 
 Files go to Downloads › Mould Maker, or to the share sheet.
 
+Also in the app:
+
+- **Moulds**: library (name, group, equation, photo, stock, price, card formula), pendant card PDFs, backup and restore.
+  A backup of everything is written by itself to Downloads › Mould Maker › Backups a few seconds after each change
+  (one file per day, newest 14 kept). Those files stay if the app is removed, so Restore can bring the data back.
+- **Make**: pressed pieces (good ones go into stock, rejects counted per mould), print log (part, resin used, result),
+  press parts.
+- **Shop**: totals, record a sale, stock, sales log, sales CSV.
+
 All parts fit the Mars 5 plate (bottom half is about 35 × 42 × 24 mm). Print and fit steps are in each saved notes file.
 
 ## Layout
@@ -31,5 +40,5 @@ After changing anything in `mould-src/`, rebuild the page (from this folder):
 GitHub Actions (`.github/workflows/mould-app.yml`) checks the page is up to date, runs the geometry test and the page
 smoke test, builds the APK and attaches it to the run as `mould-maker-apk`.
 
-The APK is signed with the build machine's debug key for testing, so each new build may need the old one uninstalled
-first. A fixed release key can replace this.
+Builds are signed with the fixed Mould Maker key (repo secrets). Each push to main publishes release mould-maker-v0.1.N,
+and the app offers it as an update when it opens.

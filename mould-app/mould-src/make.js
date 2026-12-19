@@ -1,0 +1,117 @@
+/* Make page: pressed pieces (good ones go into stock, rejects are counted) and a print log
+   (which part, resin used, did it fit). A good print adds a printed mould or a press part. */
+(function () {
+'use strict';
+const L = window.MouldLib, UI = window.MouldUI;
+const { h, chip, twoTap, stepper, field, byId, today, uid } = L.kit;
+const $ = s => document.querySelector(s);
+const RESULTS = ['Good', 'Needs fix', 'Failed'];
+const ml = v => (Math.round((+v || 0) * 10) / 10) + ' ml';
+const hint = t => h('p', { class: 'hint' }, t);
+const byDate = (a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id);
+
+function mouldSelect(DB, val) {
+  const sel = h('select', {}, DB.moulds.slice().sort((a, b) => a.name.localeCompare(b.name)).map(m => h('option', { value: m.id }, `${m.name} (${m.stock} in stock)`)));
+  sel.value = byId(val) ? val : (byId(DB.cur) ? DB.cur : (DB.moulds[0] || {}).id || '');
+  return sel;
+}
+
+// ---------- pressed pieces
+let pr = { mouldId: '', good: 6, bad: 0 };
+function renderPress() {
+  const DB = L.db(), host = $('#makePress'); if (!host) return;
+  host.replaceChildren(h('h2', {}, 'Pressed pieces'), hint('Good pieces go into stock. Rejects are counted, so you can see which moulds give trouble.'));
+  if (!DB.moulds.length) { host.append(hint('Save a mould in Moulds first.')); return; }
+  const sel = mouldSelect(DB, pr.mouldId), date = h('input', { type: 'date', value: today() }), note = h('input', { placeholder: 'Note (optional)' });
+  let good = pr.good, bad = pr.bad;
+  host.append(h('div', { class: 'ed' }, field('Mould', sel),
+    h('div', { class: 'two' }, field('Good', stepper(() => good, v => { good = v; })), field('Rejects', stepper(() => bad, v => { bad = v; }))),
+    field('Date', date), note,
+    h('div', { class: 'btns' }, chip('Add to stock', () => {
+      const m = byId(sel.value); if (!m) { UI.toast('Pick a mould'); return; }
+      if (!good && !bad) { UI.toast('Nothing to add'); return; }
+      DB.presses.push({ id: uid(), date: date.value || today(), mouldId: m.id, name: m.name, good, bad, note: note.value.trim() });
+      m.stock += good; m.updated = Date.now(); pr = { mouldId: m.id, good, bad: 0 };
+      L.save(); L.renderAll(); UI.toast(`Added ${good} ${m.name} to stock. ${m.stock} now.`);
+    }, 'on'))));
+  const list = DB.presses.slice().sort(byDate).slice(0, 30);
+  if (list.length) host.append(h('div', { class: 'lbl', style: 'margin-top:12px' }, 'Recent'));
+  for (const p of list) {
+    host.append(h('div', { class: 'item' }, h('div', { class: 'head' },
+      h('div', { class: 't' }, h('div', {}, `${p.good} good${p.bad ? `, ${p.bad} reject${p.bad === 1 ? '' : 's'}` : ''} · ${p.name}`), h('small', {}, p.date + (p.note ? ' · ' + p.note : ''))),
+      twoTap('Delete', () => {
+        const m = byId(p.mouldId); if (m) m.stock = Math.max(0, m.stock - p.good);
+        DB.presses = DB.presses.filter(x => x.id !== p.id); L.save(); L.renderAll(); UI.toast('Deleted. Stock taken back off.');
+      }))));
+  }
+}
+
+// ---------- print log
+let pt = { what: 'insert', mouldId: '', result: 'Good' };
+function guessMl(DB, what, m) {
+  if (what === 'insert') {
+    if (m && m.id === DB.cur && UI.measure) { const x = UI.measure(); if (x) return Math.round(x.ml * 10) / 10; }
+    return m && m.ml ? Math.round(m.ml * 10) / 10 : '';
+  }
+  const p = DB.parts.find(x => x.id === what), n = p ? p.name.toLowerCase() : '';
+  return n.startsWith('bottom half') ? 8.2 : n.startsWith('post') ? 2.6 : '';
+}
+function effect(DB, r, sign) {          // a good print adds a printed mould or a press part; deleting it takes it back
+  if (r.result !== 'Good') return;
+  if (r.kind === 'insert') { const m = byId(r.mouldId); if (m) m.inserts = Math.max(0, m.inserts + sign); }
+  else if (r.kind === 'part') { const p = DB.parts.find(x => x.id === r.partId); if (p) p.qty = Math.max(0, p.qty + sign); }
+}
+function renderPrint() {
+  const DB = L.db(), host = $('#makePrint'); if (!host) return;
+  const month = today().slice(0, 7), mine = DB.prints.filter(r => r.date.startsWith(month));
+  const sumMl = L2 => L2.reduce((a, r) => a + (+r.ml || 0), 0), bad = DB.prints.filter(r => r.result !== 'Good').length;
+  host.replaceChildren(h('h2', {}, 'Prints'),
+    hint('Log each print. A good insert adds a printed mould; a good press part adds to Press parts below.'),
+    h('div', { class: 'big3' },
+      h('div', {}, h('b', {}, ml(sumMl(mine))), h('span', {}, 'resin this month')),
+      h('div', {}, h('b', {}, ml(sumMl(DB.prints))), h('span', {}, `all time, ${DB.prints.length} print${DB.prints.length === 1 ? '' : 's'}`)),
+      h('div', {}, h('b', {}, bad), h('span', {}, 'failed or needed a fix'))));
+  if (pt.what !== 'insert' && pt.what !== 'other' && !DB.parts.some(p => p.id === pt.what)) pt.what = 'insert';
+  const opts = [['insert', 'Mould insert']].concat(DB.parts.map(p => [p.id, p.name]), [['other', 'Something else']]);
+  const whatSel = h('select', {}, opts.map(([v, t]) => h('option', { value: v }, t))); whatSel.value = pt.what;
+  const sel = DB.moulds.length ? mouldSelect(DB, pt.mouldId) : h('select', {}, h('option', { value: '' }, 'No moulds yet'));
+  const other = h('input', { placeholder: 'What was printed' });
+  const resin = h('input', { type: 'number', inputMode: 'decimal', step: '0.1', min: '0', placeholder: 'ml' });
+  const date = h('input', { type: 'date', value: today() }), note = h('input', { placeholder: 'Note, e.g. tight fit, sanded the lug' });
+  let result = pt.result;
+  const res = h('div', { class: 'chips' }, RESULTS.map(w => { const b = chip(w, () => { result = w; res.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === b)); }, w === result ? 'on' : ''); return b; }));
+  const mouldRow = field('Mould', sel);
+  const sync = () => {
+    pt.what = whatSel.value; mouldRow.style.display = pt.what === 'insert' ? '' : 'none'; other.style.display = pt.what === 'other' ? '' : 'none';
+    resin.value = guessMl(DB, pt.what, byId(sel.value));
+  };
+  whatSel.onchange = sync; sel.onchange = () => { pt.mouldId = sel.value; sync(); };
+  host.append(h('div', { class: 'ed' }, field('What', whatSel), mouldRow, other,
+    h('div', { class: 'two' }, field('Resin used (ml)', resin), field('Date', date)), field('How did it come out', res), note,
+    h('div', { class: 'btns' }, chip('Log print', () => {
+      const kind = pt.what === 'insert' ? 'insert' : pt.what === 'other' ? 'other' : 'part';
+      const m = kind === 'insert' ? byId(sel.value) : null, p = kind === 'part' ? DB.parts.find(x => x.id === pt.what) : null;
+      const name = m ? m.name + ' insert' : p ? p.name : other.value.trim();
+      if (kind === 'insert' && !m) { UI.toast('Save a mould in Moulds first'); return; }
+      if (!name) { UI.toast('Type what was printed'); other.focus(); return; }
+      const r = { id: uid(), date: date.value || today(), kind, mouldId: m ? m.id : '', partId: p ? p.id : '', name, ml: parseFloat(resin.value) || 0, result, note: note.value.trim() };
+      DB.prints.push(r); effect(DB, r, +1); pt.result = 'Good';
+      L.save(); L.renderAll();
+      UI.toast(`Logged ${name} (${result.toLowerCase()})` + (result === 'Good' ? (m ? `. ${m.inserts} printed.` : p ? `. ${p.qty} now.` : '') : ''));
+    }, 'on'))));
+  sync();
+  const list = DB.prints.slice().sort(byDate).slice(0, 30);
+  if (list.length) host.append(h('div', { class: 'lbl', style: 'margin-top:12px' }, 'Recent'));
+  for (const r of list) {
+    host.append(h('div', { class: 'item' }, h('div', { class: 'head' },
+      h('div', { class: 't' }, h('div', {}, r.name), h('small', {}, `${r.date}${r.ml ? ' · ' + ml(r.ml) : ''}${r.note ? ' · ' + r.note : ''}`)),
+      h('span', { class: 'badge' + (r.result === 'Good' ? '' : ' low') }, r.result)),
+      h('div', { class: 'btns', style: 'margin-top:6px' }, twoTap('Delete', () => {
+        effect(DB, r, -1); DB.prints = DB.prints.filter(x => x.id !== r.id); L.save(); L.renderAll(); UI.toast('Deleted print');
+      }))));
+  }
+}
+
+L.hooks.push(renderPress, renderPrint);
+renderPress(); renderPrint();
+})();

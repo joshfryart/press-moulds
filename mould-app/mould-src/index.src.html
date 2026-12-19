@@ -87,7 +87,7 @@ details summary { font-weight: 700; padding: 4px 0; }
 .note { position: absolute; right: 38px; top: 12px; font-size: 13px; color: var(--ink); background: rgba(15,42,28,.78); border-radius: 999px; padding: 0 10px; line-height: 22px; }
 .note:empty { display: none; }
 .lbl { font-weight: 700; font-size: 15px; margin: 4px 0 6px; }
-.steps button { font-size: 14px; padding: 9px 4px; }
+.steps button { font-size: 13px; padding: 9px 2px; min-width: 52px; }
 .item { border-top: 1px solid rgba(234,246,223,.12); padding: 10px 0; }
 .item:first-of-type { border-top: 0; }
 .item .head { display: flex; align-items: center; gap: 8px; }
@@ -132,6 +132,7 @@ details summary { font-weight: 700; padding: 4px 0; }
     <button data-p="shape" style="background:var(--yellow)">Shape</button>
     <button data-p="save" style="background:var(--green)">Save</button>
     <button data-p="library" style="background:var(--cyan)">Moulds</button>
+    <button data-p="make" style="background:var(--violet)">Make</button>
     <button data-p="shop" style="background:var(--orange)">Shop</button>
   </div>
 </div>
@@ -181,10 +182,15 @@ details summary { font-weight: 700; padding: 4px 0; }
   <div class="card" id="shopTotals"></div>
   <div class="card" id="shopSale"></div>
   <div class="card" id="shopStock"></div>
-  <div class="card" id="shopParts"></div>
   <div class="card" id="shopLog"></div>
 </section>
+<section class="page" id="p-make">
+  <div class="card" id="makePress"></div>
+  <div class="card" id="makePrint"></div>
+  <div class="card" id="shopParts"></div>
+</section>
 <input type="file" id="importFile" accept="application/json,.json,text/plain" style="display:none">
+<input type="file" id="photoFile" accept="image/*" style="display:none">
 <div class="toast" id="toast"></div>
 <!--SCRIPTS-->
 </body>

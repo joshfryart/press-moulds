@@ -1,4 +1,5 @@
-// Page smoke test: loads the built mould page in headless Chrome, builds Disc and Heart parts, saves files, keeps a mould, records a sale, writes 6 screenshots.
+// Page smoke test: loads the built mould page in headless Chrome, builds Disc and Heart parts, saves files, keeps a mould, records a sale,
+// makes cards, logs pressed pieces and a print, adds a photo, writes screenshots.
 // Usage: node tools/smoke.mjs app/src/main/assets/mould/index.html OUTDIR
 import { chromium } from 'playwright';
 const url = 'file://' + process.argv[2];
@@ -50,6 +51,26 @@ for (const k of ['tag', 'flat']) {
   const d = await wait; await d.saveAs(process.argv[3] + '/card-' + k + '.pdf');
   console.log('card file:', d.suggestedFilename());
 }
+// Make: press 6 good + 1 reject, log a good insert print; then add a photo to the mould
+await p.click('#steps button[data-p="make"]');
+const rej = p.locator('#makePress .step').nth(1).locator('button[aria-label="More"]'); await rej.click();
+await p.click('#makePress .chip:text-is("Add to stock")');
+await p.waitForTimeout(300);
+await p.click('#makePrint .chip:text-is("Log print")');
+await p.waitForTimeout(500);
+await p.screenshot({ path: process.argv[3] + '/8-make.png', fullPage: true });
+await p.click('#steps button[data-p="library"]');
+await p.click('#libList .chip:text-is("Edit")');
+const fc = p.waitForEvent('filechooser');
+await p.click('#libList .chip:text-is("Add photo")');
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGM4UWGDFTEMLQkAQfNfAVTFtrMAAAAASUVORK5CYII=', 'base64');
+await (await fc).setFiles({ name: 'pendant.png', mimeType: 'image/png', buffer: png });
+await p.waitForSelector('#libList .item img', { timeout: 10000 }).catch(() => errs.push('photo did not show'));
+await p.locator('#libList').screenshot({ path: process.argv[3] + '/9-photo.png' });
+const db2 = await p.evaluate(() => JSON.parse(localStorage.getItem('mould.db')));
+const m2 = db2.moulds[0];
+console.log('make:', `stock ${m2.stock}, printed ${m2.inserts}, presses ${db2.presses.length}, prints ${db2.prints.length}, ml ${m2.ml}, clay ${m2.clay_g}`);
+if (m2.stock !== 7 || m2.inserts !== 1 || db2.presses.length !== 1 || db2.presses[0].bad !== 1 || db2.prints.length !== 1) errs.push('make page check failed');
 if (db.moulds.length !== 1 || db.moulds[0].stock !== 1 || db.sales.length !== 1 || db.moulds[0].group !== 'Hearts') errs.push('library/shop check failed');
 console.log("errors:", errs);
 if (errs.length || dl.length < 3) process.exit(1);
