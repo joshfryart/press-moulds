@@ -46,6 +46,13 @@ textarea:focus { outline: none; border-color: var(--yellow); }
 .card.slim { padding: 6px 14px; }
 .kind { display: inline-block; background: var(--violet); color: #14102b; border-radius: 999px; padding: 2px 10px; font-weight: 700; font-size: 13px; }
 .err { color: var(--bad); margin-top: 6px; font-size: 14px; min-height: 1em; }
+.vgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+.vtile { border: 0; border-radius: 14px; background: var(--raised); color: var(--ink2, var(--ink)); padding: 6px; display: grid; gap: 4px; }
+.vtile canvas { width: 100%; aspect-ratio: 1; }
+.vtile small { font-size: 10px; line-height: 1.2; overflow-wrap: anywhere; }
+.gal { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.gal button { border: 0; border-radius: 14px; background: var(--raised); color: var(--ink); padding: 6px; display: grid; gap: 4px; font: 600 12px Bric, sans-serif; }
+.gal img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { border: 0; border-radius: 999px; padding: 7px 12px; background: var(--raised); color: var(--ink); font: 600 14px Bric, sans-serif; }
 .chip.on { background: var(--green); color: #102a10; }
@@ -68,6 +75,7 @@ input[type=range] { grid-column: 1 / -1; width: 100%; accent-color: var(--yellow
 .big.alt { background: var(--cyan); }
 .big.ghost { background: var(--raised); color: var(--ink); font: 700 16px Bric, sans-serif; }
 .big:disabled { opacity: .5; }
+.chip:disabled { opacity: .4; }
 table { width: 100%; border-collapse: collapse; font-size: 15px; }
 td { padding: 7px 4px; border-top: 1px solid rgba(234,246,223,.12); vertical-align: top; }
 td:first-child { width: 26px; font-weight: 700; }
@@ -143,10 +151,11 @@ table.money td:first-child { width: auto; font-weight: 400; }
   <div class="card">
     <textarea id="eq" spellcheck="false" autocapitalize="off" autocomplete="off" rows="2"></textarea>
     <div class="eqbar"><span class="kind" id="kind">polar</span><div class="sp"></div>
-      <button class="chip" id="undo" aria-label="Previous formula">↶</button><button class="dice" id="rand">🎲 Random</button></div>
+      <button class="chip" id="undo" aria-label="Undo">↶</button><button class="chip" id="redo" aria-label="Redo">↷</button><button class="dice" id="rand">🎲 Random</button></div>
     <div class="err" id="err"></div>
   </div>
   <div class="card" id="pcard"><div id="params"></div></div>
+  <div class="card"><div class="eqbar"><h2 style="margin:0">Variations</h2><div class="sp"></div><button class="chip" id="varsGo">✨ Show 6</button></div><div id="vars"></div></div>
   <div class="chips scroll" id="examples"></div>
   <div class="card slim"><details><summary>Range</summary><div id="domain"></div></details>
     <details><summary>Help</summary><p class="hint">y = sin(x) · x^2 + y^2 = 9 · x = cos(3t), y = sin(5t) · r = cos(4 theta) · z = sin(x) cos(y)<br>
@@ -174,8 +183,9 @@ table.money td:first-child { width: auto; font-weight: 400; }
 </section>
 <section class="page" id="p-library">
   <div class="card" id="libSave"></div>
-  <div class="card slim"><input id="libFind" class="num" style="width:100%;margin:6px 0" placeholder="Find a mould"></div>
+  <div class="card slim"><input id="libFind" class="num" style="width:100%;margin:6px 0" placeholder="Find a mould"><div class="chips" id="libView" style="margin-bottom:6px"></div></div>
   <div id="libList"></div>
+  <div class="card" id="libPlate"></div>
   <div class="card" id="libCards"></div>
   <div class="card" id="libGroups"></div>
   <div class="card" id="libBackup"></div>
@@ -1978,10 +1988,21 @@ function reparse() {
   try { spec = C.parse(S.text); err.textContent = ''; $('#kind').textContent = spec.kind; }
   catch (e) { spec = null; err.textContent = e.message; }
   buildParamUI(); buildShapeUI(); schedule();
+  const v = $('#vars'); if (v) v.replaceChildren();
 }
 
+// undo / redo: every change to the design (formula, sliders, outline, size…) is a step
+const snap = () => { const st = Object.assign({}, S); delete st.page; delete st.view; return JSON.stringify(st); };
+const hist = [], fut = []; let cur = null, histT = 0;
+function commit() {
+  clearTimeout(histT); const s = snap();
+  if (cur !== null && s !== cur) { hist.push(cur); if (hist.length > 60) hist.shift(); fut.length = 0; }
+  cur = s; undoBtns();
+}
+function undoBtns() { const u = $('#undo'), r = $('#redo'); if (u) u.disabled = !hist.length && snap() === cur; if (r) r.disabled = !fut.length; }
+
 let timer = 0;
-function schedule() { persist(); clearTimeout(timer); busy(true); timer = setTimeout(preview, 160); }
+function schedule() { clearTimeout(histT); histT = setTimeout(commit, 700); if ($('#undo')) $('#undo').disabled = false; persist(); clearTimeout(timer); busy(true); timer = setTimeout(preview, 160); }
 
 const halfCache = {};
 function preview() {
@@ -2108,6 +2129,111 @@ function deliver(share) {
   }, 30);
 }
 
+// ---------- sketches: a quick flat drawing of a design, for variations and the mould gallery
+function drawSketch(cv, smp) {
+  const g = cv.getContext('2d'), W = cv.width, H = cv.height;
+  g.clearRect(0, 0, W, H);
+  if (smp.surf) {
+    const { Z, m } = smp.surf; let lo = Infinity, hi = -Infinity;
+    for (const v of Z) if (isFinite(v)) { if (v < lo) lo = v; if (v > hi) hi = v; }
+    const im = g.createImageData(m, m), d = im.data;
+    for (let i = 0; i < m; i++) for (let j = 0; j < m; j++) {
+      const v = Z[(m - 1 - i) * m + j], t = isFinite(v) && hi > lo ? (v - lo) / (hi - lo) : 0, o = 4 * (i * m + j);
+      d[o] = 40 + 215 * t; d[o + 1] = 30 + 170 * t; d[o + 2] = 60 + 40 * t; d[o + 3] = isFinite(v) ? 255 : 0;
+    }
+    const c = document.createElement('canvas'); c.width = c.height = m; c.getContext('2d').putImageData(im, 0, 0);
+    g.save(); g.beginPath(); g.arc(W / 2, H / 2, Math.min(W, H) / 2 - 2, 0, 7); g.clip(); g.drawImage(c, 0, 0, W, H); g.restore();
+    return;
+  }
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const L of smp.lines) for (const [x, y] of L) if (isFinite(x) && isFinite(y)) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  if (!(x1 >= x0)) return;
+  const k = (Math.min(W, H) - 12) / Math.max(x1 - x0, y1 - y0, 1e-9), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  g.strokeStyle = '#FFC929'; g.lineWidth = Math.max(1.5, W / 70); g.lineJoin = g.lineCap = 'round';
+  for (const L of smp.lines) {
+    g.beginPath(); let pen = false;
+    for (const [x, y] of L) {
+      if (!isFinite(x) || !isFinite(y)) { pen = false; continue; }
+      const X = W / 2 + (x - cx) * k, Y = H / 2 - (y - cy) * k;
+      pen ? g.lineTo(X, Y) : g.moveTo(X, Y); pen = true;
+    }
+    g.stroke();
+  }
+}
+const sketchCache = new Map();
+function sketch(st, size = 160) {     // saved design -> picture (data URL), or '' if it does not draw
+  const key = size + '|' + JSON.stringify([st.text, st.params, st.domain]);
+  if (sketchCache.has(key)) return sketchCache.get(key);
+  let url = '';
+  try {
+    const sp = C.parse(st.text || ''), smp = C.sample(sp, st.params || {}, (st.domain || {})[sp.kind], 700);
+    const cv = document.createElement('canvas'); cv.width = cv.height = size; drawSketch(cv, smp); url = cv.toDataURL('image/png');
+  } catch (e) {}
+  sketchCache.set(key, url); return url;
+}
+
+// ---------- variations: six nearby slider settings to pick from
+function nudge(v, rnd) {
+  if (Number.isInteger(v) && Math.abs(v) >= 2) { const d = Math.max(1, Math.round(Math.abs(v) * 0.3)); return v + Math.round((rnd() * 2 - 1) * d) || v + 1; }
+  const f = 1 + (rnd() * 2 - 1) * 0.35; return Math.round(v * f * 1000) / 1000 || Math.round((rnd() * 2 - 1) * 1000) / 1000;
+}
+function renderVars() {
+  const host = $('#vars'); if (!host) return;
+  host.replaceChildren();
+  if (!spec) return;
+  if (!spec.params.length) { host.append(Object.assign(document.createElement('p'), { className: 'hint', textContent: 'This formula has no sliders to vary. Add a letter like a or k, or try Random.' })); return; }
+  const grid = document.createElement('div'); grid.className = 'vgrid'; host.append(grid);
+  for (let n = 0; n < 6; n++) {
+    const pv = Object.assign({}, S.params);
+    for (const p of spec.params) pv[p] = nudge(fin1(S.params[p]), Math.random);
+    const b = document.createElement('button'); b.className = 'vtile';
+    const cv = document.createElement('canvas'); cv.width = cv.height = 180; b.append(cv);
+    const lab = document.createElement('small'); lab.textContent = spec.params.map(p => p + ' ' + fmt(pv[p], 2)).join(' · '); b.append(lab);
+    try { drawSketch(cv, C.sample(spec, pv, domain(), 700)); } catch (e) { continue; }
+    b.onclick = () => { commit(); S.params = pv; buildParamUI(); schedule(); toast('Picked ' + lab.textContent); renderVars(); };
+    grid.append(b);
+  }
+}
+const fin1 = v => (isFinite(+v) ? +v : 1);
+
+// ---------- one insert from a saved mould design, for the print plate
+function shapeKeyFor(st, sp) {
+  if (st.shape !== 'Custom') return P5.SHAPES.includes(st.shape) ? st.shape : 'Disc';
+  let sm;
+  if (st.out_src === 'pattern') { if (sp.kind === 'surface') throw new Error('its outline needs a curve'); sm = C.sample(sp, st.params, (st.domain || {})[sp.kind], 1500); }
+  else { const os = C.parse(st.out_text || DEF.out_text); if (os.kind === 'surface') throw new Error('its outline needs a curve'); sm = C.sample(os, {}, null, 1500); }
+  return P5.fitOutline(sm.lines).key;
+}
+function insertFor(st0) {
+  if (!ready) throw new Error('still setting up');
+  const st = Object.assign({}, DEF, st0), sp = C.parse(st.text), key = shapeKeyFor(st, sp);
+  const smp = C.sample(sp, st.params, (st.domain || {})[sp.kind], 4000);
+  const b = P5.build(smp, { shape: key, style: st.style, amp_mm: st.amp_mm, line_mm: st.line_mm, fill_pct: st.fill_pct, rotate_deg: st.rotate_deg,
+    mirror: st.mirror, off_x: st.off_x, off_y: st.off_y, px: 0.05 }, true);
+  if (b.info.overlap > 1e-3) throw new Error('insert hits the bottom half or post');
+  return { mesh: P5.tidy(P5.meshOf(P5.flip(b.face, P5.ZB))), ml: b.info.ml, shape: st.shape === 'Custom' ? 'Custom' : key };
+}
+// lay inserts out in rows on the build plate (w x h mm), gap mm apart; returns one mesh, centred on the plate
+function plate(meshes, w, h, gap) {
+  const boxes = meshes.map(m => { let a = [Infinity, Infinity, Infinity], b = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < m.pos.length; i += 3) for (let k = 0; k < 3; k++) { a[k] = Math.min(a[k], m.pos[i + k]); b[k] = Math.max(b[k], m.pos[i + k]); } return [a, b]; });
+  const place = []; let x = 0, y = 0, rowH = 0, W = 0;
+  boxes.forEach(([a, b], i) => {
+    const bw = b[0] - a[0], bh = b[1] - a[1];
+    if (x > 0 && x + bw > w) { x = 0; y += rowH + gap; rowH = 0; }
+    if (bw > w || y + bh > h) throw new Error(`only ${i} fit on a ${w} x ${h} mm plate`);
+    place.push([x - a[0], y - a[1], -a[2]]); W = Math.max(W, x + bw); x += bw + gap; rowH = Math.max(rowH, bh);
+  });
+  const Ht = y + rowH, nv = meshes.reduce((s, m) => s + m.pos.length, 0), ni = meshes.reduce((s, m) => s + m.idx.length, 0);
+  const pos = new Float32Array(nv), idx = new Uint32Array(ni); let po = 0, io = 0;
+  meshes.forEach((m, i) => {
+    const [dx, dy, dz] = place[i], base = po / 3;
+    for (let k = 0; k < m.pos.length; k += 3) { pos[po++] = m.pos[k] + dx - W / 2; pos[po++] = m.pos[k + 1] + dy - Ht / 2; pos[po++] = m.pos[k + 2] + dz; }
+    for (let k = 0; k < m.idx.length; k++) idx[io++] = m.idx[k] + base;
+  });
+  return { pos, idx, size: [W, Ht] };
+}
+
 // ---------- hooks for lib.js (mould library, stock and sales)
 function sendFiles(files, share) {          // files: [[name, mime, Uint8Array]]; share: false saves, true shares, 'backup' = Backups folder
   const A = window.MouldApp;
@@ -2131,6 +2257,7 @@ window.MouldUI = {
   name: () => ($('#dname').value || '').trim(),
   toast, sendFiles, page: p => page(p),
   measure: () => last ? { ml: last.b.info.ml, clay_g: clayOf(last.b.info).g } : null,
+  sketch, insertFor, plate, stl: C.stl, ready: () => ready, USE,
 };
 
 // ---------- wiring
@@ -2145,9 +2272,8 @@ document.querySelectorAll('.vtabs .pill').forEach(b => b.onclick = () => {
   document.querySelectorAll('.vtabs .pill').forEach(x => x.classList.toggle('on', x === b)); show();
 });
 $('#reset').onclick = () => viewer.reset();
-const hist = [];
 $('#rand').onclick = () => {
-  hist.push({ text: S.text, params: Object.assign({}, S.params), domain: JSON.parse(JSON.stringify(S.domain)) }); if (hist.length > 30) hist.shift();
+  commit();
   let r = null;
   for (let k = 0; k < 6; k++) {          // skip the rare one that gives nothing to draw
     r = RND.randomFormula();
@@ -2162,10 +2288,20 @@ $('#rand').onclick = () => {
   const sp = C.parse(r.text); if (r.domain) S.domain[sp.kind] = r.domain; else delete S.domain[sp.kind];
   reparse();
 };
+function restore(snapTxt) {
+  const st = JSON.parse(snapTxt);
+  for (const k of Object.keys(DEF)) if (k in st) S[k] = st[k];
+  $('#eq').value = S.text; buildFilesUI(); reparse(); clearTimeout(histT); cur = snap(); undoBtns();
+}
 $('#undo').onclick = () => {
-  const h = hist.pop(); if (!h) { toast('Nothing to go back to'); return; }
-  S.text = h.text; S.params = h.params; S.domain = h.domain; $('#eq').value = h.text; reparse();
+  commit(); const h = hist.pop(); if (!h) { toast('Nothing to go back to'); return; }
+  fut.push(cur); restore(h);
 };
+$('#redo').onclick = () => {
+  commit(); const h = fut.pop(); if (!h) { toast('Nothing to redo'); return; }
+  hist.push(cur); restore(h);
+};
+$('#varsGo').onclick = renderVars;
 $('#saveFiles').onclick = () => deliver(false);
 $('#shareFiles').onclick = () => deliver(true);
 let eqT = 0;
@@ -2173,7 +2309,7 @@ $('#eq').addEventListener('input', () => { S.text = $('#eq').value; clearTimeout
 
 $('#eq').value = S.text;
 document.querySelectorAll('.vtabs .pill').forEach(x => x.classList.toggle('on', x.dataset.v === S.view));
-buildExamples(); buildClayUI(); buildFilesUI(); page(S.page === 'mould' ? 'shape' : (S.page || 'design')); reparse();
+buildExamples(); buildClayUI(); buildFilesUI(); page(S.page === 'mould' ? 'shape' : (S.page || 'design')); reparse(); cur = snap(); undoBtns();
 
 // manifold (wasm) arrives from the module script at the end of the page
 busy(true, 'Setting up v5b parts…');
@@ -2409,10 +2545,24 @@ function openMould(m) {
   const st = Object.assign({}, m.state, { text: m.text || (m.state && m.state.text) || '' });
   DB.cur = m.id; save(); UI.setName(m.name); UI.apply(st); UI.toast('Opened ' + m.name);
 }
+let libView = localStorage.getItem('mould.libview') === 'gallery' ? 'gallery' : 'list';
+function galleryTile(m) {
+  const pic = PH.get(m.id) || (UI.sketch ? UI.sketch(Object.assign({}, m.state, { text: m.text || (m.state && m.state.text) || '' })) : '');
+  return h('button', { onclick: () => openMould(m), title: 'Open ' + m.name },
+    pic ? h('img', { src: pic, alt: '' }) : h('div', { style: 'aspect-ratio:1;display:grid;place-items:center' }, '?'),
+    h('span', {}, m.name), h('small', { style: 'font-weight:400;opacity:.75' }, m.stock + ' in stock'));
+}
 function renderList() {
   const host = $('#libList'), q = ($('#libFind').value || '').trim().toLowerCase();
   host.replaceChildren();
+  const vh = $('#libView'); vh.replaceChildren(...[['list', 'List'], ['gallery', 'Gallery']].map(([k, t]) =>
+    chip(t, () => { libView = k; localStorage.setItem('mould.libview', k); renderList(); }, libView === k ? 'on' : '')));
   if (!DB.moulds.length) { host.append(h('div', { class: 'card' }, h('p', { class: 'hint' }, 'No moulds yet. Make a design, then save it above.'))); return; }
+  if (libView === 'gallery') {
+    const list = DB.moulds.filter(m => !q || (m.name + ' ' + m.text + ' ' + m.notes + ' ' + m.group).toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name));
+    host.append(h('div', { class: 'card' }, h('p', { class: 'hint', style: 'margin-top:0' }, 'Tap one to open its design.'), h('div', { class: 'gal' }, list.map(galleryTile))));
+    return;
+  }
   for (const g of groups()) {
     const list = DB.moulds.filter(m => m.group === g && (!q || (m.name + ' ' + m.text + ' ' + m.notes).toLowerCase().includes(q)))
       .sort((a, b) => a.name.localeCompare(b.name));
@@ -2917,6 +3067,98 @@ $('#csvFile').addEventListener('change', e => {
 window.MouldMoney = { costOf, stamp, saleProfit, anyCosts };
 L.hooks.push(renderMoney, renderCosts, renderImport);
 renderMoney(); renderCosts(); renderImport();
+})();
+
+</script>
+<script>
+/* Print plate: several mould inserts laid out in one print file, for one resin run.
+   Each insert is built from its saved design, the same way Save builds a single one. */
+(function () {
+'use strict';
+const L = window.MouldLib, UI = window.MouldUI;
+const { h, chip, stepper, field, today, uid } = L.kit;
+const $ = s => document.querySelector(s);
+const hint = t => h('p', { class: 'hint' }, t);
+const pick = {};                       // mould id -> how many on the plate
+const built = new Map();               // saved design -> insert mesh (so Save then Share does not build twice)
+let lastPlate = null;                  // [{ m, n, ml }] of the plate just made, for logging
+
+const stateOf = m => Object.assign({}, m.state, { text: m.text || (m.state && m.state.text) || '' });
+function settings(DB) { if (!DB.plate || typeof DB.plate !== 'object') DB.plate = { w: 140, h: 77, gap: 3 }; return DB.plate; }
+function stamp() { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`; }
+
+function render() {
+  const DB = L.db(), host = $('#libPlate'); if (!host) return;
+  const ps = settings(DB);
+  host.replaceChildren(h('h2', {}, 'Print plate'), hint('Put several mould inserts in one print file. Pick how many of each, then save the file for your slicer.'));
+  const list = DB.moulds.filter(m => stateOf(m).text).sort((a, b) => a.name.localeCompare(b.name));
+  if (!list.length) { host.append(hint('Save a mould with a design first.')); return; }
+  for (const id of Object.keys(pick)) if (!list.some(m => m.id === id)) delete pick[id];
+  const total = () => list.reduce((s, m) => s + (pick[m.id] || 0), 0);
+  const count = h('b', {}, '');
+  const syncCount = () => { const t = total(); count.textContent = t ? `${t} insert${t === 1 ? '' : 's'} picked` : 'None picked yet'; };
+  host.append(h('div', { class: 'list' }, list.map(m => h('div', { class: 'item' }, h('div', { class: 'head' }, L.thumb(m, 40),
+    h('div', { class: 't' }, h('div', {}, m.name), h('small', {}, m.ml ? `about ${Math.round(m.ml * 10) / 10} ml resin` : m.group)),
+    stepper(() => pick[m.id] || 0, v => { pick[m.id] = Math.min(12, v); syncCount(); }))))));
+  const w = h('input', { type: 'number', inputMode: 'decimal', value: ps.w, min: '20' }), hh = h('input', { type: 'number', inputMode: 'decimal', value: ps.h, min: '20' });
+  const keep = () => { ps.w = Math.max(20, parseFloat(w.value) || 140); ps.h = Math.max(20, parseFloat(hh.value) || 77); L.save(); };
+  w.onchange = keep; hh.onchange = keep;
+  host.append(h('details', {}, h('summary', {}, 'Plate size'), h('div', { class: 'two' }, field('Width (mm)', w), field('Depth (mm)', hh)),
+    hint('140 x 77 mm fits the Elegoo Mars 5 plate with room to spare. Inserts are about 28 x 33 mm, so about 8 fit.')));
+  const msg = h('p', { class: 'hint', id: 'plateMsg' }, '');
+  const go = share => () => {
+    const items = list.filter(m => pick[m.id]).map(m => ({ m, n: pick[m.id] }));
+    if (!items.length) { UI.toast('Pick at least one insert'); return; }
+    if (!UI.ready()) { UI.toast('Still setting up'); return; }
+    host.querySelectorAll('button.big').forEach(b => b.disabled = true);
+    const meshes = [], done = [], fails = [];
+    let i = 0;
+    const next = () => {
+      if (i >= items.length) return finish();
+      const { m, n } = items[i++]; msg.textContent = `Building ${i} of ${items.length}: ${m.name}…`;
+      setTimeout(() => {
+        try {
+          const key = JSON.stringify(stateOf(m));
+          if (!built.has(key)) built.set(key, UI.insertFor(stateOf(m)));
+          const r = built.get(key);
+          for (let k = 0; k < n; k++) meshes.push(r.mesh);
+          done.push({ m, n, ml: r.ml });
+        } catch (e) { fails.push(`${m.name}: ${e.message}`); }
+        next();
+      }, 30);
+    };
+    const finish = () => {
+      try {
+        if (!meshes.length) throw new Error(fails.join('; '));
+        const pl = UI.plate(meshes, ps.w, ps.h, ps.gap || 3);
+        const n = meshes.length, ml = done.reduce((s, d) => s + d.ml * d.n, 0);
+        const base = 'plate-' + stamp();
+        const notes = [`Print plate: ${n} insert${n === 1 ? '' : 's'}, ${Math.round(pl.size[0])} x ${Math.round(pl.size[1])} mm, about ${Math.round(ml * 10) / 10} ml resin.`,
+          ...done.map(d => `- ${d.n} x ${d.m.name} (${d.m.text || d.m.state.text})`),
+          ...(fails.length ? ['', 'Left out: ' + fails.join('; ')] : []), '', UI.USE, '', 'Made with Mould Maker.'].join('\n');
+        const out = UI.sendFiles([[base + '.stl', 'model/stl', UI.stl(pl)], [base + '-notes.txt', 'text/plain', new TextEncoder().encode(notes + '\n')]], share);
+        lastPlate = done;
+        msg.textContent = `${n} insert${n === 1 ? '' : 's'} on the plate, about ${Math.round(ml * 10) / 10} ml resin.` + (fails.length ? ' Left out: ' + fails.join('; ') + '.' : '') + (out ? ' ' + out : '');
+        render(); $('#plateMsg').textContent = msg.textContent;
+      } catch (e) { msg.textContent = 'Could not make the plate: ' + e.message; host.querySelectorAll('button.big').forEach(b => b.disabled = false); }
+    };
+    next();
+  };
+  syncCount();
+  host.append(h('p', {}, count), h('div', { class: 'two' }, h('button', { class: 'big', onclick: go(false) }, 'Save plate file'), h('button', { class: 'big alt', onclick: go(true) }, 'Share')), msg);
+  if (lastPlate) {
+    const n = lastPlate.reduce((s, d) => s + d.n, 0);
+    host.append(chip(`Log these ${n} prints as good`, () => {
+      const DB2 = L.db();
+      for (const d of lastPlate) for (let k = 0; k < d.n; k++) {
+        DB2.prints.push({ id: uid(), date: today(), kind: 'insert', mouldId: d.m.id, partId: '', name: d.m.name, ml: Math.round(d.ml * 100) / 100, result: 'Good', note: 'Print plate' });
+        const m = DB2.moulds.find(x => x.id === d.m.id); if (m) m.inserts += 1;
+      }
+      lastPlate = null; L.save(); L.renderAll(); UI.toast(`Logged ${n} good prints`);
+    }, 'on'));
+  }
+}
+L.hooks.push(render);
 })();
 
 </script>

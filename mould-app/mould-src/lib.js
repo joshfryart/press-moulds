@@ -218,10 +218,24 @@ function openMould(m) {
   const st = Object.assign({}, m.state, { text: m.text || (m.state && m.state.text) || '' });
   DB.cur = m.id; save(); UI.setName(m.name); UI.apply(st); UI.toast('Opened ' + m.name);
 }
+let libView = localStorage.getItem('mould.libview') === 'gallery' ? 'gallery' : 'list';
+function galleryTile(m) {
+  const pic = PH.get(m.id) || (UI.sketch ? UI.sketch(Object.assign({}, m.state, { text: m.text || (m.state && m.state.text) || '' })) : '');
+  return h('button', { onclick: () => openMould(m), title: 'Open ' + m.name },
+    pic ? h('img', { src: pic, alt: '' }) : h('div', { style: 'aspect-ratio:1;display:grid;place-items:center' }, '?'),
+    h('span', {}, m.name), h('small', { style: 'font-weight:400;opacity:.75' }, m.stock + ' in stock'));
+}
 function renderList() {
   const host = $('#libList'), q = ($('#libFind').value || '').trim().toLowerCase();
   host.replaceChildren();
+  const vh = $('#libView'); vh.replaceChildren(...[['list', 'List'], ['gallery', 'Gallery']].map(([k, t]) =>
+    chip(t, () => { libView = k; localStorage.setItem('mould.libview', k); renderList(); }, libView === k ? 'on' : '')));
   if (!DB.moulds.length) { host.append(h('div', { class: 'card' }, h('p', { class: 'hint' }, 'No moulds yet. Make a design, then save it above.'))); return; }
+  if (libView === 'gallery') {
+    const list = DB.moulds.filter(m => !q || (m.name + ' ' + m.text + ' ' + m.notes + ' ' + m.group).toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name));
+    host.append(h('div', { class: 'card' }, h('p', { class: 'hint', style: 'margin-top:0' }, 'Tap one to open its design.'), h('div', { class: 'gal' }, list.map(galleryTile))));
+    return;
+  }
   for (const g of groups()) {
     const list = DB.moulds.filter(m => m.group === g && (!q || (m.name + ' ' + m.text + ' ' + m.notes).toLowerCase().includes(q)))
       .sort((a, b) => a.name.localeCompare(b.name));
