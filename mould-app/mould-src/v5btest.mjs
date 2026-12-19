@@ -24,6 +24,15 @@ for (const sh of shapes) {
     if (r.bed.decompose().length !== 1 || r.guide.decompose().length !== 1) throw new Error('back bed or guide is not one body'); }
   if (process.env.OUT) { fs.writeFileSync(`${process.env.OUT}/${sh}_die.json`, JSON.stringify(V.meshOf(V.flip(sp.die, V.ZDT)), (k, v) => ArrayBuffer.isView(v) ? Array.from(v) : v)); }
 }
+for (const [mm, sh] of [[10, 'round'], [8, 'square'], [14, 'round']]) {
+  const L = V.logoStamp(mm, sh), t = L.tool, bb = t.boundingBox();
+  // press pose: turned over. The last slice above the tip is the logo as it lands in the clay: the dot (smallest island) must be bottom right
+  const pr = V.flip(t, bb.max[2]), cs = pr.slice(0.3).decompose().map(c => ({ a: c.area(), b: c.bounds() })).sort((a, b) => a.a - b.a), d = cs[0].b;
+  const dx = (d.min[0] + d.max[0]) / 2, dy = (d.min[1] + d.max[1]) / 2;
+  console.log('logo stamp', mm, sh, 'ml', (t.volume() / 1000).toFixed(2), 'bodies', t.decompose().length, 'logo', L.logo_mm.map(v => v.toFixed(1)).join('x'), 'line', L.line.toFixed(2), 'dot at', dx.toFixed(2), dy.toFixed(2), 'islands', cs.length);
+  if (t.decompose().length !== 1) throw new Error('logo stamp is not one body');
+  if (!(dx > 0 && dy < 0)) throw new Error('logo dot is not bottom right in the clay');
+}
 { const w = V.wand(); console.log('edge wand ml', (w.volume() / 1000).toFixed(2), 'bodies', w.decompose().length); if (w.decompose().length !== 1) throw new Error('wand is not one body'); }
 if (process.env.CUSTOM) {
   for (const txt of process.env.CUSTOM.split(';')) {

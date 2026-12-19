@@ -146,9 +146,9 @@ function buildFilesUI() {
   toggle(host, 'inc_post', 'Post', 'same for every insert', persist);
   const t = document.createElement('div'); t.className = 'lbl'; t.textContent = 'Finishing tools'; host.appendChild(t);
   const tool = PT().tool;
-  toggle(host, 'inc_bed', tool === 'magnet' ? 'Back bed + magnet press' : tool === 'button' ? 'Back bed + hole poker' : 'Back bed + stamp guide',
+  toggle(host, 'inc_bed', tool === 'magnet' ? 'Back bed + magnet press' : tool === 'button' ? 'Back bed + hole poker' : 'Back bed + logo stamp',
     tool === 'magnet' ? 'holds the magnet face down and presses a pocket the magnet fits in' : tool === 'button' ? 'holds the button face down and pokes the thread holes in the same spot every time'
-      : 'holds this design face down while you smooth the back', () => { persist(); buildFilesUI(); });
+      : 'holds this design face down while you smooth the back, then stamps your logo in the same spot', () => { persist(); buildFilesUI(); });
   if (S.inc_bed && tool === 'magnet') {
     slider(host, 'mag_d', 'Magnet width', 6, 20, 0.5, 'mm', persist);
     slider(host, 'mag_t', 'Magnet thickness', 1, 5, 0.1, 'mm', persist);
@@ -392,7 +392,8 @@ const BED_USE = `Back bed and stamp guide
 - Print the bed flat side down, the stamp guide flat side down (as saved). No supports needed on the bed.
 - Press the pendant as usual. While it is still soft, lay it face down in the bed, cord hole over the small pin.
 - The back stands 0.3 mm above the bed: smooth it with a finger, a roller or the wand's paddle resting on the bed.
-- Put the stamp guide on the two pegs and press the logo stamp through the hole: it lands in the same spot every time.
+- Put the stamp guide on the two pegs and press the logo stamp through the hole until its collar sits on the guide: the logo goes 0.6 mm in, in the same spot every time.
+- Logo stamp: print it standing, handle on the plate, logo up, no supports. It reads right in the clay (dot bottom right). It works by hand without the guide too.
 - Dust the bed with cornstarch so the face lets go.`;
 const MAG_USE = `Back bed and magnet pocket press
 - Print the bed, the guide and the pocket press flat side down (as saved). No supports.
@@ -448,7 +449,7 @@ function makeFiles(step) {
     const r = P5.backBed(b.field, { stamp_mm: S.stamp_mm, stamp_shape: S.stamp_shape, kind, mag_d: S.mag_d, mag_t: S.mag_t, holes: S.holes });
     files.push([base + '-back-bed.stl', 'model/stl', C.stl(P5.tidy(P5.meshOf(r.bed)))]);
     files.push([base + (kind === 'stamp' ? '-stamp-guide.stl' : '-guide.stl'), 'model/stl', C.stl(P5.tidy(P5.meshOf(P5.flip(r.guide, r.guideT))))]);
-    if (r.tool) files.push([base + (kind === 'magnet' ? '-pocket-press.stl' : '-hole-poker.stl'), 'model/stl', C.stl(P5.tidy(P5.meshOf(r.tool)))]);
+    if (r.tool) files.push([kind === 'stamp' ? `logo-stamp-${S.stamp_mm}mm-${S.stamp_shape}.stl` : base + (kind === 'magnet' ? '-pocket-press.stl' : '-hole-poker.stl'), 'model/stl', C.stl(P5.tidy(P5.meshOf(r.tool)))]);
     bedInfo = Object.assign({ kind }, r);
   }
   if (S.inc_tex) {
@@ -464,7 +465,7 @@ function makeFiles(step) {
     `${PT().name}: ${fmt(i.rim, 1)} mm at the rim, sheet ${fmt(i.sheet, 2)} mm${size.s < 1 ? `, ${Math.round(size.s * 100)}% of the pendant outline` : ''}. Clay (${S.clay}): ${fmt(cl.g, 2)} g (+${S.extra}%)${pair ? ' each' : ''}.`,
     ...(pair ? [key2 === curKey ? 'Pair: left and right inserts are mirror images and use the same bottom half.' : 'Pair: left and right inserts are mirror images. The outline is not symmetric, so each has its own bottom half (the -m file is for the right one).'] : []),
     ...(b.warn.length ? ['Warnings: ' + b.warn.join(' ')] : []), '', USE.replace('6.9 rails', fmt(i.rim - 0.1, 1) + ' mm rails'), '',
-    ...(bedInfo ? [(bedInfo.kind === 'magnet' ? `Back bed: magnet ${S.mag_d} x ${S.mag_t} mm.` : bedInfo.kind === 'button' ? `Back bed: ${S.holes} button holes.` : `Back bed: logo stamp ${S.stamp_mm} mm ${S.stamp_shape}.`)
+    ...(bedInfo ? [(bedInfo.kind === 'magnet' ? `Back bed: magnet ${S.mag_d} x ${S.mag_t} mm.` : bedInfo.kind === 'button' ? `Back bed: ${S.holes} button holes.` : `Back bed: logo stamp ${S.stamp_mm} mm ${S.stamp_shape}${bedInfo.logo ? `, logo ${fmt(bedInfo.logo.mm[0], 1)} x ${fmt(bedInfo.logo.mm[1], 1)} mm, lines ${fmt(bedInfo.logo.line, 2)} mm` : ''}.`)
       + (bedInfo.warn.length ? ' ' + bedInfo.warn.join(' ') : ''), bedInfo.kind === 'magnet' ? MAG_USE : bedInfo.kind === 'button' ? BTN_USE : BED_USE, ''] : []),
     ...(S.inc_wand ? [WAND_USE, ''] : []),
     ...(S.inc_tex ? [`Texture plate: ${S.tex_w} x ${S.tex_h} mm, ${S.tex_tile} mm tiles, ${S.tex_depth} mm deep, ${S.tex_style === 'carved' ? 'carved' : 'raised'}, ${S.tex_layout === 'auto' ? 'best fit' : S.tex_layout} layout${S.tex_frame ? ', ' + S.tex_frame + ' mm frame' : ''}.`, TEX_USE, ''] : []), 'Made with Mould Maker (v5b geometry from stamp-cutter/v5b/build_v5.py).'].join('\n');
