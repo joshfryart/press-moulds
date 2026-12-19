@@ -16,12 +16,15 @@ Files go to Downloads › Mould Maker, or to the share sheet.
 
 Also in the app:
 
-- **Moulds**: library (name, group, equation, photo, stock, price, card formula), pendant card PDFs, backup and restore.
+- **Formula**: Variations shows six nearby slider settings to pick from; ↶ ↷ undo and redo any change to the design.
+- **Moulds**: library (name, group, equation, photo, stock, price, card formula) as a list or a gallery, listing text to copy,
+  print plate (several inserts in one STL), pendant card PDFs (also one card per piece in stock), backup and restore.
   A backup of everything is written by itself to Downloads › Mould Maker › Backups a few seconds after each change
   (one file per day, newest 14 kept). Those files stay if the app is removed, so Restore can bring the data back.
 - **Make**: pressed pieces (good ones go into stock, rejects counted per mould), print log (part, resin used, result),
   press parts.
-- **Shop**: totals, record a sale, stock, sales log, sales CSV.
+- **Shop**: market screen (tap pieces, Sold, Undo), totals, record a sale, money (profit by month, best sellers, running low),
+  stock, sales log, sales file import (Ko-fi CSV and similar), costs and fees.
 
 All parts fit the Mars 5 plate (bottom half is about 35 × 42 × 24 mm). Print and fit steps are in each saved notes file.
 
