@@ -69,7 +69,7 @@
     forget.onclick = () => { const n = cfg(); n.token = ''; put(n); card(); sync(); window.MouldUI && MouldUI.toast('Token removed from this phone'); };
     const row = document.createElement('div'); row.className = 'two'; row.append(save, forget);
     d.append(mk('Repo', repo), mk('Folder', folder), mk('Token', tok), row, note);
-    if (!c.token) d.open = false;
+    d.open = !c.token;   // no token yet: show the boxes straight away
     host.append(d);
   }
   function sync() { const b = $('#ghFiles'); if (b) b.textContent = ready() ? 'Send to GitHub' : 'Send to GitHub (set up below)'; }

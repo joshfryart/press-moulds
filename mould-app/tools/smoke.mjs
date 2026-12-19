@@ -243,7 +243,6 @@ for (const n of ['Crosshatch disc', 'Kelvin wake', 'Bouncy spiral']) {
 }
 // Send to GitHub: fetch is mocked, nothing goes to the network
 await p.evaluate(() => {
-  localStorage.setItem('mould.gh', JSON.stringify({ repo: 'joshfryart/press-moulds', folder: 'prints', token: 'test-token' }));
   window.__gh = [];
   window.fetch = async (u, o = {}) => {
     const b = o.body ? JSON.parse(o.body) : null, path = u.replace('https://api.github.com/repos/joshfryart/press-moulds', '');
@@ -256,6 +255,10 @@ await p.evaluate(() => {
 });
 await p.click('#nav button[data-nav="design"]'); await p.waitForTimeout(500);
 await p.click('#steps button[data-p="save"]'); await p.fill('#dname', 'Bouncy spiral');
+// setup through the screen: the GitHub card shows open with a token box while no token is saved
+if (!(await p.locator('#ghToken').isVisible())) errs.push('github: no token box on the Save step');
+await p.fill('#ghToken', 'test-token'); await p.click('#ghCard button:text-is("Save GitHub settings")'); await p.waitForTimeout(300);
+if ((await p.textContent('#ghFiles')).trim() !== 'Send to GitHub') errs.push('github: button still asks for setup');
 await p.click('#ghFiles'); await p.waitForFunction(() => /Sent|Not sent|Could not/.test(document.querySelector('#saveMsg').textContent), null, { timeout: 240000 });
 const ghMsg = await p.textContent('#saveMsg'), gh = await p.evaluate(() => window.__gh);
 console.log('github:', ghMsg, gh.map(c => c[0] + ' ' + c[1]).join(' | '));
