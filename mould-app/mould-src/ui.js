@@ -20,7 +20,7 @@ const COL = { insert: [1, 0.79, 0.16], half: [0.62, 0.58, 0.95], post: [0.37, 0.
 
 const DEF = { text: EXAMPLES[0][1], params: Object.assign({}, EXAMPLES[0][2]), domain: {}, page: 'design', view: 'piece',
   ptype: 'pendant', shape: 'Disc', style: 'raised', amp_mm: 0.6, line_mm: 0.8, fill_pct: 92, rotate_deg: 0, mirror: false, off_x: 0, off_y: 0,
-  extra: 15, clay: 'Polymer clay', inc_half: true, inc_post: true, inc_bed: false, inc_wand: false, stamp_mm: 10, stamp_shape: 'round', mag_d: 10, mag_t: 2, holes: 2, inc_tex: false, tex_w: 100, tex_h: 60, tex_tile: 20, tex_depth: 0.6, tex_line: 0.8, tex_style: 'raised', out_src: 'own', out_text: 'r = 1 + 0.3 cos(6 theta)' };
+  extra: 15, clay: 'Polymer clay', inc_half: true, inc_post: true, inc_bed: false, inc_wand: false, stamp_mm: 10, stamp_shape: 'round', mag_d: 10, mag_t: 2, holes: 2, inc_tex: false, tex_w: 100, tex_h: 60, tex_tile: 20, tex_depth: 0.6, tex_line: 0.8, tex_style: 'raised', tex_layout: 'auto', tex_join: false, tex_frame: 4, looks: {}, out_src: 'own', out_text: 'r = 1 + 0.3 cos(6 theta)' };
 let S;
 try { S = Object.assign({}, DEF, JSON.parse(localStorage.getItem('mould.v5b') || '{}')); } catch (e) { S = Object.assign({}, DEF); }
 if (!['piece', 'insert', 'half'].includes(S.view)) S.view = 'piece';
@@ -81,10 +81,21 @@ function buildParamUI() {
   }
 }
 
+// each product type keeps its own outline, line, relief and size: leaving a type saves them, coming back restores them
+const LOOK_KEYS = ['shape', 'line_mm', 'amp_mm', 'fill_pct', 'style'];
+let lookType = null;
+function switchLook() {
+  const from = lookType || 'pendant', to = S.ptype; if (from === to) return;
+  S.looks = Object.assign({}, S.looks);
+  S.looks[from] = Object.fromEntries(LOOK_KEYS.map(k => [k, S[k]]));
+  Object.assign(S, PT().look || {}, S.looks[to] || {});
+  lookType = to;
+}
 function buildShapeUI() {
+  if (lookType === null) lookType = S.ptype;
   const host = $('#shapeCard'); host.innerHTML = '';
   const h0 = document.createElement('div'); h0.className = 'lbl'; h0.textContent = 'Make'; host.appendChild(h0);
-  chips(host, Object.entries(PTYPES).map(([k, t]) => [k, t.pair ? t.name + ' (pair)' : t.name]), 'ptype', () => { buildShapeUI(); buildFilesUI(); pillName(); schedule(); });
+  chips(host, Object.entries(PTYPES).map(([k, t]) => [k, t.pair ? t.name + ' (pair)' : t.name]), 'ptype', () => { switchLook(); buildShapeUI(); buildFilesUI(); buildExamples(); pillName(); schedule(); });
   if (PT().hint) { const ph = document.createElement('p'); ph.className = 'hint'; ph.textContent = PT().hint; host.appendChild(ph); }
   const h = document.createElement('div'); h.className = 'lbl'; h.textContent = 'Outline'; host.appendChild(h);
   chips(host, P5.SHAPES.map(s => [s, s === 'Disc' ? 'Disc (v5b)' : s]).concat([['Custom', 'Custom']]), 'shape', () => { buildShapeUI(); schedule(); });
@@ -158,6 +169,17 @@ function buildFilesUI() {
     slider(host, 'tex_depth', 'Depth', 0.2, 1.5, 0.05, 'mm', redo);
     if (spec && spec.kind !== 'surface') slider(host, 'tex_line', 'Line width', 0.4, 2.5, 0.05, 'mm', redo);
     chips(host, [['raised', 'Raised lines'], ['carved', 'Carved lines']], 'tex_style', redo);
+    chips(host, [['auto', 'Best fit'], ['grid', 'Grid'], ['brick', 'Brick'], ['mirror', 'Mirror']], 'tex_layout', redo);
+    if (spec && spec.kind !== 'surface') toggle(host, 'tex_join', 'Join lines', 'the drawing fills each tile and runs on into the next', redo);
+    slider(host, 'tex_frame', 'Edge frame', 0, 10, 0.5, 'mm', redo);
+    const tr = document.createElement('div'); tr.className = 'chips scroll'; tr.style.margin = '2px 0 6px';
+    const tl = document.createElement('span'); tl.className = 'lbl'; tl.style.cssText = 'margin:0 4px 0 2px;align-self:center'; tl.textContent = 'Try:'; tr.appendChild(tl);
+    for (const [n, f] of TEX_IDEAS) {
+      const b = document.createElement('button'); b.className = 'chip'; b.textContent = n;
+      b.onclick = () => { S.text = f; $('#eq').value = f; reparse(); buildFilesUI(); };
+      tr.appendChild(b);
+    }
+    host.appendChild(tr);
     const cv = document.createElement('canvas'); cv.id = 'texCv'; cv.width = 600; cv.height = 340;
     cv.style.cssText = 'width:100%;border-radius:12px;background:var(--surface-2,#0000);margin:6px 0 2px';
     host.appendChild(cv);
@@ -165,7 +187,9 @@ function buildFilesUI() {
     texPreview();
   }
 }
-function texOpts() { return { w: S.tex_w, h: S.tex_h, tile: S.tex_tile, depth: S.tex_depth, line_mm: S.tex_line, style: S.tex_style }; }
+const TEX_IDEAS = [['Weave', 'z = sin(x) + sin(y)'], ['Scales', 'z = abs(sin(x)) + abs(sin(y + x/2))'], ['Herringbone', 'z = abs(sin(x + abs(sin(y))))'],
+  ['Dots', 'z = cos(3 x) cos(3 y)'], ['Waves', 'y = sin(x)'], ['Petals', 'r = cos(3 theta)']];
+function texOpts() { return { w: S.tex_w, h: S.tex_h, tile: S.tex_tile, depth: S.tex_depth, line_mm: S.tex_line, style: S.tex_style, layout: S.tex_layout, join: S.tex_join, frame: S.tex_frame }; }
 let texT = 0;
 function texPreview() {
   clearTimeout(texT);
@@ -174,14 +198,17 @@ function texPreview() {
     try {
       const t = window.MouldTex.build(sampleNow(1500), texOpts());
       window.MouldTex.draw(cv, t);
-      msg.textContent = `${fmt(t.w, 0)} × ${fmt(t.h, 0)} mm, ${fmt(t.tile, 1)} mm tiles, ${fmt(window.MouldTex.BASE + t.depth, 1)} mm thick. Light = high.`;
+      msg.textContent = `${fmt(t.w, 0)} × ${fmt(t.h, 0)} mm, ${fmt(t.tile, 1)} mm tiles (${t.layout}), ${fmt(window.MouldTex.BASE + t.depth, 1)} mm thick${t.frame ? `, ${fmt(t.frame, 1)} mm frame` : ''}. Light = high.`;
     } catch (e) { msg.textContent = e.message; }
   }, 200);
 }
 
 function buildExamples() {
   const host = $('#examples'); host.innerHTML = '';
-  for (const [name, text, params] of EXAMPLES) {
+  const ideas = PT().ideas || [];
+  if (ideas.length) { const l = document.createElement('span'); l.className = 'lbl'; l.style.cssText = 'margin:0 4px 0 2px;align-self:center;white-space:nowrap'; l.textContent = 'For ' + PT().many + ':'; host.appendChild(l); }
+  for (const [name, text, params] of ideas.concat(ideas.length ? [['', '', null]] : [], EXAMPLES)) {
+    if (!text) { const d = document.createElement('span'); d.style.cssText = 'flex:none;width:1px;align-self:stretch;background:var(--border,#8884);margin:4px 6px'; host.appendChild(d); continue; }
     const b = document.createElement('button'); b.className = 'chip'; b.textContent = name;
     b.onclick = () => { S.text = text; $('#eq').value = text; S.params = Object.assign({}, S.params, params); reparse(); };
     host.appendChild(b);
@@ -192,12 +219,23 @@ function buildExamples() {
 // product types: the same press makes smaller pieces too. Size is the share of the pendant outline; rim is the
 // thickness at the edge (mm). Earrings come as a pair: a second insert with the design mirrored.
 const PTYPES = {
-  pendant: { name: 'Pendant', many: 'pendants', one: 'pendant', s: 1, rim: 7, hint: '' },
-  earring: { name: 'Earrings', many: 'earrings', one: 'pair', s: 0.7, rim: 4, pair: true, hint: 'Earrings: 70% of the pendant size, 4 mm thick. You get a left and a right insert (mirror images), and a hole for the ear wire ring.' },
-  charm: { name: 'Charm', many: 'charms', one: 'charm', s: 0.55, rim: 4, hint: 'Charm: about half the pendant size, 4 mm thick, with a hole for a jump ring. Some outlines come out a bit bigger, so the post has room in the middle.' },
-  magnet: { name: 'Magnet', many: 'fridge magnets', one: 'fridge magnet', s: 1, rim: 5.5, nobail: true, tool: 'magnet', hint: 'Fridge magnet: pendant size, 5.5 mm thick, no hang hole. Turn on Back bed on the Save page to get a press that makes the magnet pocket.' },
-  ornament: { name: 'Ornament', many: 'ornaments', one: 'ornament', s: 1, rim: 5, hint: 'Ornament: pendant size (about 28 mm, the most this press makes), 5 mm thick, with a hole for a ribbon or hook.' },
-  button: { name: 'Button', many: 'buttons', one: 'button', s: 0.7, rim: 4, nobail: true, tool: 'button', hint: 'Button: 70% of the pendant size, 4 mm thick. Turn on Back bed on the Save page to get a poker that makes the 2 or 4 thread holes.' },
+  pendant: { name: 'Pendant', many: 'pendants', one: 'pendant', s: 1, rim: 7, cord: true, hint: '',
+    look: { shape: 'Disc', line_mm: 0.8, amp_mm: 0.6, fill_pct: 92 } },
+  earring: { name: 'Earrings', many: 'earrings', one: 'pair', s: 0.7, rim: 4, pair: true, hint: 'Earrings: 70% of the pendant size, 4 mm thick. You get a left and a right insert (mirror images), and a hole for the ear wire ring.',
+    look: { shape: 'Drop', line_mm: 0.7, amp_mm: 0.6, fill_pct: 95 },
+    ideas: [['Petals', 'r = cos(3 theta)', {}], ['Leaf', 'x = sin(t)^3, y = cos(t) - 0.4 cos(2t) - 0.2 cos(3t)', {}], ['Feather', 'y = a sin(b x) exp(-x^2/9)', { a: 1, b: 3 }], ['Spiral', 'x = t cos(t), y = t sin(t)', {}]] },
+  charm: { name: 'Charm', many: 'charms', one: 'charm', s: 0.55, rim: 4, hint: 'Charm: about half the pendant size, 4 mm thick, with a hole for a jump ring. Some outlines come out a bit bigger, so the post has room in the middle.',
+    look: { shape: 'Disc', line_mm: 1.0, amp_mm: 0.7, fill_pct: 90 },
+    ideas: [['Star', 'r = 1 + 0.45 cos(5 theta)', {}], ['Clover', 'r = abs(cos(2 theta))', {}], ['Moon', 'x^2 + y^2 = 4', {}], ['Dots', 'z = cos(3 x) cos(3 y)', {}]] },
+  magnet: { name: 'Magnet', many: 'fridge magnets', one: 'fridge magnet', s: 1, rim: 5.5, nobail: true, tool: 'magnet', nofind: true, hint: 'Fridge magnet: pendant size, 5.5 mm thick, no hang hole. Turn on Back bed on the Save page to get a press that makes the magnet pocket.',
+    look: { shape: 'Hex', line_mm: 1.1, amp_mm: 0.8, fill_pct: 92 },
+    ideas: [['Sunburst', 'r = 1 + 0.25 cos(12 theta)', {}], ['Mandala', 'r = cos(6 theta) + 0.5', {}], ['Scales', 'z = abs(sin(x)) + abs(sin(y + x/2))', {}], ['Dots', 'z = cos(3 x) cos(3 y)', {}]] },
+  ornament: { name: 'Ornament', many: 'ornaments', one: 'ornament', s: 1, rim: 5, cord: true, hint: 'Ornament: pendant size (about 28 mm, the most this press makes), 5 mm thick, with a hole for a ribbon or hook.',
+    look: { shape: 'Flower', line_mm: 0.8, amp_mm: 0.7, fill_pct: 95 },
+    ideas: [['Snowflake', 'r = 1 + 0.3 cos(6 theta) + 0.15 cos(18 theta)', {}], ['Star', 'r = 1 + 0.45 cos(5 theta)', {}], ['Bell', 'x = sin(t), y = 1.2 cos(t) + 0.3 cos(2 t)', {}], ['Rings', 'z = cos(a sqrt(x^2 + y^2))', { a: 4 }]] },
+  button: { name: 'Button', many: 'buttons', one: 'button', s: 0.7, rim: 4, nobail: true, tool: 'button', nofind: true, hint: 'Button: 70% of the pendant size, 4 mm thick. Turn on Back bed on the Save page to get a poker that makes the 2 or 4 thread holes. The middle is a flat well with a raised ring round it, like a shop button.',
+    look: { shape: 'Disc', line_mm: 0.8, amp_mm: 0.5, fill_pct: 100 },
+    ideas: [['Daisy', 'r = 1 + 0.35 cos(8 theta)', {}], ['Sunburst', 'r = 1 + 0.25 cos(12 theta)', {}], ['Rings', 'z = cos(a sqrt(x^2 + y^2))', { a: 4 }], ['Weave', 'z = sin(x) + sin(y)', {}]] },
 };
 const ptypeOf = st => PTYPES[st && st.ptype] || PTYPES.pendant;
 const PT = () => ptypeOf(S);
@@ -215,7 +253,7 @@ function sizeKey(base, ptype, flip) {
 let curKey = 'Disc', curBase = 'Disc', size = { s: 1, oy: 0 }, outWarn = [];
 function optsFor(st, key, sz, px) {
   return { shape: key, style: st.style, amp_mm: st.amp_mm, line_mm: st.line_mm, fill_pct: st.fill_pct * sz.s, rotate_deg: st.rotate_deg, mirror: st.mirror,
-    off_x: st.off_x * sz.s, off_y: st.off_y * sz.s + sz.oy, t_rim: ptypeOf(st).rim, px };
+    off_x: st.off_x * sz.s, off_y: st.off_y * sz.s + sz.oy, t_rim: ptypeOf(st).rim, well: ptypeOf(st).tool === 'button', px };
 }
 function popt(px) { return optsFor(S, curKey, size, px); }
 // the other earring of a pair: the whole design mirrored left to right
@@ -371,6 +409,7 @@ const BTN_USE = `Back bed and hole poker
 const TEX_USE = `Texture plate
 - Print flat side down, straight on the build plate. No supports.
 - Dust the plate with cornstarch. Lay a rolled clay sheet on it and roll once, firmly, with an acrylic roller.
+- The flat frame round the edge is the same height as the pattern top: let the roller ride on it for an even press.
 - Peel the sheet off: it carries the pattern the other way round (raised on the plate = sunk in the clay).
 - Cut shapes from the sheet with cutters, or press it in the press like any other clay.`;
 const WAND_USE = `Edge wand
@@ -428,7 +467,7 @@ function makeFiles(step) {
     ...(bedInfo ? [(bedInfo.kind === 'magnet' ? `Back bed: magnet ${S.mag_d} x ${S.mag_t} mm.` : bedInfo.kind === 'button' ? `Back bed: ${S.holes} button holes.` : `Back bed: logo stamp ${S.stamp_mm} mm ${S.stamp_shape}.`)
       + (bedInfo.warn.length ? ' ' + bedInfo.warn.join(' ') : ''), bedInfo.kind === 'magnet' ? MAG_USE : bedInfo.kind === 'button' ? BTN_USE : BED_USE, ''] : []),
     ...(S.inc_wand ? [WAND_USE, ''] : []),
-    ...(S.inc_tex ? [`Texture plate: ${S.tex_w} x ${S.tex_h} mm, ${S.tex_tile} mm tiles, ${S.tex_depth} mm deep, ${S.tex_style === 'carved' ? 'carved' : 'raised'}.`, TEX_USE, ''] : []), 'Made with Mould Maker (v5b geometry from stamp-cutter/v5b/build_v5.py).'].join('\n');
+    ...(S.inc_tex ? [`Texture plate: ${S.tex_w} x ${S.tex_h} mm, ${S.tex_tile} mm tiles, ${S.tex_depth} mm deep, ${S.tex_style === 'carved' ? 'carved' : 'raised'}, ${S.tex_layout === 'auto' ? 'best fit' : S.tex_layout} layout${S.tex_frame ? ', ' + S.tex_frame + ' mm frame' : ''}.`, TEX_USE, ''] : []), 'Made with Mould Maker (v5b geometry from stamp-cutter/v5b/build_v5.py).'].join('\n');
   files.push([base + '-notes.txt', 'text/plain', new TextEncoder().encode(notes + '\n')]);
   return files;
 }
@@ -578,7 +617,7 @@ window.MouldUI = {
     for (const k of Object.keys(DEF)) if (k in st && k !== 'page' && k !== 'view') S[k] = JSON.parse(JSON.stringify(st[k]));
     if (!P5.SHAPES.includes(S.shape) && S.shape !== 'Custom') S.shape = 'Disc';
     if (!PTYPES[st.ptype]) S.ptype = 'pendant';
-    $('#eq').value = S.text; buildFilesUI(); reparse(); page('design');
+    lookType = S.ptype; $('#eq').value = S.text; buildFilesUI(); buildExamples(); reparse(); page('design');
   },
   setName: n => { $('#dname').value = n; },
   name: () => ($('#dname').value || '').trim(),
@@ -653,7 +692,7 @@ $('#rand').onclick = () => {
 function restore(snapTxt) {
   const st = JSON.parse(snapTxt);
   for (const k of Object.keys(DEF)) if (k in st) S[k] = st[k];
-  $('#eq').value = S.text; buildFilesUI(); reparse(); clearTimeout(histT); cur = snap(); undoBtns();
+  lookType = S.ptype; $('#eq').value = S.text; buildFilesUI(); buildExamples(); reparse(); clearTimeout(histT); cur = snap(); undoBtns();
 }
 $('#undo').onclick = () => {
   commit(); const h = hist.pop(); if (!h) { toast('Nothing to go back to'); return; }

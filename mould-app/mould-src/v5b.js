@@ -65,6 +65,7 @@ function topAtAxis(P) {           // highest point where the outline crosses x =
   return isFinite(t) ? t : 4;
 }
 const shapePts = shape => custom[shape] || SHAPES[shape]();
+const WELL_R = 3.2;                     // button well radius (mm): the thread holes sit inside it
 const noBail = shape => !!(custom[shape] && custom[shape].nobail);   // magnets, buttons: no bail tab, no cord hole
 function fitOutline(lines) {
   const rings = (lines || []).map(L => L.filter(p => isFinite(p[0]) && isFinite(p[1]))).filter(L => L.length >= 3);
@@ -249,7 +250,7 @@ function rasterIn(P, X, Y, N) {        // point-in-polygon mask (even-odd) for g
 }
 
 // ---------------------------------------------------------------- pattern + pendant height map
-const DEF = { t_rim: T_RIM, shape: 'Disc', style: 'raised', amp_mm: 0.6, line_mm: 0.8, fill_pct: 92, rotate_deg: 0, mirror: false, off_x: 0, off_y: 0, px: 0.05 };
+const DEF = { t_rim: T_RIM, shape: 'Disc', style: 'raised', amp_mm: 0.6, line_mm: 0.8, fill_pct: 92, rotate_deg: 0, mirror: false, off_x: 0, off_y: 0, px: 0.05, well: false };
 
 function grid(px) {
   const x0 = -15.5, y0 = -15.5, x1 = 15.5, y1 = 20.5;
@@ -342,6 +343,12 @@ function field(smp, opt) {
   const inside = new Uint8Array(N);
   for (let k = 0; k < N; k++) inside[k] = dr[k] > RIM_W - 0.5;
   const rel = relief(smp, g, opt, inside);
+  if (opt.well) {                         // button: flat well round the holes, a raised ring round the well, pattern outside it
+    for (let k = 0; k < N; k++) {
+      const rr = Math.hypot(X[k], Y[k]), ring = Math.sqrt(Math.max(0, 1 - ((rr - WELL_R - 0.45) / 0.45) ** 2));
+      if (inside[k] && rr < WELL_R + 1.4) rel[k] = rr < WELL_R ? 0 : Math.max(rr > WELL_R + 0.9 ? rel[k] * Math.min(1, (rr - WELL_R - 0.9) / 0.5) : 0, ring);
+    }
+  }
   const amp = Math.min(Math.max(opt.amp_mm, 0.1), A_MAX);
   let h = new Float64Array(N); for (let k = 0; k < N; k++) h[k] = FIELD + amp * rel[k];
   h = gauss(h, nx, ny, 0.09 / px);

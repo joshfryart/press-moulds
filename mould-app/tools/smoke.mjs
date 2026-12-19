@@ -202,6 +202,8 @@ const ensure = async (label, key, on) => {
   if (cur !== on) { await p.click(`#filesCard .tog:has-text("${label}")`); await p.waitForTimeout(300); }
 };
 await pick('Magnet');
+if (!/For fridge magnets/.test(await p.textContent('#examples'))) errs.push('magnet: no ideas row');
+if (!/Hex/.test(JSON.parse(await p.evaluate(() => localStorage.getItem('mould.v5b'))).shape)) errs.push('magnet: own look not applied');
 await p.screenshot({ path: process.argv[3] + '/24-magnet.png' });
 await p.click('#steps [data-p="save"]');
 if (!/magnet press/.test(await p.textContent('#filesCard'))) errs.push('magnet: no magnet press option');

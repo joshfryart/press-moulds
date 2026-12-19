@@ -6,8 +6,8 @@ const L = window.MouldLib, UI = window.MouldUI;
 const { h, chip, field, byId, today, uid, money, WHERE } = L.kit;
 const $ = s => document.querySelector(s);
 const hint = t => h('p', { class: 'hint' }, t);
-const DEF = { clayPrice: 0, clayGrams: 56, cord: 0, findings: 0, card: 0, pack: 0, other: 0, resinPrice: 0, resinMl: 1000, low: 2, fees: {} };
-const COST_KEYS = ['clayPrice', 'cord', 'findings', 'card', 'pack', 'other'];
+const DEF = { clayPrice: 0, clayGrams: 56, cord: 0, findings: 0, magnet: 0, card: 0, pack: 0, other: 0, resinPrice: 0, resinMl: 1000, low: 2, margin: 50, fees: {} };
+const COST_KEYS = ['clayPrice', 'cord', 'findings', 'magnet', 'card', 'pack', 'other'];
 
 // ---------- costs
 function costs() {
@@ -19,10 +19,19 @@ function costs() {
 }
 const num = v => +v || 0;
 const anyCosts = () => { const c = costs(); return COST_KEYS.some(k => num(c[k]) > 0); };
-function costOf(m) {                    // cost to make one pendant from this mould
-  const c = costs(), g = num(m && m.clay_g);
+const typeOf = m => UI.ptype((m && m.state) || {});
+function costOf(m) {                    // cost to make one piece (a pair of earrings counts as one) from this mould
+  const c = costs(), t = typeOf(m), g = num(m && m.clay_g) * (t.pair ? 2 : 1);
   const clay = c.clayGrams > 0 ? g * num(c.clayPrice) / num(c.clayGrams) : 0;
-  return clay + num(c.cord) + num(c.findings) + num(c.card) + num(c.pack) + num(c.other);
+  return clay + (t.cord ? num(c.cord) : 0) + (t.nofind ? 0 : num(c.findings) * (t.pair ? 2 : 1)) + (t.tool === 'magnet' ? num(c.magnet) : 0)
+    + num(c.card) + num(c.pack) + num(c.other);
+}
+// price that leaves the profit you want (a share of the price) after the biggest fee you pay
+function priceFor(m) {
+  const c = costs(), cost = costOf(m), fee = Math.max(0, ...WHERE.map(w => num(c.fees[w]))), want = Math.min(Math.max(num(c.margin), 0), 90);
+  const left = 1 - want / 100 - fee / 100;
+  if (left <= 0.05 || !(cost > 0)) return null;
+  return { price: Math.ceil(cost / left * 2) / 2, cost, fee, want };
 }
 const feePct = where => num(costs().fees[where]);
 const saleCost = s => s.cost != null ? s.cost : costOf(byId(s.mouldId));
@@ -60,6 +69,16 @@ function renderMoney() {
         keys.map(k => { const o = months[k]; return h('tr', {}, h('td', {}, nice(k)), h('td', {}, o.n), h('td', {}, money(o.sales)), h('td', {}, set ? money(o.profit - o.resin) : '–')); })),
       ...(set ? [hint('Profit is sales less the cost of each piece sold, fees and resin printed that month.')] : []));
   }
+  // by product type: stock on hand and all sales
+  const types = {};
+  const tOf = m => (m ? typeOf(m) : UI.PTYPES.pendant).name;
+  for (const m of DB.moulds) { const o = types[tOf(m)] || (types[tOf(m)] = { stock: 0, n: 0, sales: 0, profit: 0 }); o.stock += m.stock; }
+  for (const s of DB.sales) { const k = tOf(byId(s.mouldId)), o = types[k] || (types[k] = { stock: 0, n: 0, sales: 0, profit: 0 }); o.n += s.qty; o.sales += s.qty * s.price; o.profit += saleProfit(s); }
+  const tk = Object.keys(types).filter(k => types[k].stock || types[k].n);
+  if (tk.length > 1 || (tk.length === 1 && tk[0] !== 'Pendant')) host.append(h('div', { class: 'lbl', style: 'margin-top:12px' }, 'By type'),
+    h('table', { class: 'money' }, h('tr', {}, h('th', {}, 'Type'), h('th', {}, 'In stock'), h('th', {}, 'Sold'), h('th', {}, 'Sales'), h('th', {}, 'Profit')),
+      tk.sort((a, b) => types[b].sales - types[a].sales).map(k => { const o = types[k]; return h('tr', {}, h('td', {}, k), h('td', {}, o.stock), h('td', {}, o.n), h('td', {}, money(o.sales)), h('td', {}, set ? money(o.profit) : '–')); })),
+    hint('All sales so far. A pair of earrings counts as one.'));
   const sold = {};
   for (const s of DB.sales) { const k = s.mouldId || 'n:' + s.name, o = sold[k] || (sold[k] = { name: s.name, n: 0, sales: 0, profit: 0 }); o.n += s.qty; o.sales += s.qty * s.price; o.profit += saleProfit(s); }
   const best = Object.values(sold).sort((a, b) => b.n - a.n || b.sales - a.sales).slice(0, 5);
@@ -83,7 +102,7 @@ function renderCosts() {
   const showEach = () => {
     const ms = DB.moulds.filter(m => m.clay_g), avg = ms.length ? ms.reduce((a, m) => a + costOf(m), 0) / ms.length : costOf({});
     const miss = DB.moulds.filter(m => !m.clay_g).length;
-    each.textContent = `A pendant costs about ${money(avg)} to make` + (ms.length > 1 ? ' on average' : '') + '.' +
+    each.textContent = `A piece costs about ${money(avg)} to make` + (ms.length > 1 ? ' on average' : '') + '.' +
       (miss ? ` ${miss} mould${miss === 1 ? ' has' : 's have'} no clay weight yet: open it and tap Update, or type it under Edit.` : '');
   };
   const fees = h('div', { class: 'two' }, WHERE.map(w => {
@@ -95,9 +114,10 @@ function renderCosts() {
     hint('What you pay, so the app can work out profit. Leave blank what you do not use. New sales keep the costs of their day.'),
     h('div', { class: 'ed' },
       h('div', { class: 'two' }, field('Clay: price of a block', inp('clayPrice')), field('Grams in a block', inp('clayGrams', '1'))),
-      h('div', { class: 'two' }, field('Cord or chain, each', inp('cord')), field('Jump ring and findings, each', inp('findings'))),
-      h('div', { class: 'two' }, field('Card, each', inp('card')), field('Bag and packing, each', inp('pack'))),
-      h('div', { class: 'two' }, field('Anything else, each', inp('other')), field('Running low at', inp('low', '1'))),
+      h('div', { class: 'two' }, field('Cord, chain or ribbon (pendants, ornaments)', inp('cord')), field('Jump ring or ear wire, each', inp('findings'))),
+      h('div', { class: 'two' }, field('Magnet, each (fridge magnets)', inp('magnet')), field('Card, each', inp('card'))),
+      h('div', { class: 'two' }, field('Bag and packing, each', inp('pack')), field('Anything else, each', inp('other'))),
+      h('div', { class: 'two' }, field('Profit you want (% of price)', inp('margin', '1')), field('Running low at', inp('low', '1'))),
       h('div', { class: 'two' }, field('Resin: price of a bottle', inp('resinPrice')), field('ml in a bottle', inp('resinMl', '1'))),
       h('div', { class: 'lbl' }, 'Fees taken from each sale'), fees),
     each));
@@ -214,7 +234,7 @@ $('#csvFile').addEventListener('change', e => {
   r.readAsText(f);
 });
 
-window.MouldMoney = { costOf, stamp, saleProfit, anyCosts };
+window.MouldMoney = { costOf, stamp, saleProfit, saleCost, saleFee, resinCost, anyCosts, priceFor, typeOf, costs };
 L.hooks.push(renderMoney, renderCosts, renderImport);
 renderMoney(); renderCosts(); renderImport();
 })();

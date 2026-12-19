@@ -40,7 +40,7 @@ if (process.env.SIZED) {   // smaller products: SIZED="Heart:0.7:4,Disc:0.55:4" 
   for (const it of process.env.SIZED.split(',')) {
     const [base, sc, tr] = it.split(':'), o = V.sized(base, +sc, false), sp = V.shared(o.key);
     for (const [n, txt, style] of [['rose', 'r = 1 + cos(5 theta)', 'carved'], ['waves', 'z = a sin(3x) cos(3y)', 'raised']]) {
-      const b = V.build(C.sample(C.parse(txt), {}, null, 600), { shape: o.key, style, px, t_rim: +tr, fill_pct: 92 * o.s, off_y: o.oy }, true), i = b.info;
+      const b = V.build(C.sample(C.parse(txt), {}, null, 600), { shape: o.key, style, px, t_rim: +tr, fill_pct: 92 * o.s, off_y: o.oy}, true), i = b.info;
       console.log('sized', it, o.key, n, 'sym', V.symmetric(o.key), 'die', (sp.die.volume() / 1000).toFixed(2), 'face ml', i.ml.toFixed(2), 'rim', i.rim.toFixed(1), 'sheet', i.sheet.toFixed(2), 'skin', i.skin.toFixed(2),
         'bodies', i.bodies, 'overlap', i.overlap.toExponential(1), 'bbox', i.bbox.map(v => v.toFixed(1)).join(','), b.warn);
       if (i.bodies !== 1 || i.overlap > 1e-3) throw new Error('sized insert does not fit');
@@ -54,7 +54,7 @@ if (process.env.SIZED) {   // smaller products: SIZED="Heart:0.7:4,Disc:0.55:4" 
 if (process.env.NOBAIL) {   // bail-less pieces: NOBAIL="Disc:1:5.5:magnet,Heart:0.7:4:button"
   for (const it of process.env.NOBAIL.split(',')) {
     const [base, sc, tr, kind] = it.split(':'), o = V.sized(base, +sc, false, true), sp = V.shared(o.key);
-    const b = V.build(C.sample(C.parse('r = 1 + cos(5 theta)'), {}, null, 600), { shape: o.key, style: 'carved', px, t_rim: +tr, fill_pct: 92 * o.s, off_y: o.oy }, true), i = b.info;
+    const b = V.build(C.sample(C.parse('r = 1 + cos(5 theta)'), {}, null, 600), { shape: o.key, style: 'carved', px, t_rim: +tr, fill_pct: 92 * o.s, off_y: o.oy, well: kind === 'button' }, true), i = b.info;
     const r = V.backBed(b.field, { kind, mag_d: 10, mag_t: 2, holes: 4 });
     console.log('nobail', it, o.key, 'die', (sp.die.volume() / 1000).toFixed(2), 'face', i.ml.toFixed(2), 'bodies', i.bodies, 'overlap', i.overlap.toExponential(1), 'bbox', i.bbox.map(v => v.toFixed(1)).join(','), b.warn,
       '| bed', r.bed.decompose().length, 'guide', r.guide.decompose().length, 'tool', r.tool ? r.tool.decompose().length + ' ' + (r.tool.volume() / 1000).toFixed(2) + 'ml' : '-', r.warn);
