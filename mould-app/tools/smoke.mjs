@@ -6,6 +6,7 @@ const url = 'file://' + process.argv[2];
 const b = await chromium.launch({ channel: process.env.PW_CHANNEL || undefined, args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
 const p = await b.newPage({ acceptDownloads: true, viewport: { width: 412, height: 900 }, deviceScaleFactor: 2 });
 const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+await p.addInitScript(() => { if (!localStorage.getItem('mould.seed') && !sessionStorage.getItem('seedtest')) localStorage.setItem('mould.seed', '1'); });   // old designs are checked at the end
 await p.addInitScript(() => { window.__glLost = []; addEventListener('webglcontextlost', e => window.__glLost.push(performance.now() | 0), true); });
 await p.goto(url);
 await p.waitForFunction(() => document.querySelector('#busy')?.style.display === 'none' && document.querySelector('#stat')?.textContent.length > 0, null, { timeout: 120000 });
@@ -220,6 +221,26 @@ const st2 = await p.evaluate(() => JSON.parse(localStorage.getItem('mould.v5b'))
 console.log('opened old:', st2.ptype, st2.shape, '| err:', await p.textContent('#err'));
 if (st2.ptype !== 'pendant' || st2.shape !== 'V6') errs.push('old design did not open as v6');
 await p.screenshot({ path: process.argv[3] + '/21-old-opened.png' });
+// Old designs: added once as saved v6 designs in "Old designs", never twice
+await p.evaluate(() => { sessionStorage.setItem('seedtest', '1'); localStorage.removeItem('mould.seed'); });
+const nBefore = await p.evaluate(() => JSON.parse(localStorage.getItem('mould.db')).moulds.length);
+for (const round of [1, 2]) {
+  await p.reload();
+  await p.waitForFunction(() => document.querySelector('#busy')?.style.display === 'none' && document.querySelector('#stat')?.textContent.length > 0, null, { timeout: 120000 });
+}
+const dbo = await p.evaluate(() => JSON.parse(localStorage.getItem('mould.db')));
+const olds = dbo.moulds.filter(m => m.group === 'Old designs').map(m => m.name);
+console.log('old designs:', olds, 'moulds', nBefore, '->', dbo.moulds.length);
+if (JSON.stringify(olds) !== '["Crosshatch disc","Kelvin wake","Bouncy spiral"]' || dbo.moulds.length !== nBefore + 3) errs.push('old designs not added once');
+await p.click('#nav button[data-nav="library"]'); await p.waitForTimeout(500);
+for (const n of ['Crosshatch disc', 'Kelvin wake', 'Bouncy spiral']) {
+  await p.locator(`#libList .item:has-text("${n}") .chip:text-is("Open")`).click(); await p.waitForTimeout(9000);
+  const e = await p.textContent('#err'), st3 = await p.evaluate(() => JSON.parse(localStorage.getItem('mould.v5b')));
+  console.log('open', n, '| err:', e, '| stat:', await p.textContent('#stat'));
+  if (e.trim() || st3.shape !== 'V6') errs.push('old design did not build: ' + n + ' ' + e);
+  await p.screenshot({ path: process.argv[3] + '/30-' + n.replace(/ /g, '-') + '.png' });
+  await p.click('#nav button[data-nav="library"]'); await p.waitForTimeout(400);
+}
 console.log("errors:", errs);
 if (errs.length || dl.length < 3) process.exit(1);
 await b.close();

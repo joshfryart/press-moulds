@@ -35,6 +35,28 @@ function newMould(name, group, state) {
     stock: 0, inserts: 0, price: 0, notes: '', card: '', created: t, updated: t };
 }
 let DB = load();
+// ---------- old designs: added once to the library as saved v6 designs, never twice, never over his own
+const OLD = [
+  { name: 'Crosshatch disc', notes: 'From your old v5b crosshatch insert (Dec 18 file). Same quilted lines over the whole face, rebuilt as a formula for v6.',
+    st: { text: 'sin(a (x + y)) sin(a (x - y)) = 0', params: { a: 0.55 }, domain: {}, top: 'full', style: 'carved', amp_mm: 0.6, line_mm: 0.9, fill_pct: 100, rotate_deg: -10 } },
+  { name: 'Kelvin wake', notes: 'From your Kelvin wake earring mould: x = a cos t (1 + sin² t), y = a cos² t sin t, 4 crests.',
+    st: { text: 'x = (1 + floor(t/2.3)) cos(mod(t, 2.3) - 1.15) (1 + sin(mod(t, 2.3) - 1.15)^2), y = (1 + floor(t/2.3)) cos(mod(t, 2.3) - 1.15)^2 sin(mod(t, 2.3) - 1.15)', params: {},
+      domain: { parametric: { t: [0, 9.199] } }, top: 'band', style: 'raised', amp_mm: 0.6, line_mm: 0.8, fill_pct: 85, rotate_deg: -90 } },
+  { name: 'Bouncy spiral', notes: 'From your bouncy spiral earring mould: the 2.5 turn spiral. The pendant edge is the frame.',
+    st: { text: 'r = a theta', params: { a: 1 }, domain: { polar: { theta: [0, 15.7] } }, top: 'band', style: 'raised', amp_mm: 0.6, line_mm: 0.9, fill_pct: 92, rotate_deg: 0 } },
+];
+(function addOld() {
+  if (localStorage.getItem('mould.seed') === '1') return;
+  const has = m => DB.moulds.some(x => (x.name || '').trim().toLowerCase() === m.name.toLowerCase() || (x.text || '').replace(/\s/g, '') === m.st.text.replace(/\s/g, ''));
+  let n = 0;
+  for (const o of OLD) {
+    if (has(o)) continue;
+    const st = Object.assign(UI.state(), { mirror: false, off_x: 0, off_y: 0, ptype: 'pendant', shape: 'V6' }, JSON.parse(JSON.stringify(o.st)));
+    const m = newMould(o.name, 'Old designs', st); m.notes = o.notes; DB.moulds.push(m); n++;
+  }
+  if (n && !DB.groups.includes('Old designs')) DB.groups.push('Old designs');
+  try { if (n) localStorage.setItem(KEY, JSON.stringify(DB)); localStorage.setItem('mould.seed', '1'); } catch (e) {}
+})();
 const save = () => {
   try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { UI.toast('Could not save: ' + e.message); }
   autoSoon();
