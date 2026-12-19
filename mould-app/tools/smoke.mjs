@@ -209,6 +209,7 @@ await p.screenshot({ path: process.argv[3] + '/20-dark-moulds.png' });
 // Old data: a saved earring design opens as a v6 pendant and its badge says (old)
 await p.evaluate(() => { const db = JSON.parse(localStorage.getItem('mould.db')); const st = Object.assign({}, db.moulds[0].state || {}, { ptype: 'earring', shape: 'Heart' });
   db.moulds.push(Object.assign({}, db.moulds[0], { id: 'old1', name: 'Old earrings', state: st })); localStorage.setItem('mould.db', JSON.stringify(db)); });
+await p.waitForTimeout(800);
 await p.reload();
 await p.waitForFunction(() => document.querySelector('#busy')?.style.display === 'none' && document.querySelector('#stat')?.textContent.length > 0, null, { timeout: 120000 });
 await p.click('#nav button[data-nav="library"]'); await p.waitForTimeout(500);

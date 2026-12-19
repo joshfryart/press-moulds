@@ -4126,8 +4126,8 @@ renderColls(); renderYear();
     const d = document.createElement('details'); d.innerHTML = '<summary>GitHub settings</summary>';
     const mk = (label, el) => { const w = document.createElement('div'); w.style.margin = '8px 0'; const l = document.createElement('div'); l.className = 'lbl'; l.textContent = label; w.append(l, el); return w; };
     const inp = (v, ph, type) => { const i = document.createElement('input'); i.className = 'field'; i.value = v; i.placeholder = ph; i.type = type || 'text'; i.autocomplete = 'off'; i.spellcheck = false; i.autocapitalize = 'off'; return i; };
-    const repo = inp(c.repo, 'owner/repo'), folder = inp(c.folder, 'prints'), tok = inp('', c.token ? 'Token saved on this phone' : 'Paste token here', 'password');
-    tok.id = 'ghToken';
+    const repo = inp(c.repo, 'owner/repo'), folder = inp(c.folder, 'prints'), tok = inp('', c.token ? 'Token saved on this phone' : 'Paste token here');
+    tok.id = 'ghToken'; tok.style.webkitTextSecurity = 'disc';   // dotted, but not a password box, so no password-manager prompts
     const note = document.createElement('p'); note.className = 'hint';
     note.textContent = 'Each send puts the files in ' + (clean(c.folder) || 'the repo') + '/<design name>/ as one commit. Same names are replaced; GitHub keeps the old ones in history. The token stays on this phone and is never in backups.';
     const save = document.createElement('button'); save.className = 'big'; save.textContent = 'Save GitHub settings';
