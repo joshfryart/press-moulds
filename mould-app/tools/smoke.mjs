@@ -197,19 +197,23 @@ const saveAll = async (label) => {
   await p.waitForFunction(() => /Downloaded|Could not/.test(document.querySelector('#saveMsg').textContent), null, { timeout: 240000 }); await p.waitForTimeout(1500);
   const f = dl.slice(d0); console.log(label + ' files:', f, await p.textContent('#saveMsg')); return f;
 };
+const ensure = async (label, key, on) => {
+  const cur = await p.evaluate(k => !!JSON.parse(localStorage.getItem('mould.v5b') || '{}')[k], key);
+  if (cur !== on) { await p.click(`#filesCard .tog:has-text("${label}")`); await p.waitForTimeout(300); }
+};
 await pick('Magnet');
 await p.screenshot({ path: process.argv[3] + '/24-magnet.png' });
 await p.click('#steps [data-p="save"]');
 if (!/magnet press/.test(await p.textContent('#filesCard'))) errs.push('magnet: no magnet press option');
-await p.click('#filesCard .tog:has-text("Texture plate")'); await p.waitForTimeout(1500);
+await ensure('Back bed', 'inc_bed', true); await ensure('Texture plate', 'inc_tex', true); await p.waitForTimeout(1500);
 console.log('texture:', await p.textContent('#texMsg'));
 await p.screenshot({ path: process.argv[3] + '/25-save-texture.png', fullPage: true });
 const mFiles = await saveAll('magnet');
 if (!mFiles.some(f => /pocket-press/.test(f)) || !mFiles.some(f => /texture-plate/.test(f))) errs.push('magnet: no pocket press or texture plate ' + mFiles.join(','));
-await p.click('#filesCard .tog:has-text("Texture plate")');
+await ensure('Texture plate', 'inc_tex', false);
 await pick('Button');
 await p.screenshot({ path: process.argv[3] + '/26-button.png' });
-await p.click('#steps [data-p="save"]'); await p.click('#filesCard .chip:text-is("4 holes")');
+await p.click('#steps [data-p="save"]'); await ensure('Back bed', 'inc_bed', true); await p.click('#filesCard .chip:text-is("4 holes")');
 const bFiles = await saveAll('button');
 if (!bFiles.some(f => /hole-poker/.test(f))) errs.push('button: no hole poker ' + bFiles.join(','));
 await pick('Ornament');
