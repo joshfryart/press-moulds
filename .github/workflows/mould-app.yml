@@ -37,6 +37,7 @@ jobs:
           node mould-src/evotest.mjs
           node mould-src/depthtest.mjs 0.1
           node mould-src/tracetest.mjs
+          node mould-src/formtest.mjs
 
       - name: Page smoke test in Chrome
         run: |

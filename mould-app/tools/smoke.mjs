@@ -46,6 +46,11 @@ await p.click('#bakeMix'); await p.waitForTimeout(20000);
 const bk = await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('mould.v5b')); return { n: s.baked && s.baked.lines && s.baked.lines.length, layers: (s.layers || []).length }; });
 console.log('bake:', JSON.stringify(bk), '| err:', await p.textContent('#err'));
 if (!(bk.n > 0) || bk.layers !== 0) errs.push('bake did not make one design');
+const bf = await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('mould.v5b')); return { forms: s.baked && s.baked.forms, card: window.MouldUI.formulaOf({ name: 'b', text: s.text, state: s }),
+  trace: window.MouldUI.formulaOf({ name: 't', text: 'r = cos(7/4 theta)', state: { text: 'r = cos(7/4 theta)', baked: { lines: [[[0, 0], [1, 1]]], from: ['Photo trace'] } } }) }; });
+console.log('baked card formula:', JSON.stringify(bf));
+if (!Array.isArray(bf.forms) || !bf.forms.length) errs.push('bake did not keep its formulas');
+if (bf.trace !== '') errs.push('photo trace card shows the old formula');
 if (/fail|error|Abort/i.test(await p.textContent('#err'))) errs.push('baked preview failed');
 await p.locator('#layersCard').screenshot({ path: process.argv[3] + '/3e-baked-final.png' });
 await p.click('#unbakeMix'); await p.waitForTimeout(15000);

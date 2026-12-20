@@ -95,7 +95,9 @@ function drawSheet(ctx, f, cards, bg) {
   ctx.fillStyle = '#3A3530';
   for (let i = 1; i < f.per; i++) for (let y = 0; y < H; y += 24) ctx.fillRect(i * f.W - 1, y, 2, 12);
 }
-const cardText = m => ({ name: m.name, formula: (m.card != null && m.card.trim()) ? m.card.trim() : (m.text || '') });
+// formula from the design itself: a mix, bake or photo trace keeps an old formula in m.text, so ask the design page
+const cardText = m => ({ name: m.name, formula: (window.MouldUI && window.MouldUI.formulaOf) ? window.MouldUI.formulaOf(m)
+  : (m.card != null && m.card.trim()) ? m.card.trim() : (m.text || '') });
 
 // ---------- PDF: one JPEG page per card, page size = card with bleed
 function pdf(jpegs, W, H) {
@@ -188,7 +190,7 @@ function render() {
   const rows = list.map(m => {
     const box = h('input', { type: 'checkbox', checked: picked.has(m.id), onchange: () => { box.checked ? picked.add(m.id) : picked.delete(m.id); label(); preview(cv, chosen().length ? chosen() : m); } });
     return h('label', { class: 'item', style: 'display:flex;gap:10px;align-items:center;padding:8px 10px' }, box,
-      h('span', { style: 'flex:1;min-width:0' }, h('b', {}, m.name), h('small', { style: 'display:block;opacity:.7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, cardText(m).formula || '(no formula)')));
+      h('span', { style: 'flex:1;min-width:0' }, h('b', {}, m.name), h('small', { style: 'display:block;opacity:.7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, cardText(m).formula || 'No formula known (traced or mixed). Set one: Edit > Card formula')));
   });
   host.replaceChildren(h('h2', {}, 'Pendant cards'),
     h('p', { class: 'hint' }, 'Print file for the card each pendant goes on: name and formula on top, JoshFry.art on the bottom. Set the card formula under Edit.'),

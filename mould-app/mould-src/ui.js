@@ -163,9 +163,23 @@ function buildExamples() {
 // ---------- mix: up to 3 designs on one pendant (layer 1 = the formula above, up to 2 more), fades, bake
 let layerSel = 0, padFinal = false, curPad = null;
 const esc = s => String(s == null ? '' : s).replace(/[<&]/g, '');
+// the formula a saved design really shows (card formula if he set one). Mixed, baked and traced designs keep an old
+// base formula in m.text, so cards and listings ask here instead. '' = not known.
+function lookForm(name, depth) {
+  if ((depth || 0) > 3) return null;
+  const db = window.MouldLib ? window.MouldLib.db() : null, m = db && db.moulds.find(x => x.name === name);
+  if (m) return formulaOfMould(m, (depth || 0) + 1) || null;
+  const ex = EXAMPLES.find(e => e[0] === name); return ex ? ex[1] : null;
+}
+function formulaOfMould(m, depth) {
+  if (!m) return '';
+  if (m.card != null && String(m.card).trim()) return String(m.card).trim();
+  const st = Object.assign({}, m.state || {}); st.text = m.text || st.text || '';
+  return MIX.formulaOf(st, lookForm, depth || 0);
+}
 function layerFromMould(m) {   // a saved design as a layer; mixed or baked ones come in as fixed lines
   const st = Object.assign({}, DEF, m.state || {}, { text: m.text || (m.state || {}).text });
-  if (MIX.own(st)) { const b = MIX.bake(st, 1500); return MIX.newLayer(m.name, st.text, st.params, null, b.lines); }
+  if (MIX.own(st)) { const b = MIX.bake(st, 1500); return Object.assign(MIX.newLayer(m.name, st.text, st.params, null, b.lines), { form: formulaOfMould(m) || null }); }
   const sp = C.parse(st.text); if (sp.kind === 'surface') return null;
   return MIX.newLayer(m.name, st.text, st.params, (st.domain || {})[sp.kind]);
 }
@@ -224,7 +238,8 @@ function doBake() {
   let b; try { b = MIX.bake(S, 3000); } catch (e) { toast('Could not bake: ' + e.message); return; }
   commit();
   const names = [S.baked ? 'Earlier bake' : (spec ? 'Formula' : 'Layer 1')].concat(S.layers.map(l => l.name || 'Layer'));
-  S.baked = { id: Date.now().toString(36), lines: b.lines, depths: b.depths, from: names, undo: { layers: S.layers, mix_zoom: S.mix_zoom, rotate_deg: S.rotate_deg, baked: S.baked ? { id: S.baked.id, lines: S.baked.lines, depths: S.baked.depths, from: S.baked.from } : null } };
+  const forms = MIX.partsOf(S.baked || spec ? S : Object.assign({}, S, { text: '' }), lookForm);   // what the card prints
+  S.baked = { id: Date.now().toString(36), lines: b.lines, depths: b.depths, from: names, forms, undo: { layers: S.layers, mix_zoom: S.mix_zoom, rotate_deg: S.rotate_deg, baked: S.baked ? { id: S.baked.id, lines: S.baked.lines, depths: S.baked.depths, from: S.baked.from, forms: S.baked.forms } : null } };
   S.layers = []; S.mix_zoom = 100; S.rotate_deg = 0; layerSel = 0; padFinal = true;
   toast(`Baked into one design: ${b.lines.length} lines` + (b.specks ? `, ${b.specks} tiny bits removed` : ''));
   buildParamUI(); buildShapeUI(); buildLayersUI(); schedule();
@@ -780,10 +795,10 @@ function sendFiles(files, share) {          // files: [[name, mime, Uint8Array]]
   return (share === 'backup' ? A.saveBackup() : share ? A.share() : A.save()) || '';
 }
 window.MouldUI = {
-  slider,
+  slider, formulaOf: m => formulaOfMould(m),
   useLines: (lines, name) => {        // a traced photo (or other ready lines) becomes the design, like a bake; Unbake/undo bring the old one back
     commit();
-    S.baked = { id: Date.now().toString(36), lines, from: [name], undo: { layers: S.layers, mix_zoom: S.mix_zoom, rotate_deg: S.rotate_deg, baked: S.baked ? { id: S.baked.id, lines: S.baked.lines, depths: S.baked.depths, from: S.baked.from } : null } };
+    S.baked = { id: Date.now().toString(36), lines, from: [name], forms: [null], undo: { layers: S.layers, mix_zoom: S.mix_zoom, rotate_deg: S.rotate_deg, baked: S.baked ? { id: S.baked.id, lines: S.baked.lines, depths: S.baked.depths, from: S.baked.from, forms: S.baked.forms } : null } };
     S.layers = []; S.mix_zoom = 100; S.rotate_deg = 0; layerSel = 0; padFinal = true;
     toast(`${name}: ${lines.length} lines are now the design. Unbake or undo brings the old one back`);
     buildParamUI(); buildShapeUI(); buildLayersUI(); schedule(); window.scrollTo({ top: 0, behavior: 'smooth' });

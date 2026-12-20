@@ -312,12 +312,13 @@ function editor(m) {
   const colls = h('input', { value: (m.colls || []).join(', '), placeholder: 'e.g. Spring, Wedding' });
   showCost();
   const notes = h('textarea', { value: m.notes || '', style: 'font-family:Bric,sans-serif' });
-  const card = h('textarea', { value: m.card || '', placeholder: 'e.g. z = e^{πik/12}(0.58 + 0.42 cos t)', spellcheck: false, autocapitalize: 'off', style: 'min-height:54px' });
+  const own = UI.formulaOf ? UI.formulaOf(Object.assign({}, m, { card: '' })) : (m.text || '');
+  const card = h('textarea', { value: m.card || '', placeholder: own ? 'Blank prints: ' + own : 'No formula known for this design (traced or mixed): type the one to print', spellcheck: false, autocapitalize: 'off', style: 'min-height:54px' });
   let stock = m.stock, inserts = m.inserts;
   return h('div', { class: 'ed' },
     h('div', { class: 'two' }, field('Name', name), field('Group', grp)),
     field('Equation', eq),
-    field('Card formula (printed on the pendant card; ^{ } raises, blank uses the equation)', card),
+    field('Card formula (printed on the pendant card; ^{ } raises, blank uses the design\'s own formula)', card),
     h('div', { class: 'two' }, field('Pieces in stock', stepper(() => stock, v => { stock = v; })), field('Printed moulds', stepper(() => inserts, v => { inserts = v; }))),
     h('div', { class: 'two' }, field('Price each', price), field('Clay per piece (g)', clay)), costLine, sugg,
     field('Collections (a mould can be in several; comma between)', colls),

@@ -83,7 +83,7 @@ function undo() {
 // ---------- listing text for a mould, to paste into Ko-fi or anywhere else (copied, never posted)
 function plainFormula(s) { return (s || '').replace(/\^\{([^}]*)\}/g, (a, x) => x.length > 1 ? `^(${x})` : '^' + x).replace(/_\{([^}]*)\}/g, '_$1'); }
 function listingText(m) {
-  const f = plainFormula(m.card || m.text || (m.state && m.state.text));
+  const f = plainFormula(UI.formulaOf ? UI.formulaOf(m) : (m.card || m.text || (m.state && m.state.text)));
   const clay = (m.clay || (m.state && m.state.clay) || 'Polymer clay').toLowerCase();
   const pt = UI.ptype(m.state || {});
   return [`${m.name}: handmade clay ${pt.pair ? 'earrings' : pt.one}`, '',

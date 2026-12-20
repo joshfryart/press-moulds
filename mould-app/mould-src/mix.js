@@ -19,6 +19,26 @@
   const baked = st => !!(st && st.baked && Array.isArray(st.baked.lines) && st.baked.lines.length);
   const own = st => has(st) || baked(st);       // MIX draws it (and does the turn itself)
   const fin = L => L.map(l => { const n = l.filter(p => isFinite(p[0]) && isFinite(p[1])); if (l.d !== undefined) n.d = l.d; return n; }).filter(l => l.length > 1);
+  // the formulas a design really shows, for cards and listings. Mixes and bakes keep st.text as the old base
+  // formula, so it can't be trusted alone. A part is null when nobody knows its formula (photo trace, old random layer).
+  // look(name, depth) finds the formula of a saved design or chip by name (for bakes made before forms were kept).
+  function partsOf(st, look, depth) {
+    const text = String(st.text || '').trim();
+    let parts;
+    if (baked(st)) {
+      const b = st.baked;
+      if (Array.isArray(b.forms)) parts = b.forms.slice();
+      else parts = (b.from || []).filter(n => n !== 'Layer 1')
+        .map(n => n === 'Formula' ? (text || null) : (n === 'Earlier bake' || n === 'Photo trace') ? null : (look ? look(n, depth || 0) : null));
+    } else parts = text ? [text] : [];
+    if (has(st)) for (const Ly of st.layers) parts.push(Ly.form !== undefined ? (Ly.form || null) : Ly.lines ? null : (String(Ly.text || '').trim() || null));
+    return parts;
+  }
+  function formulaOf(st, look, depth) {   // '' when any part is unknown: better no formula on a card than a wrong one
+    const parts = partsOf(st || {}, look, depth);
+    if (!parts.length || parts.some(x => !x)) return '';
+    return parts.filter((x, i, a) => a.indexOf(x) === i).join('  &  ');
+  }
   const bakedLines = b => b.lines.map((l, i) => { const n = l.slice(); n.d = b.depths ? b.depths[i] : 1; return n; });
   const depthsOf = L => L.some(l => l.d !== undefined && l.d !== 1) ? L.map(l => (l.d === undefined ? 1 : l.d)) : null;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -215,5 +235,5 @@
     if (!lines.length) throw new Error('nothing left to bake');
     return Object.assign({ lines, specks, points: lines.reduce((a, l) => a + l.length, 0), warnings: s.warnings }, deps.some(d => d !== 1) ? { depths: deps } : {});
   }
-  G.MouldMix = { WINS, DIRS, DEPTHS, MAX, newLayer, has, baked, own, sample, bake, win, inWin, ringOf, fadeT, unit, fin, place, isCorner };
+  G.MouldMix = { partsOf, formulaOf, WINS, DIRS, DEPTHS, MAX, newLayer, has, baked, own, sample, bake, win, inWin, ringOf, fadeT, unit, fin, place, isCorner };
 })(typeof window !== 'undefined' ? window : globalThis);
