@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A card coming out of a printer. 108dp canvas, art inside the 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFC9A46A" android:pathData="M40,30 L68,30 L68,58 L40,58 Z" />
+    <path android:fillColor="#FFF2C94C" android:pathData="M30,50 L78,50 Q81,50 81,53 L81,70 Q81,73 78,73 L30,73 Q27,73 27,70 L27,53 Q27,50 30,50 Z" />
+    <path android:fillColor="#FFC9A46A" android:pathData="M40,64 L68,64 L68,82 L40,82 Z" />
+    <path android:fillColor="#00000000" android:strokeColor="#FF0F2A1C" android:strokeWidth="1.6"
+        android:pathData="M44,69 L64,69 M44,73 L60,73 M44,77 L56,77" />
+    <path android:fillColor="#FF0F2A1C" android:pathData="M72,55 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0" />
+</vector>
