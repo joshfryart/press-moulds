@@ -1,0 +1,22 @@
+Formula: x = cos(t) + 0.56 cos(13 t) + 0.16 cos(-5 t), y = sin(t) + 0.56 sin(13 t) + 0.16 sin(-5 t)
+Kind: parametric
+Sliders: none
+v6 pendant, art over the band. Carved 0.8 mm, size 110%, rotate 93 deg, moved 0.4/-2 mm, line 1 mm
+Insert: 4.74 ml resin, 221076 triangles. Fit: overlap with bottom half/post 0 mm3 over the full 7.8 mm stroke.
+Pendant: 7 mm at the rim, sheet 7.01 mm. Cord hole 2.8 mm side to side: clay 1.66 mm over it, 1.65 mm under it, 3 mm above it. Clay (Polymer clay): 6.99 g (+15%).
+Warnings: Raised lines under 0.5 mm: may tear. Widen lines. Grooves under 0.5 mm: fragile face ridge. Widen lines.
+
+Hand press v6: print and use
+- Print the insert back down, design up. No supports, 0.05 layers.
+- Flush the blind thread hole in the back with IPA before curing.
+- The insert goes into the v6 bottom half's knife tube from below, narrow end to the guide holes. It must drop in and fall out by its own weight.
+- Hold it up, put the post in from the top, screw it in with a coin (clockwise), snug.
+- Twist the bottom half onto the handle (2 lugs). Same handle and post as v5b.
+- Clay: roll between the 6.9 mm rails. Cornstarch on the insert, the knife and the rod.
+- Press the handle down hard, right to the tile.
+- Cord hole: push the hole rod in through one guide hole in the side of the bottom half, through the clay and out the other side. Pull it back out with a slight twist.
+- Logo: while the pendant is still in the mould, press the logo stamp into the middle of the back.
+- Push the post head: the insert slides down 7.8 mm and pushes the pendant out.
+- New design: unscrew the post, swap the insert. Bottom half, post, handle and plunger stay.
+
+Made with Mould Maker, v6 press.
