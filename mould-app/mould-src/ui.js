@@ -2,7 +2,7 @@
 'use strict';
 const C = window.MouldCore, GLV = window.MouldGL, RND = window.MouldRandom, P5 = window.V5B;
 const $ = s => document.querySelector(s);
-const MIX = window.MouldMix;
+const MIX = window.MouldMix, EVO = window.MouldEvolve;
 const EXAMPLES = [
   ['Flower', 'r = a + b cos(k theta)', { a: 1, b: 1, k: 5 }],
   ['Rose', 'r = a*cos(5 theta)', { a: 1 }],
@@ -658,20 +658,31 @@ function nudge(v, rnd) {
   if (Number.isInteger(v) && Math.abs(v) >= 2) { const d = Math.max(1, Math.round(Math.abs(v) * 0.3)); return v + Math.round((rnd() * 2 - 1) * d) || v + 1; }
   const f = 1 + (rnd() * 2 - 1) * 0.35; return Math.round(v * f * 1000) / 1000 || Math.round((rnd() * 2 - 1) * 1000) / 1000;
 }
-function renderVars() {
+let evoBig = false, evoGen = 0;
+function renderVars(keepGen) {
   const host = $('#vars'); if (!host) return;
   host.replaceChildren();
-  if (!spec) return;
-  if (!spec.params.length) { host.append(Object.assign(document.createElement('p'), { className: 'hint', textContent: 'This formula has no sliders to vary. Add a letter like a or k, or try Random.' })); return; }
+  if (!spec && !S.baked) return;
+  if (!keepGen) evoGen = 0;
+  const top = document.createElement('div'); top.className = 'chips'; top.style.margin = '10px 0 0';
+  for (const [v, name] of [[false, 'Small changes'], [true, 'Big changes']]) { const b = document.createElement('button'); b.className = 'chip' + (evoBig === v ? ' on' : ''); b.textContent = name;
+    b.onclick = () => { evoBig = v; renderVars(true); }; top.append(b); }
+  host.append(top, Object.assign(document.createElement('p'), { className: 'hint', textContent: (evoGen ? 'Round ' + (evoGen + 1) + '. ' : '') + 'Tap the best one. It becomes your design and 6 new ones grow from it. Undo goes back a step.' }));
   const grid = document.createElement('div'); grid.className = 'vgrid'; host.append(grid);
-  for (let n = 0; n < 6; n++) {
-    const pv = Object.assign({}, S.params);
-    for (const p of spec.params) pv[p] = nudge(fin1(S.params[p]), Math.random);
+  const kids = EVO.brood(S, S.baked ? null : spec, 6, Math.random, evoBig, st => { try { const sm = MIX.sample(Object.assign({}, DEF, st), 500); return sm.surf ? true : sm.lines.reduce((a, l) => a + l.length, 0) > 8; } catch (e) { return false; } });
+  if (!kids.length) { host.append(Object.assign(document.createElement('p'), { className: 'hint', textContent: 'Nothing here to change. Try a formula with numbers or sliders, or add a design in Mix.' })); return; }
+  for (const k of kids) {
     const b = document.createElement('button'); b.className = 'vtile';
     const cv = document.createElement('canvas'); cv.width = cv.height = 180; b.append(cv);
-    const lab = document.createElement('small'); lab.textContent = spec.params.map(p => p + ' ' + fmt(pv[p], 2)).join(' · '); b.append(lab);
-    try { drawSketch(cv, C.sample(spec, pv, domain(), 700)); } catch (e) { continue; }
-    b.onclick = () => { commit(); S.params = pv; buildParamUI(); schedule(); toast('Picked ' + lab.textContent); renderVars(); };
+    const lab = document.createElement('small'); lab.textContent = k.note; b.append(lab);
+    try { drawSketch(cv, MIX.sample(Object.assign({}, DEF, k.st), 700)); } catch (e) { continue; }
+    b.onclick = () => {
+      commit();
+      for (const key of ['text', 'params', 'domain', 'layers', 'mix_zoom', 'rotate_deg']) if (key in k.st) S[key] = k.st[key];
+      $('#eq').value = S.text; evoGen++;
+      try { spec = C.parse(S.text); } catch (e) {}
+      buildParamUI(); buildLayersUI(); schedule(); toast('Picked: ' + k.note); renderVars(true);
+    };
     grid.append(b);
   }
 }
@@ -824,7 +835,7 @@ $('#redo').onclick = () => {
   commit(); const h = fut.pop(); if (!h) { toast('Nothing to redo'); return; }
   hist.push(cur); restore(h);
 };
-$('#varsGo').onclick = renderVars;
+$('#varsGo').onclick = () => renderVars();
 $('#saveFiles').onclick = () => deliver(false);
 $('#shareFiles').onclick = () => deliver(true);
 $('#ghFiles').onclick = () => deliver('github');
