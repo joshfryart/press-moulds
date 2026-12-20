@@ -444,24 +444,29 @@ function insertFor0(st0) {
   return { mesh: P5.tidy(P5.meshOf(P5.flip(b.face, P5.ZB))), ml: b.info.ml, shape: 'V6' };
 }
 // lay inserts out in rows on the build plate (w x h mm), gap mm apart; returns one mesh, centred on the plate
-function plate(meshes, w, h, gap) {
-  const boxes = meshes.map(m => { let a = [Infinity, Infinity, Infinity], b = [-Infinity, -Infinity, -Infinity];
-    for (let i = 0; i < m.pos.length; i += 3) for (let k = 0; k < 3; k++) { a[k] = Math.min(a[k], m.pos[i + k]); b[k] = Math.max(b[k], m.pos[i + k]); } return [a, b]; });
-  const place = []; let x = 0, y = 0, rowH = 0, W = 0;
-  boxes.forEach(([a, b], i) => {
-    const bw = b[0] - a[0], bh = b[1] - a[1];
-    if (x > 0 && x + bw > w) { x = 0; y += rowH + gap; rowH = 0; }
-    if (bw > w || y + bh > h) throw new Error(`only ${i} fit on a ${w} x ${h} mm plate`);
-    place.push([x - a[0], y - a[1], -a[2]]); W = Math.max(W, x + bw); x += bw + gap; rowH = Math.max(rowH, bh);
-  });
-  const Ht = y + rowH, nv = meshes.reduce((s, m) => s + m.pos.length, 0), ni = meshes.reduce((s, m) => s + m.idx.length, 0);
+function plate(meshes, w, h, gap) {   // tries the inserts as they are, then turned sideways (90°), and keeps the way that fits
+  const box = (m, rot) => { let a = [Infinity, Infinity, Infinity], b = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < m.pos.length; i += 3) { const x = rot ? -m.pos[i + 1] : m.pos[i], y = rot ? m.pos[i] : m.pos[i + 1], z = m.pos[i + 2];
+      a = [Math.min(a[0], x), Math.min(a[1], y), Math.min(a[2], z)]; b = [Math.max(b[0], x), Math.max(b[1], y), Math.max(b[2], z)]; } return [a, b]; };
+  const lay = rot => {
+    const place = []; let x = 0, y = 0, rowH = 0, W = 0, fit = 0;
+    for (const m of meshes) { const [a, b] = box(m, rot), bw = b[0] - a[0], bh = b[1] - a[1];
+      if (x > 0 && x + bw > w + 1e-6) { x = 0; y += rowH + gap; rowH = 0; }
+      if (bw > w + 1e-6 || y + bh > h + 1e-6) return { fit };
+      place.push([x - a[0], y - a[1], -a[2]]); W = Math.max(W, x + bw); x += bw + gap; rowH = Math.max(rowH, bh); fit++; }
+    return { fit, place, W, Ht: y + rowH, rot };
+  };
+  const A = lay(false), B = A.place ? null : lay(true), L = A.place ? A : B;
+  if (!L.place) throw new Error(`only ${Math.max(A.fit, B.fit)} fit on a ${w} x ${h} mm plate`);
+  const { place, W, Ht, rot } = L, nv = meshes.reduce((s, m) => s + m.pos.length, 0), ni = meshes.reduce((s, m) => s + m.idx.length, 0);
   const pos = new Float32Array(nv), idx = new Uint32Array(ni); let po = 0, io = 0;
   meshes.forEach((m, i) => {
     const [dx, dy, dz] = place[i], base = po / 3;
-    for (let k = 0; k < m.pos.length; k += 3) { pos[po++] = m.pos[k] + dx - W / 2; pos[po++] = m.pos[k + 1] + dy - Ht / 2; pos[po++] = m.pos[k + 2] + dz; }
+    for (let k = 0; k < m.pos.length; k += 3) { const x = rot ? -m.pos[k + 1] : m.pos[k], y = rot ? m.pos[k] : m.pos[k + 1];
+      pos[po++] = x + dx - W / 2; pos[po++] = y + dy - Ht / 2; pos[po++] = m.pos[k + 2] + dz; }
     for (let k = 0; k < m.idx.length; k++) idx[io++] = m.idx[k] + base;
   });
-  return { pos, idx, size: [W, Ht] };
+  return { pos, idx, size: [W, Ht], sideways: !!rot };
 }
 
 // ---------- hooks for lib.js (mould library, stock and sales)

@@ -11,7 +11,12 @@ const built = new Map();               // saved design -> insert mesh (so Save t
 let lastPlate = null;                  // [{ m, n, ml }] of the plate just made, for logging
 
 const stateOf = m => Object.assign({}, m.state, { text: m.text || (m.state && m.state.text) || '' });
-function settings(DB) { if (!DB.plate || typeof DB.plate !== 'object') DB.plate = { w: 140, h: 77, gap: 3 }; return DB.plate; }
+// Elegoo Mars 5 screen is about 143 x 90 mm; 140 x 88 with 1.6 mm gaps fits 12 v6 inserts turned sideways (4 x 3)
+function settings(DB) {
+  const P = DB.plate;
+  if (!P || typeof P !== 'object' || (P.w === 140 && P.h === 77 && P.gap === 3 && !P.v6)) DB.plate = { w: 140, h: 88, gap: 1.6, v6: true };   // old 8-insert default moves to the full Mars 5 size
+  return DB.plate;
+}
 function stamp() { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`; }
 
 function render() {
@@ -28,10 +33,12 @@ function render() {
     h('div', { class: 't' }, h('div', {}, m.name), h('small', {}, m.ml ? `about ${Math.round(m.ml * 10) / 10} ml resin` : m.group)),
     stepper(() => pick[m.id] || 0, v => { pick[m.id] = Math.min(12, v); syncCount(); }))))));
   const w = h('input', { type: 'number', inputMode: 'decimal', value: ps.w, min: '20' }), hh = h('input', { type: 'number', inputMode: 'decimal', value: ps.h, min: '20' });
-  const keep = () => { ps.w = Math.max(20, parseFloat(w.value) || 140); ps.h = Math.max(20, parseFloat(hh.value) || 77); L.save(); };
-  w.onchange = keep; hh.onchange = keep;
-  host.append(h('details', {}, h('summary', {}, 'Plate size'), h('div', { class: 'two' }, field('Width (mm)', w), field('Depth (mm)', hh)),
-    hint('140 x 77 mm fits the Elegoo Mars 5 plate with room to spare. Inserts are about 28 x 33 mm, so about 8 fit.')));
+  const sizeLbl = h('summary', {}, '');
+  const syncSize = () => { sizeLbl.textContent = `Plate size: ${ps.w} x ${ps.h} mm (tap to change)`; };
+  const keep = () => { ps.w = Math.max(20, parseFloat(w.value) || 140); ps.h = Math.max(20, parseFloat(hh.value) || 88); L.save(); syncSize(); };
+  w.onchange = keep; hh.onchange = keep; syncSize();
+  host.append(h('details', {}, sizeLbl, h('div', { class: 'two' }, field('Width (mm)', w), field('Depth (mm)', hh)),
+    hint('140 x 88 mm fits the Elegoo Mars 5 screen (about 143 x 90 mm). Inserts are about 28 x 32 mm. Up to 12 fit, turned sideways in 4 rows of 3.')));
   const msg = h('p', { class: 'hint', id: 'plateMsg' }, '');
   const go = share => () => {
     const items = list.filter(m => pick[m.id]).map(m => ({ m, n: pick[m.id] }));
@@ -57,7 +64,7 @@ function render() {
     const finish = () => {
       try {
         if (!meshes.length) throw new Error(fails.join('; '));
-        const pl = UI.plate(meshes, ps.w, ps.h, ps.gap || 3);
+        const pl = UI.plate(meshes, ps.w, ps.h, ps.gap == null ? 1.6 : ps.gap);
         const n = meshes.length, ml = done.reduce((s, d) => s + d.ml * d.n, 0);
         const base = 'plate-' + stamp();
         const notes = [`Print plate: ${n} insert${n === 1 ? '' : 's'}, ${Math.round(pl.size[0])} x ${Math.round(pl.size[1])} mm, about ${Math.round(ml * 10) / 10} ml resin.`,

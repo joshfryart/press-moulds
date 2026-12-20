@@ -2647,24 +2647,29 @@ function insertFor0(st0) {
   return { mesh: P5.tidy(P5.meshOf(P5.flip(b.face, P5.ZB))), ml: b.info.ml, shape: 'V6' };
 }
 // lay inserts out in rows on the build plate (w x h mm), gap mm apart; returns one mesh, centred on the plate
-function plate(meshes, w, h, gap) {
-  const boxes = meshes.map(m => { let a = [Infinity, Infinity, Infinity], b = [-Infinity, -Infinity, -Infinity];
-    for (let i = 0; i < m.pos.length; i += 3) for (let k = 0; k < 3; k++) { a[k] = Math.min(a[k], m.pos[i + k]); b[k] = Math.max(b[k], m.pos[i + k]); } return [a, b]; });
-  const place = []; let x = 0, y = 0, rowH = 0, W = 0;
-  boxes.forEach(([a, b], i) => {
-    const bw = b[0] - a[0], bh = b[1] - a[1];
-    if (x > 0 && x + bw > w) { x = 0; y += rowH + gap; rowH = 0; }
-    if (bw > w || y + bh > h) throw new Error(`only ${i} fit on a ${w} x ${h} mm plate`);
-    place.push([x - a[0], y - a[1], -a[2]]); W = Math.max(W, x + bw); x += bw + gap; rowH = Math.max(rowH, bh);
-  });
-  const Ht = y + rowH, nv = meshes.reduce((s, m) => s + m.pos.length, 0), ni = meshes.reduce((s, m) => s + m.idx.length, 0);
+function plate(meshes, w, h, gap) {   // tries the inserts as they are, then turned sideways (90°), and keeps the way that fits
+  const box = (m, rot) => { let a = [Infinity, Infinity, Infinity], b = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < m.pos.length; i += 3) { const x = rot ? -m.pos[i + 1] : m.pos[i], y = rot ? m.pos[i] : m.pos[i + 1], z = m.pos[i + 2];
+      a = [Math.min(a[0], x), Math.min(a[1], y), Math.min(a[2], z)]; b = [Math.max(b[0], x), Math.max(b[1], y), Math.max(b[2], z)]; } return [a, b]; };
+  const lay = rot => {
+    const place = []; let x = 0, y = 0, rowH = 0, W = 0, fit = 0;
+    for (const m of meshes) { const [a, b] = box(m, rot), bw = b[0] - a[0], bh = b[1] - a[1];
+      if (x > 0 && x + bw > w + 1e-6) { x = 0; y += rowH + gap; rowH = 0; }
+      if (bw > w + 1e-6 || y + bh > h + 1e-6) return { fit };
+      place.push([x - a[0], y - a[1], -a[2]]); W = Math.max(W, x + bw); x += bw + gap; rowH = Math.max(rowH, bh); fit++; }
+    return { fit, place, W, Ht: y + rowH, rot };
+  };
+  const A = lay(false), B = A.place ? null : lay(true), L = A.place ? A : B;
+  if (!L.place) throw new Error(`only ${Math.max(A.fit, B.fit)} fit on a ${w} x ${h} mm plate`);
+  const { place, W, Ht, rot } = L, nv = meshes.reduce((s, m) => s + m.pos.length, 0), ni = meshes.reduce((s, m) => s + m.idx.length, 0);
   const pos = new Float32Array(nv), idx = new Uint32Array(ni); let po = 0, io = 0;
   meshes.forEach((m, i) => {
     const [dx, dy, dz] = place[i], base = po / 3;
-    for (let k = 0; k < m.pos.length; k += 3) { pos[po++] = m.pos[k] + dx - W / 2; pos[po++] = m.pos[k + 1] + dy - Ht / 2; pos[po++] = m.pos[k + 2] + dz; }
+    for (let k = 0; k < m.pos.length; k += 3) { const x = rot ? -m.pos[k + 1] : m.pos[k], y = rot ? m.pos[k] : m.pos[k + 1];
+      pos[po++] = x + dx - W / 2; pos[po++] = y + dy - Ht / 2; pos[po++] = m.pos[k + 2] + dz; }
     for (let k = 0; k < m.idx.length; k++) idx[io++] = m.idx[k] + base;
   });
-  return { pos, idx, size: [W, Ht] };
+  return { pos, idx, size: [W, Ht], sideways: !!rot };
 }
 
 // ---------- hooks for lib.js (mould library, stock and sales)
@@ -3614,7 +3619,12 @@ const built = new Map();               // saved design -> insert mesh (so Save t
 let lastPlate = null;                  // [{ m, n, ml }] of the plate just made, for logging
 
 const stateOf = m => Object.assign({}, m.state, { text: m.text || (m.state && m.state.text) || '' });
-function settings(DB) { if (!DB.plate || typeof DB.plate !== 'object') DB.plate = { w: 140, h: 77, gap: 3 }; return DB.plate; }
+// Elegoo Mars 5 screen is about 143 x 90 mm; 140 x 88 with 1.6 mm gaps fits 12 v6 inserts turned sideways (4 x 3)
+function settings(DB) {
+  const P = DB.plate;
+  if (!P || typeof P !== 'object' || (P.w === 140 && P.h === 77 && P.gap === 3 && !P.v6)) DB.plate = { w: 140, h: 88, gap: 1.6, v6: true };   // old 8-insert default moves to the full Mars 5 size
+  return DB.plate;
+}
 function stamp() { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`; }
 
 function render() {
@@ -3631,10 +3641,12 @@ function render() {
     h('div', { class: 't' }, h('div', {}, m.name), h('small', {}, m.ml ? `about ${Math.round(m.ml * 10) / 10} ml resin` : m.group)),
     stepper(() => pick[m.id] || 0, v => { pick[m.id] = Math.min(12, v); syncCount(); }))))));
   const w = h('input', { type: 'number', inputMode: 'decimal', value: ps.w, min: '20' }), hh = h('input', { type: 'number', inputMode: 'decimal', value: ps.h, min: '20' });
-  const keep = () => { ps.w = Math.max(20, parseFloat(w.value) || 140); ps.h = Math.max(20, parseFloat(hh.value) || 77); L.save(); };
-  w.onchange = keep; hh.onchange = keep;
-  host.append(h('details', {}, h('summary', {}, 'Plate size'), h('div', { class: 'two' }, field('Width (mm)', w), field('Depth (mm)', hh)),
-    hint('140 x 77 mm fits the Elegoo Mars 5 plate with room to spare. Inserts are about 28 x 33 mm, so about 8 fit.')));
+  const sizeLbl = h('summary', {}, '');
+  const syncSize = () => { sizeLbl.textContent = `Plate size: ${ps.w} x ${ps.h} mm (tap to change)`; };
+  const keep = () => { ps.w = Math.max(20, parseFloat(w.value) || 140); ps.h = Math.max(20, parseFloat(hh.value) || 88); L.save(); syncSize(); };
+  w.onchange = keep; hh.onchange = keep; syncSize();
+  host.append(h('details', {}, sizeLbl, h('div', { class: 'two' }, field('Width (mm)', w), field('Depth (mm)', hh)),
+    hint('140 x 88 mm fits the Elegoo Mars 5 screen (about 143 x 90 mm). Inserts are about 28 x 32 mm. Up to 12 fit, turned sideways in 4 rows of 3.')));
   const msg = h('p', { class: 'hint', id: 'plateMsg' }, '');
   const go = share => () => {
     const items = list.filter(m => pick[m.id]).map(m => ({ m, n: pick[m.id] }));
@@ -3660,7 +3672,7 @@ function render() {
     const finish = () => {
       try {
         if (!meshes.length) throw new Error(fails.join('; '));
-        const pl = UI.plate(meshes, ps.w, ps.h, ps.gap || 3);
+        const pl = UI.plate(meshes, ps.w, ps.h, ps.gap == null ? 1.6 : ps.gap);
         const n = meshes.length, ml = done.reduce((s, d) => s + d.ml * d.n, 0);
         const base = 'plate-' + stamp();
         const notes = [`Print plate: ${n} insert${n === 1 ? '' : 's'}, ${Math.round(pl.size[0])} x ${Math.round(pl.size[1])} mm, about ${Math.round(ml * 10) / 10} ml resin.`,
@@ -4175,18 +4187,51 @@ renderColls(); renderYear();
     const br = repo.default_branch || 'main';
     const ref = await api('/git/ref/heads/' + encodeURIComponent(br));
     const head = await api('/git/commits/' + ref.object.sha);
-    const tree = [];
-    for (let i = 0; i < files.length; i++) {
-      const [fn, , data] = files[i];
-      step(`Uploading ${i + 1} of ${files.length}…`);
-      const blob = await api('/git/blobs', { content: b64(data), encoding: 'base64' });
-      tree.push({ path: dir + '/' + fn.replace(/-\d{8}-\d{4}(?=[-.])/, ''), mode: '100644', type: 'blob', sha: blob.sha });
+    // GitHub's file API refuses big files (a 4-insert plate is ~45 MB), so those go zipped to the "Mould Maker prints" release page
+    const canBig = !!(window.MouldApp && window.MouldApp.ghAsset);
+    const big = files.filter(f => f[2].length > BIG), tree = [];
+    if (big.length && !canBig) throw new Error('This file is too big to send from here. Use Save instead.');
+    const strip = fn => fn.replace(/-\d{8}-\d{4}(?=[-.])/, '');
+    const small = files.filter(f => !big.includes(f));
+    for (let i = 0; i < small.length; i++) {
+      const [fn, , data] = small[i];
+      step(`Uploading ${i + 1} of ${small.length}…`);
+      let blob;
+      try { blob = await api('/git/blobs', { content: b64(data), encoding: 'base64' }); }
+      catch (e) { if (canBig && /too large|too big/i.test(e.message)) { big.push(small[i]); continue; } throw e; }
+      tree.push({ path: dir + '/' + strip(fn), mode: '100644', type: 'blob', sha: blob.sha });
+    }
+    let link = '', zipName = '';
+    if (big.length) {
+      zipName = (clean(name) || 'design') + '-' + big[0][0].replace(/\.[^.]+$/, '') + '.zip';
+      link = await bigUpload(c, big, zipName, step);
+      const page = 'https://github.com/' + c.repo + '/releases/tag/prints';
+      const txt = [`${big.map(f => f[0]).join(', ')} ${big.length === 1 ? 'was' : 'were'} too big for this folder, so ${big.length === 1 ? 'it is' : 'they are'} zipped here:`, link, '',
+        'All big print files: ' + page, '(on the repo page, Releases › Mould Maker prints)'].join('\n') + '\n';
+      const blob = await api('/git/blobs', { content: b64(new TextEncoder().encode(txt)), encoding: 'base64' });
+      tree.push({ path: dir + '/' + strip(big[0][0]).replace(/\.[^.]+$/, '') + '-download-link.txt', mode: '100644', type: 'blob', sha: blob.sha });
     }
     step('Saving on GitHub…');
     const t = await api('/git/trees', { base_tree: head.tree.sha, tree });
     const cm = await api('/git/commits', { message: 'Mould Maker: ' + (name || 'design') + ' files', tree: t.sha, parents: [ref.object.sha] });
     await api('/git/refs/heads/' + encodeURIComponent(br), { sha: cm.sha }, 'PATCH');
-    return `Sent ${files.length} files to GitHub: ${c.repo} › ${dir}`;
+    if (!big.length) return `Sent ${files.length} files to GitHub: ${c.repo} › ${dir}`;
+    return `Sent to GitHub. The big file ${zipName} is on the repo's Releases page, under Mould Maker prints. ${dir} has the notes and a link to it.`;
+  }
+  // big files: staged in the app, zipped and uploaded by the Android side (no size limit there)
+  const BIG = 12e6, waits = {}; let seq = 0;
+  window.__ghAssetStep = (id, t) => { const w = waits[id]; if (w) w.step(t); };
+  window.__ghAssetDone = (id, r) => { const w = waits[id]; if (!w) return; delete waits[id]; r.startsWith('ok:') ? w.ok(r.slice(3)) : w.no(new Error(r.slice(4))); };
+  function bigUpload(c, list, zipName, step) {
+    return new Promise((ok, no) => {
+      const A = window.MouldApp, id = 'a' + (++seq);
+      step('Getting the big file ready…');
+      try {
+        A.reset();
+        for (const [fn, mime, data] of list) { A.begin(fn, mime); for (let i = 0; i < data.length; i += 3 * 1024 * 512) A.chunk(b64(data.subarray(i, i + 3 * 1024 * 512))); A.end(); }
+        waits[id] = { ok, no, step }; A.ghAsset(c.repo, c.token, zipName, id);
+      } catch (e) { delete waits[id]; no(new Error('Could not get the file ready: ' + e.message)); }
+    });
   }
   const ready = () => !!cfg().token;
 
@@ -4201,7 +4246,7 @@ renderColls(); renderYear();
     const repo = inp(c.repo, 'owner/repo'), folder = inp(c.folder, 'prints'), tok = inp('', c.token ? 'Token saved on this phone' : 'Paste token here');
     tok.id = 'ghToken'; tok.style.webkitTextSecurity = 'disc';   // dotted, but not a password box, so no password-manager prompts
     const note = document.createElement('p'); note.className = 'hint';
-    note.textContent = 'Each send puts the files in ' + (clean(c.folder) || 'the repo') + '/<design name>/ as one commit. Same names are replaced; GitHub keeps the old ones in history. The token stays on this phone and is never in backups.';
+    note.textContent = 'Each send puts the files in ' + (clean(c.folder) || 'the repo') + '/<design name>/ as one commit. Same names are replaced; GitHub keeps the old ones in history. Big files, like print plates, go as zips to the repo\'s Releases page, under Mould Maker prints, and the folder gets a link to them. The token stays on this phone and is never in backups.';
     const save = document.createElement('button'); save.className = 'big'; save.textContent = 'Save GitHub settings';
     save.onclick = () => { const n = cfg(); n.repo = repo.value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$|\/$/g, ''); n.folder = folder.value.trim(); if (tok.value.trim()) n.token = tok.value.trim(); put(n); card(); sync(); window.MouldUI && MouldUI.toast('GitHub settings saved'); };
     const forget = document.createElement('button'); forget.className = 'big alt'; forget.textContent = 'Forget token';

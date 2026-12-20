@@ -27,6 +27,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
 import java.io.File
 import java.io.FileOutputStream
+import org.json.JSONObject
 
 /**
  * Mould Maker: formula -> v5b hand press parts (insert, bottom half, post) as STL for the Mars 5.
@@ -92,6 +93,9 @@ class MainActivity : ComponentActivity() {
         })
         Updater.checkSoon(this)
     }
+
+    /** Runs a line of page script on the UI thread (used by background uploads to report back). */
+    fun js(code: String) = runOnUiThread { if (::web.isInitialized) web.evaluateJavascript(code, null) }
 
     fun isNight(): Boolean = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
@@ -205,6 +209,18 @@ class MouldBridge(private val act: MainActivity) {
     private fun mimeFor(name: String, fallback: String): String =
         MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase())
             ?: if (fallback == "model/stl") "application/octet-stream" else fallback
+
+    /** Zips the staged files and puts them on the repo's "Mould Maker prints" pre-release, in the background. Reports via window.__ghAssetStep / __ghAssetDone(id, "ok:<link>" | "err:<why>"). */
+    @JavascriptInterface fun ghAsset(repo: String, token: String, zipName: String, id: String) {
+        val list = files.map { it.first }
+        val zip = File(dir, zipName.replace(Regex("[^A-Za-z0-9._-]"), "_"))
+        val cb = { fn: String, v: String -> act.js("window.$fn&&window.$fn(${JSONObject.quote(id)},${JSONObject.quote(v)})") }
+        Thread {
+            val r = try { "ok:" + GhRelease.upload(repo, token, zip.name, list, zip) { cb("__ghAssetStep", it) } }
+                    catch (e: Exception) { "err:" + (e.message ?: "upload failed") }
+            cb("__ghAssetDone", r)
+        }.start()
+    }
 
     @JavascriptInterface fun share(): String {
         if (files.isEmpty()) return "Nothing to share"

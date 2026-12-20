@@ -2,6 +2,7 @@ name: Mould Maker APK
 
 on:
   push:
+    branches: ['**']   # branches only: the app's "prints" release tag must not start a build
     paths:
       - 'mould-app/**'
       - '.github/workflows/mould-app.yml'
