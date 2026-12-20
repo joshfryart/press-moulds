@@ -5055,6 +5055,26 @@ const FORMATS = {
   sheet: { label: 'Kraft sheet, 3 per 6.5 × 4.5', file: 'kraft-3-per-sheet-6.5x4.5', W: 650, H: 1350, per: 3, pad: 60, kraft: true,
     nameBase: 250, underY: 259, formBase: 316, foot: { logo: 975, brand: 1175, l1: 1219, l2: 1251 } },
 };
+// Phone printing can't pick a 6.5 x 4.5 page, so the same sheet goes on a 5 x 7 in page (a size phones list).
+// The 4.5 x 6.5 card stock goes into the manual feed slot short edge first: the slot centres it side to side and
+// printing starts at the leading edge, so the sheet sits turned upright, centred across, at the top of the page.
+FORMATS.sheet57 = Object.assign({}, FORMATS.sheet, { label: 'Kraft sheet on 5 × 7 page (phone)', file: 'kraft-3-per-sheet-on-5x7-page', on57: true });
+const P57 = { W: 1500, H: 2100, x: 75, y: 0 };   // 5 x 7 in at 300 dpi; the 4.5 x 6.5 stock = 1350 x 1950 px at (75, 0)
+function onPage57(octx, src) {
+  octx.fillStyle = '#FFFFFF'; octx.fillRect(0, 0, P57.W, P57.H);
+  octx.save(); octx.translate(P57.x + src.height, P57.y); octx.rotate(Math.PI / 2); octx.drawImage(src, 0, 0); octx.restore();
+}
+// plain-paper test page: a box 3 mm inside the 4.5 x 6.5 edge and an arrow for the end that feeds first
+function testPage57(octx) {
+  octx.fillStyle = '#FFFFFF'; octx.fillRect(0, 0, P57.W, P57.H);
+  const i = 35, w = 1350, hh = 1950;
+  octx.strokeStyle = '#555'; octx.lineWidth = 3; octx.strokeRect(P57.x + i, P57.y + i, w - 2 * i, hh - 2 * i);
+  octx.fillStyle = '#222'; octx.textAlign = 'center'; octx.font = font('bold', 60);
+  octx.fillText('↑ This end in first', P57.x + w / 2, P57.y + 200);
+  octx.font = font('reg', 44);
+  ['Test on plain paper cut to 4.5 × 6.5 in.', 'The box should sit 3 mm in from every edge.', 'Even gaps all round = the cards will line up.']
+    .forEach((t, k) => octx.fillText(t, P57.x + w / 2, P57.y + 900 + k * 70));
+}
 const INK = { name: '#141210', formula: '#1E1B18', brand: '#141210', small: '#2A2622' };
 const SIZE = { name: 43, formula: 34, brand: 58, small: 25, logoW: 118, bleed: 43, side: 70 };
 const FONT = { bold: '700 %px CardInter', reg: '400 %px CardInter', math: '%px CardStix' };
@@ -5157,15 +5177,27 @@ function pdf(jpegs, W, H) {
   put(`trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
   const out = new Uint8Array(len); let o = 0; for (const c of chunks) { out.set(c, o); o += c.length; } return out;
 }
+async function makeTest57() {
+  await ready;
+  const c = Object.assign(document.createElement('canvas'), { width: P57.W, height: P57.H }); testPage57(c.getContext('2d'));
+  const url = c.toDataURL('image/jpeg', 0.95), bin = atob(url.slice(url.indexOf(',') + 1));
+  const b = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
+  return pdf([b], P57.W, P57.H);
+}
 async function makeFile(moulds) {
   await ready;
   const f = FORMATS[fmt], cv = document.createElement('canvas'); cv.width = f.W * (f.per || 1); cv.height = f.H;
   const ctx = cv.getContext('2d'), jpegs = [];
-  const jpeg = () => { const url = cv.toDataURL('image/jpeg', 0.95), bin = atob(url.slice(url.indexOf(',') + 1));
+  const jpeg = (c = cv) => { const url = c.toDataURL('image/jpeg', 0.95), bin = atob(url.slice(url.indexOf(',') + 1));
     const b = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i); return b; };
   if (f.per) {
-    for (let i = 0; i < moulds.length; i += f.per) { drawSheet(ctx, f, moulds.slice(i, i + f.per).map(cardText)); jpegs.push(jpeg()); }
-    return pdf(jpegs, cv.width, cv.height);
+    const out = f.on57 ? Object.assign(document.createElement('canvas'), { width: P57.W, height: P57.H }) : cv;
+    for (let i = 0; i < moulds.length; i += f.per) {
+      drawSheet(ctx, f, moulds.slice(i, i + f.per).map(cardText));
+      if (f.on57) onPage57(out.getContext('2d'), cv);
+      jpegs.push(jpeg(out));
+    }
+    return pdf(jpegs, out.width, out.height);
   }
   const seen = new Map();                 // the same mould twice (one card per piece) draws once
   for (const m of moulds) {
@@ -5231,11 +5263,15 @@ function render() {
   });
   host.replaceChildren(h('h2', {}, 'Pendant cards'),
     h('p', { class: 'hint' }, 'Print file for the card each pendant goes on: name and formula on top, JoshFry.art on the bottom. Set the card formula under Edit.'),
-    fchips, FORMATS[fmt].per ? h('p', { class: 'hint' }, 'Kraft sheet: set the printer to a custom 6.5 × 4.5 in paper, feed it sideways, print at 100% (Actual size). Cut on the dotted lines. Three cards per sheet.') : null, cv, ...(list.length ? rows : [h('p', { class: 'hint' }, 'Save a mould first.')]), btn, all);
+    fchips, FORMATS[fmt].on57 ? h('p', { class: 'hint' }, 'Printing from the phone: paper size 5 × 7 in, scale 100% (Actual size), media type Thick. Put one 4.5 × 6.5 sheet in the manual feed slot, short edge first, printing side up, guides snug. Print the test page on plain paper cut to 4.5 × 6.5 first. Cut on the dotted lines.')
+      : FORMATS[fmt].per ? h('p', { class: 'hint' }, 'Kraft sheet: set the printer to a custom 6.5 × 4.5 in paper, feed it sideways, print at 100% (Actual size). Cut on the dotted lines. Three cards per sheet.') : null,
+    FORMATS[fmt].on57 ? h('button', { class: 'chip', id: 'cardTest57', onclick: async () => {
+      try { const msg = UI.sendFiles([['card-test-page-5x7.pdf', 'application/pdf', await makeTest57()]], false); UI.toast(msg || 'Saved'); } catch (e) { UI.toast('Could not make the test page: ' + e.message); } } }, 'Test page (plain paper)') : null,
+    cv, ...(list.length ? rows : [h('p', { class: 'hint' }, 'Save a mould first.')]), btn, all);
   label(); allLabel(); preview(cv, chosen());
 }
 function pick(id) { picked.clear(); picked.add(id); render(); const c = $('#libCards'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
-window.MouldCards = { render, pick, makeFile, drawCard, FORMATS };
+window.MouldCards = { render, pick, makeFile, makeTest57, drawCard, FORMATS };
 render();
 })();
 

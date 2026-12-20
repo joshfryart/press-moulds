@@ -89,9 +89,10 @@ await p.click('#libList .chip:text-is("Save changes")');
 await p.waitForTimeout(800);
 if ((await p.textContent('#libCards')).includes('[object')) errs.push('cards list shows [object]');
 await p.locator('#libCards').screenshot({ path: process.argv[3] + '/7-cards.png' });
-for (const k of ['tag', 'flat', 'sheet']) {
+for (const k of ['tag', 'flat', 'sheet', 'sheet57']) {
   if (k === 'flat') { await p.click('#libCards .chip:has-text("Flat")'); await p.waitForTimeout(500); }
-  if (k === 'sheet') { await p.click('#libCards .chip:has-text("Kraft sheet")'); await p.waitForTimeout(800); await p.locator('#libCards').screenshot({ path: process.argv[3] + '/7b-kraft-sheet.png' }); }
+  if (k === 'sheet') { await p.click('#libCards .chip:text-is("Kraft sheet, 3 per 6.5 × 4.5")'); await p.waitForTimeout(800); await p.locator('#libCards').screenshot({ path: process.argv[3] + '/7b-kraft-sheet.png' }); }
+  if (k === 'sheet57') { await p.click('#libCards .chip:has-text("5 × 7 page")'); await p.waitForTimeout(800); await p.locator('#libCards').screenshot({ path: process.argv[3] + '/7c-kraft-5x7.png' }); }
   const wait = p.waitForEvent('download', { timeout: 60000 });
   await p.click('#libCards button.big');
   const d = await wait; await d.saveAs(process.argv[3] + '/card-' + k + '.pdf');
@@ -101,6 +102,15 @@ for (const k of ['tag', 'flat', 'sheet']) {
     const mb = (pdfTxt.match(/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/) || []).slice(1).join('x');
     console.log('kraft sheet page:', mb, 'pt');
     if (mb !== '468.00x324.00' || !/kraft-3-per-sheet-6\.5x4\.5/.test(d.suggestedFilename())) errs.push('kraft sheet wrong: ' + mb);
+  }
+  if (k === 'sheet57') {
+    const pdfTxt = (await import('fs')).readFileSync(process.argv[3] + '/card-sheet57.pdf').toString('latin1');
+    const mb = (pdfTxt.match(/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/) || []).slice(1).join('x');
+    console.log('kraft on 5x7 page:', mb, 'pt', d.suggestedFilename());
+    if (mb !== '360.00x504.00' || !/on-5x7-page/.test(d.suggestedFilename())) errs.push('kraft on 5x7 page wrong: ' + mb);
+    const tw = p.waitForEvent('download', { timeout: 60000 }); await p.click('#cardTest57');
+    const td = await tw; await td.saveAs(process.argv[3] + '/card-test-5x7.pdf'); console.log('test page:', td.suggestedFilename());
+    await p.click('#libCards .chip:text-is("Kraft sheet, 3 per 6.5 × 4.5")'); await p.waitForTimeout(300);
   }
 }
 // Make: press 6 good + 1 reject, log a good insert print; then add a photo to the mould
