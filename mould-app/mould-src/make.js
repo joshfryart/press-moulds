@@ -6,6 +6,26 @@ const L = window.MouldLib, UI = window.MouldUI;
 const { h, chip, twoTap, stepper, field, byId, today, uid } = L.kit;
 const $ = s => document.querySelector(s);
 const RESULTS = ['Good', 'Needs fix', 'Failed'];
+// how the clay came out of the mould: rated on each press; styles that stick drop out of Random
+const REL = [['clean', 'Clean'], ['some', 'Some sticking'], ['stuck', 'Stuck or tore']];
+const relName = k => (REL.find(r => r[0] === k) || [0, ''])[1];
+const RSCORE = { clean: 1, some: -1, stuck: -2 };
+function relStats(DB) {             // per mould and per formula style: counts and a score
+  const per = new Map(), sty = new Map(), RND = window.MouldRandom;
+  for (const p of DB.presses) {
+    if (!p.release) continue;
+    const m = byId(p.mouldId), t = m ? ((m.state && m.state.text) || m.text) : '';
+    const a = per.get(p.mouldId) || { name: m ? m.name : p.name, clean: 0, some: 0, stuck: 0, score: 0 }; a[p.release]++; a.score += RSCORE[p.release]; per.set(p.mouldId, a);
+    if (t && RND) { const k = RND.sig(t); sty.set(k, (sty.get(k) || 0) + RSCORE[p.release]); }
+  }
+  return { per, sty };
+}
+function setSkip(DB) {
+  const RND = window.MouldRandom; if (!RND || !RND.setSkip) return 0;
+  const bad = new Set([...relStats(DB).sty].filter(([, v]) => v < 0).map(([k]) => k));
+  RND.setSkip(bad.size ? t => bad.has(RND.sig(t)) : null);
+  return bad.size;
+}
 const ml = v => (Math.round((+v || 0) * 10) / 10) + ' ml';
 const hint = t => h('p', { class: 'hint' }, t);
 const byDate = (a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id);
@@ -23,22 +43,32 @@ function renderPress() {
   host.replaceChildren(h('h2', {}, 'Pressed pieces'), hint('Good pieces go into stock. Rejects are counted, so you can see which moulds give trouble.'));
   if (!DB.moulds.length) { host.append(hint('Save a mould in Moulds first.')); return; }
   const sel = mouldSelect(DB, pr.mouldId), date = h('input', { type: 'date', value: today() }), note = h('input', { placeholder: 'Note (optional)' });
-  let good = pr.good, bad = pr.bad;
+  let good = pr.good, bad = pr.bad, rel = '';
+  const relRow = h('div', { class: 'chips' }, REL.map(([k, t]) => { const b = chip(t, () => { rel = rel === k ? '' : k; relRow.querySelectorAll('.chip').forEach((x, i) => x.classList.toggle('on', REL[i][0] === rel)); }); return b; }));
   host.append(h('div', { class: 'ed' }, field('Mould', sel),
     h('div', { class: 'two' }, field('Good', stepper(() => good, v => { good = v; })), field('Rejects', stepper(() => bad, v => { bad = v; }))),
+    field('How it came out of the mould (optional)', relRow),
     field('Date', date), note,
     h('div', { class: 'btns' }, chip('Add to stock', () => {
       const m = byId(sel.value); if (!m) { UI.toast('Pick a mould'); return; }
       if (!good && !bad) { UI.toast('Nothing to add'); return; }
-      DB.presses.push({ id: uid(), date: date.value || today(), mouldId: m.id, name: m.name, good, bad, note: note.value.trim() });
+      DB.presses.push(Object.assign({ id: uid(), date: date.value || today(), mouldId: m.id, name: m.name, good, bad, note: note.value.trim() }, rel ? { release: rel } : {}));
       m.stock += good; m.updated = Date.now(); pr = { mouldId: m.id, good, bad: 0 };
       L.save(); L.renderAll(); UI.toast(`Added ${good} ${m.name} to stock. ${m.stock} now.`);
     }, 'on'))));
+  const nSkip = setSkip(DB), { per } = relStats(DB);
+  if (per.size) {
+    host.append(h('div', { class: 'lbl', style: 'margin-top:12px' }, 'How moulds release'));
+    for (const a of [...per.values()].sort((x, y) => x.score - y.score)) host.append(h('div', { class: 'item' }, h('div', { class: 'head' },
+      h('div', { class: 't' }, h('div', {}, a.name), h('small', {}, REL.filter(([k]) => a[k]).map(([k, t]) => `${a[k]} ${t.toLowerCase()}`).join(' · '))),
+      h('span', { class: 'badge' + (a.score < 0 ? ' low' : '') }, a.score < 0 ? 'Sticks' : 'Releases'))));
+    if (nSkip) host.append(hint(`Random now skips ${nSkip} pattern style${nSkip === 1 ? '' : 's'} that stuck.`));
+  }
   const list = DB.presses.slice().sort(byDate).slice(0, 30);
   if (list.length) host.append(h('div', { class: 'lbl', style: 'margin-top:12px' }, 'Recent'));
   for (const p of list) {
     host.append(h('div', { class: 'item' }, h('div', { class: 'head' },
-      h('div', { class: 't' }, h('div', {}, `${p.good} good${p.bad ? `, ${p.bad} reject${p.bad === 1 ? '' : 's'}` : ''} · ${p.name}`), h('small', {}, p.date + (p.note ? ' · ' + p.note : ''))),
+      h('div', { class: 't' }, h('div', {}, `${p.good} good${p.bad ? `, ${p.bad} reject${p.bad === 1 ? '' : 's'}` : ''} · ${p.name}`), h('small', {}, p.date + (p.release ? ' · ' + relName(p.release).toLowerCase() : '') + (p.note ? ' · ' + p.note : ''))),
       twoTap('Delete', () => {
         const m = byId(p.mouldId); if (m) m.stock = Math.max(0, m.stock - p.good);
         DB.presses = DB.presses.filter(x => x.id !== p.id); L.save(); L.renderAll(); UI.toast('Deleted. Stock taken back off.');

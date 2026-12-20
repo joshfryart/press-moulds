@@ -82,17 +82,21 @@ const FAM = [
 ];
 const TOTAL = FAM.reduce((s, [w]) => s + w, 0);
 
+// pattern style of a formula: its text with the numbers taken out, so "r = a*cos(5 theta)" and "r = a*cos(7 theta)" match
+const sig = t => String(t || '').replace(/\s+/g, '').replace(/-?\d+(\.\d+)?/g, '#');
+let skip = null;                          // set by Make: styles whose pressed pieces stuck or tore
 function randomFormula() {
-  for (;;) {
+  for (let tries = 0; ; tries++) {
     let r = u32() * TOTAL, fam = FAM[0][1];
     for (const [w, g] of FAM) { if ((r -= w) < 0) { fam = g; break; } }
     const out = fam();
     if (!out) continue;
     const [text, params, dom] = out;
+    if (skip && tries < 60 && skip(text)) continue;
     const P = {}; for (const k in params) P[k] = +params[k];
     const D = {}; if (dom) for (const k in dom) D[k] = dom[k].map(Number);
     return { text, params: P, domain: dom ? D : null };
   }
 }
-G.MouldRandom = { randomFormula, families: FAM.length };
+G.MouldRandom = { randomFormula, families: FAM.length, sig, setSkip: f => { skip = f; } };
 })(typeof window !== 'undefined' ? window : globalThis);

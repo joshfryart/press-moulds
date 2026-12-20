@@ -101,7 +101,10 @@ for (const k of ['tag', 'flat', 'sheet']) {
 // Make: press 6 good + 1 reject, log a good insert print; then add a photo to the mould
 await p.click('#nav button[data-nav="make"]');
 const rej = p.locator('#makePress .step').nth(1).locator('button[aria-label="More"]'); await rej.click();
+await p.click('#makePress .chip:text-is("Stuck or tore")');
 await p.click('#makePress .chip:text-is("Add to stock")');
+{ const t = await p.textContent('#makePress'); console.log('release notes:', /How moulds release/.test(t), /Sticks/.test(t), (t.match(/Random now skips \d+/) || [''])[0]);
+  if (!/Random now skips 1 pattern style/.test(t)) errs.push('press release rating not used'); }
 await p.waitForTimeout(300);
 await p.click('#makePrint .chip:text-is("Log print")');
 await p.waitForTimeout(500);
@@ -138,7 +141,7 @@ await p.locator('#libList').screenshot({ path: process.argv[3] + '/9-photo.png' 
 const db2 = await p.evaluate(() => JSON.parse(localStorage.getItem('mould.db')));
 const m2 = db2.moulds[0];
 console.log('make:', `stock ${m2.stock}, printed ${m2.inserts}, presses ${db2.presses.length}, prints ${db2.prints.length}, ml ${m2.ml}, clay ${m2.clay_g}`);
-if (m2.stock !== 7 || m2.inserts !== 1 || db2.presses.length !== 1 || db2.presses[0].bad !== 1 || db2.prints.length !== 1) errs.push('make page check failed');
+if (m2.stock !== 7 || m2.inserts !== 1 || db2.presses.length !== 1 || db2.presses[0].bad !== 1 || db2.presses[0].release !== 'stuck' || db2.prints.length !== 1) errs.push('make page check failed');
 // Money: set costs, import a sales file twice (second time adds nothing)
 await p.click('#nav button[data-nav="shop"]');
 await p.click('#shopCosts summary');
