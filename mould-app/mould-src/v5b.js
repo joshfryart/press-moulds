@@ -333,35 +333,37 @@ function relief(smp, g, opt, inside) {
     const lo = pctl(zs, 1), hi = pctl(zs, 99);
     for (let i = 0; i < ks.length; i++) r[ks[i]] = hi > lo ? Math.min(Math.max((zs[i] - lo) / (hi - lo), 0), 1) : 0.5;
   } else {
-    const dep0 = smp.depths || null;
-    const lines = (smp.lines || []).map((L, i) => { const n = L.filter(p => isFinite(p[0]) && isFinite(p[1])); n.d = dep0 ? +dep0[i] || 1 : 1; return n; }).filter(L => L.length >= 2);
+    const dep0 = smp.depths || null, wid0 = smp.widths || null;   // per-line depth and width (x line_mm)
+    const lines = (smp.lines || []).map((L, i) => { const n = L.filter(p => isFinite(p[0]) && isFinite(p[1])); n.d = dep0 ? +dep0[i] || 1 : 1; n.w = wid0 ? +wid0[i] || 1 : 1; return n; }).filter(L => L.length >= 2);
     if (!lines.length) throw new Error('nothing to draw in this range');
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const L of lines) for (const p of L) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
     const c = [(x0 + x1) / 2, (y0 + y1) / 2], half = Math.max(x1 - c[0], y1 - c[1]) || 1;
     const w = opt.line_mm / s, k = (1 - w / 2) / half, hw = w / 2 * s;   // hw: half line width in mm (tool frame)
     // pattern unit frame -> tool frame (rotation + mirror are isometries, so distances scale by s)
-    const toTool = (U_, V_) => { const u = opt.mirror ? -U_ : U_; return [ox + s * (u * ca + V_ * sa), oy + s * (-u * sa + V_ * ca)]; };
+    const toTool = smp.mm ? (U_, V_) => [U_, V_]   // smp.mm: lines already in tool mm (test strip), no fit, turn or move
+      : (U_, V_) => { const u = opt.mirror ? -U_ : U_; return [ox + s * (u * ca + V_ * sa), oy + s * (-u * sa + V_ * ca)]; };
+    const unit = smp.mm ? p => [p[0], p[1]] : p => [(p[0] - c[0]) * k, (p[1] - c[1]) * k];
     // one distance map per depth (raised 1, raised low 0.5, carved in < 0): raised lines take the highest, carved lines cut into them
     const groups = new Map(); for (const L of lines) { if (!groups.has(L.d)) groups.set(L.d, []); groups.get(L.d).push(L); }
     const pos = new Float64Array(g.N), neg = new Float64Array(g.N);
     for (const [dep, GL] of groups) {
     const D = new Float64Array(g.N).fill(Infinity);
     for (const L of GL) {
-      const Q = L.map(p => toTool((p[0] - c[0]) * k, (p[1] - c[1]) * k));
+      const Q = L.map(p => toTool(...unit(p))), hl = hw * L.w;
       for (let i = 0; i < Q.length - 1; i++) {
         const [ax, ay] = Q[i], [bx_, by] = Q[i + 1], ex = bx_ - ax, ey = by - ay, ll = ex * ex + ey * ey;
-        const c0 = Math.max(0, Math.floor((Math.min(ax, bx_) - hw + g.cx) / g.px)), c1 = Math.min(g.nx - 1, Math.ceil((Math.max(ax, bx_) + hw + g.cx) / g.px));
-        const r0 = Math.max(0, Math.floor((Math.min(ay, by) - hw + g.cy) / g.px)), r1 = Math.min(g.ny - 1, Math.ceil((Math.max(ay, by) + hw + g.cy) / g.px));
+        const c0 = Math.max(0, Math.floor((Math.min(ax, bx_) - hl + g.cx) / g.px)), c1 = Math.min(g.nx - 1, Math.ceil((Math.max(ax, bx_) + hl + g.cx) / g.px));
+        const r0 = Math.max(0, Math.floor((Math.min(ay, by) - hl + g.cy) / g.px)), r1 = Math.min(g.ny - 1, Math.ceil((Math.max(ay, by) + hl + g.cy) / g.px));
         for (let rr = r0; rr <= r1; rr++) for (let cc = c0; cc <= c1; cc++) {
           const q = rr * g.nx + cc, px_ = g.X[q] - ax, py = g.Y[q] - ay;
           const t = ll > 0 ? Math.min(Math.max((px_ * ex + py * ey) / ll, 0), 1) : 0;
-          const dd = Math.hypot(px_ - t * ex, py - t * ey);
+          const dd = Math.hypot(px_ - t * ex, py - t * ey) / hl;   // in half-widths
           if (dd < D[q]) D[q] = dd;
         }
       }
     }
-    for (let q = 0; q < g.N; q++) if (inside[q]) { const d = Math.min(D[q], 2 * hw), v = dep * Math.sqrt(Math.max(0, 1 - (d / hw) ** 2)); if (v > pos[q]) pos[q] = v; if (v < neg[q]) neg[q] = v; }
+    for (let q = 0; q < g.N; q++) if (inside[q]) { const d = Math.min(D[q], 2), v = dep * Math.sqrt(Math.max(0, 1 - d * d)); if (v > pos[q]) pos[q] = v; if (v < neg[q]) neg[q] = v; }
     }
     for (let q = 0; q < g.N; q++) if (inside[q]) r[q] = pos[q] + neg[q];
   }

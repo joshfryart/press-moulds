@@ -30,7 +30,10 @@ const EXAMPLES = [
   ['Disc web', 'sin(3.5 atanh(min(sqrt(x^2 + y^2), 0.95))) sin(6 atan2(y, x)) = 0', {}, { x: [-1, 1], y: [-1, 1] }],
   ['Star lattice', 'sin(x) sin(0.5 x + 0.866 y) sin(0.5 x - 0.866 y) = 0', {}, { x: [-9, 9], y: [-9, 9] }],
 ];
-const CLAYS = { 'Polymer clay': 1.35, 'Earthenware': 1.7 };
+// clay types are edited on Make (bake.js keeps them in the saved data); before that loads, these two stand in
+const CLAY0 = [{ name: 'Polymer clay', dens: 1.35 }, { name: 'Earthenware', dens: 1.7 }];
+const clayList = () => (window.MouldBake && window.MouldBake.clays()) || CLAY0;
+const clayDens = n => { const L = clayList(); return +(L.find(c => c.name === n) || L[0]).dens || 1.35; };
 const COL = { insert: [1, 0.79, 0.16], half: [0.62, 0.58, 0.95], post: [0.37, 0.83, 0.91], piece: [0.96, 0.78, 0.6] };
 
 const DEF = { text: EXAMPLES[0][1], params: Object.assign({}, EXAMPLES[0][2]), domain: {}, page: 'design', view: 'piece',
@@ -122,7 +125,8 @@ function buildShapeUI() {
 function buildClayUI() {
   const host = $('#clayCard'); host.innerHTML = '';
   const ch = document.createElement('div'); ch.className = 'chips'; ch.style.margin = '10px 0 0';
-  for (const k of Object.keys(CLAYS)) {
+  const names = clayList().map(c => c.name); if (!names.includes(S.clay)) S.clay = names[0];
+  for (const k of names) {
     const b = document.createElement('button'); b.className = 'chip' + (S.clay === k ? ' on' : ''); b.textContent = k;
     b.onclick = () => { S.clay = k; buildClayUI(); showInfo(); persist(); }; ch.appendChild(b);
   }
@@ -526,7 +530,7 @@ function show() {
 }
 
 function clayOf(info) {
-  const v = info.clay_cm3 * 1000 * (1 + S.extra / 100), g = v / 1000 * CLAYS[S.clay];
+  const v = info.clay_cm3 * 1000 * (1 + S.extra / 100), g = v / 1000 * clayDens(S.clay);
   return { g, d: Math.cbrt(6 * v / Math.PI) };
 }
 function sizeOf(field) {         // pendant width and height in mm
@@ -776,6 +780,8 @@ function sendFiles(files, share) {          // files: [[name, mime, Uint8Array]]
   return (share === 'backup' ? A.saveBackup() : share ? A.share() : A.save()) || '';
 }
 window.MouldUI = {
+  renameClay: (a, b) => { if (S.clay === a) { S.clay = b; persist(); } },
+  clayUI: () => { buildClayUI(); if (last) showInfo(); },
   ptype: st => ptypeOf(st), PTYPES,
   state: () => { const st = JSON.parse(JSON.stringify(S)); delete st.page; delete st.view; return st; },
   apply: st => {

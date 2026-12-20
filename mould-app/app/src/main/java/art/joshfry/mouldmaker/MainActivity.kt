@@ -38,6 +38,13 @@ class MainActivity : ComponentActivity() {
     private var pending: ValueCallback<Array<Uri>>? = null
     private var photo: File? = null
 
+    // Bake timer: ask once to show notifications (Android 13+), so the alarm can ring when the app is closed
+    private val notifAsk = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    fun askNotify() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            runOnUiThread { try { notifAsk.launch(android.Manifest.permission.POST_NOTIFICATIONS) } catch (e: Exception) { } }
+    }
+
     // File picker for "Restore from a backup"; for a mould photo it also offers the camera
     private val pick = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val cb = pending; pending = null
@@ -120,6 +127,9 @@ class MainActivity : ComponentActivity() {
 /** Files come in as base64 chunks; save() copies them to Downloads/Mould Maker, share() opens the share sheet. */
 class MouldBridge(private val act: MainActivity) {
     @JavascriptInterface fun isNight(): Boolean = act.isNight()
+    /** Bake timer alarm at epoch ms; returns "exact" or "close". */
+    @JavascriptInterface fun bakeAlarm(at: Double, text: String): String { act.askNotify(); return BakeAlarm.set(act, at.toLong(), text) }
+    @JavascriptInterface fun bakeCancel() { BakeAlarm.cancel(act) }
     @JavascriptInterface fun setBars(dark: Boolean) { act.runOnUiThread { act.setBars(dark) } }
 
     private val root = File(act.cacheDir, "mould")

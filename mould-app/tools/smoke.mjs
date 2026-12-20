@@ -106,6 +106,27 @@ await p.waitForTimeout(300);
 await p.click('#makePrint .chip:text-is("Log print")');
 await p.waitForTimeout(500);
 await p.screenshot({ path: process.argv[3] + '/8-make.png', fullPage: true });
+// Bake timer: 7 mm polymer clay = 18 min; start, stop; add a clay type and see it on Design
+{ const bl = await p.locator('#makeBake p.hint').first().textContent();
+  console.log('bake line:', bl);
+  if (!/275°F for 18 min/.test(bl)) errs.push('bake line wrong: ' + bl);
+  await p.click('#makeBake .chip:text-is("Start timer")'); await p.waitForTimeout(1200);
+  const left = await p.locator('#bakeLeft').textContent(); console.log('bake left:', left);
+  if (!/^1[78]:\d\d$/.test(left)) errs.push('timer not running: ' + left);
+  await p.click('#makeBake .chip:text-is("Stop timer")'); await p.click('#makeBake .chip:text-is("Tap again")');
+  await p.click('#makeBake .chip:text-is("Add clay")');
+  await p.locator('#makeBake .ed').last().locator('input').nth(0).fill('Sculpey Souffle');
+  await p.locator('#makeBake .ed').last().locator('input').nth(2).fill('30');
+  await p.locator('#makeBake .ed').last().locator('.chip:text-is("Save")').click();
+  await p.waitForTimeout(300);
+  const db = await p.evaluate(() => JSON.parse(localStorage.getItem('mould.db')));
+  console.log('clays:', db.clays.map(c => `${c.name} ${c.temp}${c.unit} ${c.min6}/6mm ${c.dens}`).join('; '));
+  if (db.clays.length !== 3 || !db.clays.some(c => c.name === 'Sculpey Souffle' && c.min6 === 30)) errs.push('clay type not added');
+  await p.screenshot({ path: process.argv[3] + '/8b-bake.png', fullPage: true });
+  await p.click('#nav button[data-nav="design"]').catch(() => {});
+  const chips = await p.locator('#clayCard .chip').allTextContents(); console.log('design clay chips:', chips.join(', '));
+  if (!chips.includes('Sculpey Souffle')) errs.push('new clay not on Design');
+  await p.click('#nav button[data-nav="make"]'); }
 await p.click('#nav button[data-nav="library"]');
 await p.click('#libList .chip:text-is("Edit")');
 const fc = p.waitForEvent('filechooser');
