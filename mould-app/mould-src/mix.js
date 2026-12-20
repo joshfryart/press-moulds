@@ -1,77 +1,210 @@
-// Mix: up to 3 designs on one pendant. Layer 1 is the main formula (whole front); st.layers holds up to 2 more,
-// each with its own formula, a window (whole, circle, oval, top half, bottom half), size, pattern zoom, place and turn.
-// Everything is put in one unit frame ([-1,1], the same frame the relief uses), upper layers clear room under them,
-// and the joined lines go to the engine as one design.
+// Mix: up to 3 designs on one pendant. Layer 1 is the main formula (whole front); st.layers holds up to 2 more.
+// A layer shows in a window (whole, circle, oval, halves, band) or fades into layer 1 (morph or dashes).
+// Everything lives in one unit frame ([-1,1], the same frame the relief uses). Fades join layer 1 first, windows
+// sit on top in order, upper windows clear room under them. Bake turns the mix into one fixed set of lines (st.baked).
 (function (G) {
   const C = G.MouldCore;
-  const WINS = [['all', 'Whole'], ['circle', 'Circle'], ['oval', 'Oval'], ['top', 'Top half'], ['bottom', 'Bottom half']];
+  const WINS = [['all', 'Whole'], ['circle', 'Circle'], ['oval', 'Oval'], ['top', 'Top half'], ['bottom', 'Bottom half'],
+    ['left', 'Left half'], ['right', 'Right half'], ['band', 'Band'], ['fade', 'Fade in']];
+  const DIRS = [['tb', 'Top to bottom'], ['lr', 'Left to right'], ['in', 'Middle out'], ['out', 'Edge in']];
   const MAX = 2;            // extra layers (3 with the main one)
   const GAP = 0.06;         // room cleared round an upper layer (unit frame, about 0.7 mm)
-  const newLayer = (name, text, params, domain) => ({ name: name || 'Layer', text, params: Object.assign({}, params || {}), domain: domain || null,
-    win: 'circle', size: 35, zoom: 60, x: 0, y: 0, turn: 0, ring: true, gap: true });
+  const DASH = 0.07;        // dash fade step (unit frame, about 0.9 mm)
+  const newLayer = (name, text, params, domain, lines) => Object.assign({ name: name || 'Layer', text, params: Object.assign({}, params || {}), domain: domain || null,
+    win: 'circle', size: 35, zoom: 60, x: 0, y: 0, turn: 0, ring: true, gap: true, dir: 'tb', soft: 50, blend: 'morph' }, lines ? { lines } : {});
   const has = st => !!(st && Array.isArray(st.layers) && st.layers.length);
+  const baked = st => !!(st && st.baked && Array.isArray(st.baked.lines) && st.baked.lines.length);
+  const own = st => has(st) || baked(st);       // MIX draws it (and does the turn itself)
   const fin = L => L.map(l => l.filter(p => isFinite(p[0]) && isFinite(p[1]))).filter(l => l.length > 1);
-  function unit(L) {        // bbox -> [-1,1], like the relief does for a single design
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+  function frameOf(L) {      // bbox -> centre and half size (the relief's own normalising)
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const l of L) for (const p of l) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
-    const c = [(x0 + x1) / 2, (y0 + y1) / 2], h = Math.max(x1 - c[0], y1 - c[1]) || 1;
-    return L.map(l => l.map(p => [(p[0] - c[0]) / h, (p[1] - c[1]) / h]));
+    if (!isFinite(x0)) return { c: [0, 0], h: 1 };
+    const c = [(x0 + x1) / 2, (y0 + y1) / 2]; return { c, h: Math.max(x1 - c[0], y1 - c[1]) || 1 };
   }
+  function unit(L, f) { f = f || frameOf(L); return L.map(l => l.map(p => [(p[0] - f.c[0]) / f.h, (p[1] - f.c[1]) / f.h])); }
   const place = (L, s, deg, dx, dy) => { const a = deg * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
     return L.map(l => l.map(([x, y]) => [s * (x * ca - y * sa) + dx, s * (x * sa + y * ca) + dy])); };
   // window of a layer in the unit frame
   function win(Ly) {
     const r = Math.max(0.05, (+Ly.size || 35) / 100), cx = (+Ly.x || 0) / 100, cy = (+Ly.y || 0) / 100;
-    if (Ly.win === 'circle') return { t: 'circle', cx, cy, rx: r, ry: r };
-    if (Ly.win === 'oval') return { t: 'oval', cx, cy, rx: r * 1.35, ry: r * 0.75 };
-    if (Ly.win === 'top') return { t: 'top', cy };
-    if (Ly.win === 'bottom') return { t: 'bottom', cy };
-    return { t: 'all' };
+    switch (Ly.win) {
+      case 'circle': return { t: 'circle', cx, cy, rx: r, ry: r };
+      case 'oval': return { t: 'oval', cx, cy, rx: r * 1.35, ry: r * 0.75 };
+      case 'top': case 'bottom': return { t: Ly.win, cy };
+      case 'left': case 'right': return { t: Ly.win, cx };
+      case 'band': return { t: 'band', cy, h: r * 0.6 };
+      case 'fade': return { t: 'fade' };
+      default: return { t: 'all' };
+    }
   }
-  const inWin = (w, x, y, g = 0) => w.t === 'all' ? true : w.t === 'top' ? y >= w.cy - g : w.t === 'bottom' ? y <= w.cy + g
-    : ((x - w.cx) / (w.rx + g)) ** 2 + ((y - w.cy) / (w.ry + g)) ** 2 <= 1;
+  // where a layer's pattern is centred
+  function centre(Ly, w) {
+    const x = (+Ly.x || 0) / 100, y = (+Ly.y || 0) / 100;
+    switch (w.t) {
+      case 'all': return [x, y];
+      case 'circle': case 'oval': return [w.cx, w.cy];
+      case 'top': case 'bottom': return [x, 0];
+      case 'band': return [x, w.cy];
+      case 'left': case 'right': return [0, y];
+      default: return [0, 0];
+    }
+  }
+  const inWin = (w, x, y, g = 0) => {
+    switch (w.t) {
+      case 'all': case 'fade': return true;
+      case 'top': return y >= w.cy - g; case 'bottom': return y <= w.cy + g;
+      case 'left': return x <= w.cx + g; case 'right': return x >= w.cx - g;
+      case 'band': return Math.abs(y - w.cy) <= w.h + g;
+      default: return ((x - w.cx) / (w.rx + g)) ** 2 + ((y - w.cy) / (w.ry + g)) ** 2 <= 1;
+    }
+  };
   function ringOf(w) {
     if (w.t === 'top' || w.t === 'bottom') return [[[-1, w.cy], [1, w.cy]]];
-    if (w.t === 'all') return [];
+    if (w.t === 'left' || w.t === 'right') return [[[w.cx, -1], [w.cx, 1]]];
+    if (w.t === 'band') return [[[-1, w.cy + w.h], [1, w.cy + w.h]], [[-1, w.cy - w.h], [1, w.cy - w.h]]];
+    if (w.t === 'all' || w.t === 'fade') return [];
     const P = []; for (let i = 0; i <= 160; i++) { const a = i / 160 * 2 * Math.PI; P.push([w.cx + w.rx * Math.cos(a), w.cy + w.ry * Math.sin(a)]); }
     return [P];
+  }
+  // fade weight of a layer at a point: 0 = layer 1 only, 1 = this layer only
+  function fadeT(Ly, x, y) {
+    const w = clamp((+Ly.soft || 50) / 100, 0.04, 1) * 2, cx = (+Ly.x || 0) / 100, cy = (+Ly.y || 0) / 100, R = Math.max(0.02, (+Ly.size || 35) / 100);
+    switch (Ly.dir) {
+      case 'lr': return smooth((x - cx) / w + 0.5);
+      case 'in': return 1 - smooth((Math.hypot(x - cx, y - cy) - R) / w + 0.5);
+      case 'out': return smooth((Math.hypot(x - cx, y - cy) - R) / w + 0.5);
+      default: return smooth((cy - y) / w + 0.5);     // top to bottom
+    }
   }
   function cut(L, keep) {   // split lines where keep() turns false
     const out = [];
     for (const l of L) { let cur = []; for (const p of l) { if (keep(p[0], p[1])) cur.push(p); else { if (cur.length > 1) out.push(cur); cur = []; } } if (cur.length > 1) out.push(cur); }
     return out;
   }
-  function sampleOne(text, params, dom, n) {
-    const sp = C.parse(text || '');
-    if (sp.kind === 'surface') throw new Error('a z = design can\'t be a layer: pick a line design');
-    return C.sample(sp, params || {}, dom || undefined, n);
+  const hash = n => { const s = Math.sin(n * 12.9898 + 78.233) * 43758.5453; return s - Math.floor(s); };
+  function dash(L, frac, seed) {   // keep each DASH-long step with chance frac() at its start: a stipple fade
+    const out = [];
+    L.forEach((l, li) => {
+      let cur = [], s = 0, k = -1, keep = false;
+      for (let i = 0; i < l.length; i++) {
+        if (i) s += Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]);
+        const kk = Math.floor(s / DASH);
+        if (kk !== k) { k = kk; const f = frac(l[i][0], l[i][1]); keep = f >= 0.999 || (f > 0.001 && f > hash(k * 7.13 + li * 131.7 + seed * 977.1)); }
+        if (keep) cur.push(l[i]); else { if (cur.length > 1) out.push(cur); cur = []; }
+      }
+      if (cur.length > 1) out.push(cur);
+    });
+    return out;
   }
-  // st -> sampled design ready for the engine. With layers, the main turn is done here (send rotate 0 to the engine)
+  // one design, sampled and put in the unit frame. For an x, y formula it also keeps a field (value / slope) at frame points
+  function part(text, params, dom, n, lines, z, deg, dx, dy) {
+    if (lines) return { L: place(fin(lines), z, deg, dx, dy), f: null, warnings: [] };
+    const sp = C.parse(text || '');
+    if (sp.kind === 'surface') throw new Error('a z = design can\'t be mixed: pick a line design');
+    const s = C.sample(sp, params || {}, dom || undefined, n), raw = fin(s.lines), fr = frameOf(raw);
+    const L = place(unit(raw, fr), z, deg, dx, dy);
+    let f = null;
+    if (sp.kind === 'implicit') {
+      const P = sp.params.map(p => (params && isFinite(+params[p])) ? +params[p] : 1), fn = sp.funcs[0];
+      const a = -deg * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
+      const raw0 = (x, y) => { const u = (x - dx) / z, v = (y - dy) / z, X = u * ca - v * sa, Y = u * sa + v * ca;
+        try { const r = fn(X * fr.h + fr.c[0], Y * fr.h + fr.c[1], ...P); return typeof r === 'number' ? r : NaN; } catch (e) { return NaN; } };
+      // scale by the typical slope so every formula counts about the same near its lines (value / slope ~ distance)
+      const g = [], e = 1e-3;
+      for (let i = 0; i < 40; i++) for (let j = 0; j < 40; j++) {
+        const x = -1 + 2 * (j + 0.5) / 40, y = -1 + 2 * (i + 0.5) / 40, v = raw0(x, y);
+        const m = Math.hypot((raw0(x + e, y) - v) / e, (raw0(x, y + e) - v) / e);
+        if (isFinite(m) && m > 0) g.push(m);
+      }
+      g.sort((p, q) => p - q);
+      const sc = g.length ? g[g.length >> 1] : 1;
+      f = (x, y) => raw0(x, y) / sc;
+    }
+    return { L, f, warnings: s.warnings };
+  }
+  function contour(F) {   // zero lines of a blended field over the frame
+    const s = C.sample({ kind: 'implicit', params: [], funcs: [F], domain: { x: [-1.01, 1.01], y: [-1.01, 1.01] } }, {}, null, 0);
+    return fin(s.lines);
+  }
+  const inFrame = (x, y) => Math.abs(x) <= 1 && Math.abs(y) <= 1;
+  const CORNERS = () => [[[-1, -1], [-1, -0.9995]], [[1, 1], [1, 0.9995]]];   // keep the frame the same as the main design alone
+  // st -> sampled design ready for the engine. With layers or a bake, the main turn is done here (send rotate 0 to the engine)
   function sample(st, n) {
-    const sp = C.parse(st.text || ''), main = C.sample(sp, st.params || {}, (st.domain || {})[sp.kind], n);
-    if (!has(st) || sp.kind === 'surface') return main;
-    const warn = main.warnings.slice();
-    const parts = [{ L: place(unit(fin(main.lines)), 1, +st.rotate_deg || 0, 0, 0), w: { t: 'all' }, Ly: { ring: false, gap: false } }];
+    const mz = clamp((+st.mix_zoom || 100) / 100, 0.1, 4), rot = +st.rotate_deg || 0;
+    if (baked(st) && !has(st)) {
+      const L = rot ? cut(place(st.baked.lines, 1, rot, 0, 0), inFrame) : st.baked.lines;
+      return { kind: 'baked', lines: L.concat(CORNERS()), closed: [], surf: null, warnings: [] };
+    }
+    const sp = baked(st) ? { kind: 'baked' } : C.parse(st.text || ''), dom = (st.domain || {})[sp.kind];
+    if (!has(st) || sp.kind === 'surface') return C.sample(sp, st.params || {}, dom, n);
+    const warn = [];
+    const main = part(st.text, st.params, dom, n, baked(st) ? st.baked.lines : null, mz, rot, 0, 0);
+    warn.push(...main.warnings);
+    const fades = [], wins = [];
     for (const Ly of st.layers.slice(0, MAX)) {
       try {
-        const s = sampleOne(Ly.text, Ly.params, Ly.domain, n), w = win(Ly), z = Math.max(0.1, (+Ly.zoom || 60) / 100);
-        const cx = w.t === 'all' || w.t === 'top' || w.t === 'bottom' ? (+Ly.x || 0) / 100 : w.cx, cy = w.t === 'all' ? (+Ly.y || 0) / 100 : w.t === 'top' || w.t === 'bottom' ? 0 : w.cy;
-        const L = place(unit(fin(s.lines)), z, +Ly.turn || 0, cx, cy);
-        if (L.length) parts.push({ L, w, Ly });
-        for (const m of s.warnings) warn.push((Ly.name || 'layer') + ': ' + m);
+        const w = win(Ly), z = Math.max(0.1, (+Ly.zoom || 60) / 100), [cx, cy] = centre(Ly, w);
+        const p = part(Ly.text, Ly.params, Ly.domain, n, Ly.lines, z, +Ly.turn || 0, cx, cy);
+        for (const m of p.warnings) warn.push((Ly.name || 'layer') + ': ' + m);
+        if (!p.L.length) continue;
+        (w.t === 'fade' ? fades : wins).push(Object.assign(p, { w, Ly }));
       } catch (e) { warn.push((Ly.name || 'layer') + ': ' + e.message); }
     }
+    // layer 1 with its fades
+    let base = main.L;
+    if (fades.length) {
+      const morph = fades.filter(q => q.Ly.blend !== 'dash' && q.f && main.f), dashed = fades.filter(q => !morph.includes(q));
+      if (fades.some(q => q.Ly.blend !== 'dash' && !(q.f && main.f))) warn.push('morph needs layer 1 and the fade layer to be x, y formulas (like cos(x) + cos(y) = 0), so it fades with dashes');
+      const tAll = (x, y) => { let t = 0; for (const q of fades) t += fadeT(q.Ly, x, y); return t; };
+      const share = (q, x, y) => { const t = tAll(x, y), a = fadeT(q.Ly, x, y); return t > 1 ? a / t : a; };
+      const dashShare = (x, y) => { let d = 0; for (const q of dashed) d += share(q, x, y); return d; };
+      if (morph.length) {
+        // layer 1 keeps its own share plus the dashed fades' share, so morph lines thin out under dashed layers
+        const F = (x, y) => { let m = 0, v = 0; for (const q of morph) { const a = share(q, x, y); m += a; v += q.f(x, y) * a; } return v + main.f(x, y) * Math.max(0, 1 - m); };
+        base = contour(F);
+        if (dashed.length) base = dash(base, (x, y) => 1 - dashShare(x, y), 1);
+      } else base = dash(main.L, (x, y) => 1 - dashShare(x, y), 1);
+      dashed.forEach((q, i) => { base = base.concat(dash(q.L, (x, y) => share(q, x, y), 2 + i)); });
+    }
+    const parts = [{ L: base, w: { t: 'all' }, Ly: { ring: false, gap: false } }].concat(wins);
     let lines = [];
     parts.forEach((P, i) => {
-      let L = cut(P.L, (x, y) => inWin(P.w, x, y) && Math.abs(x) <= 1 && Math.abs(y) <= 1);
+      let L = cut(P.L, (x, y) => inWin(P.w, x, y) && inFrame(x, y));
       for (const U of parts.slice(i + 1)) if (U.w.t !== 'all' && U.Ly.gap) L = cut(L, (x, y) => !inWin(U.w, x, y, GAP));
       lines.push(...L);
-      if (P.Ly.ring) lines.push(...cut(ringOf(P.w), (x, y) => Math.abs(x) <= 1 && Math.abs(y) <= 1));
+      if (P.Ly.ring) lines.push(...cut(ringOf(P.w), inFrame));
     });
     if (!lines.length) throw new Error('nothing to draw: the layers cover each other');
-    lines.push([[-1, -1], [-1, -0.9995]], [[1, 1], [1, 0.9995]]);   // keep the frame the same as the main design alone
-    return { kind: sp.kind, lines, closed: [], surf: null, warnings: warn };
+    return { kind: sp.kind, lines: lines.concat(CORNERS()), closed: [], surf: null, warnings: warn };
   }
-  // layer window outline, for drawing on the layout pad
-  G.MouldMix = { WINS, MAX, newLayer, has, sample, win, inWin, ringOf, unit, fin, place };
-})(window);
+  // bake: the mix as one fixed set of lines. Drops specks (pieces too short to press), thins the points, rounds them
+  function rdp(l, eps) {
+    if (l.length < 3) return l;
+    const keep = new Uint8Array(l.length); keep[0] = keep[l.length - 1] = 1;
+    const st = [[0, l.length - 1]];
+    while (st.length) {
+      const [a, b] = st.pop(); let md = 0, mi = -1;
+      const [ax, ay] = l[a], [bx, by] = l[b], dx = bx - ax, dy = by - ay, d = Math.hypot(dx, dy);
+      for (let i = a + 1; i < b; i++) { const e = d > 1e-9 ? Math.abs((l[i][0] - ax) * dy - (l[i][1] - ay) * dx) / d : Math.hypot(l[i][0] - ax, l[i][1] - ay); if (e > md) { md = e; mi = i; } }
+      if (md > eps) { keep[mi] = 1; st.push([a, mi], [mi, b]); }
+    }
+    return l.filter((_, i) => keep[i]);
+  }
+  const len = l => { let s = 0; for (let i = 1; i < l.length; i++) s += Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]); return s; };
+  const isCorner = l => l.length === 2 && Math.abs(Math.abs(l[0][0]) - 1) < 1e-9 && Math.abs(Math.abs(l[0][1]) - 1) < 1e-9;
+  function bake(st, n, minLen) {
+    const s = sample(st, n || 3000);
+    let specks = 0; const lines = [];
+    for (const l of s.lines) {
+      if (isCorner(l)) continue;
+      if (len(l) < (minLen || 0.035)) { specks++; continue; }
+      lines.push(rdp(l, 0.0012).map(p => [Math.round(p[0] * 1e4) / 1e4, Math.round(p[1] * 1e4) / 1e4]));
+    }
+    if (!lines.length) throw new Error('nothing left to bake');
+    return { lines, specks, points: lines.reduce((a, l) => a + l.length, 0), warnings: s.warnings };
+  }
+  G.MouldMix = { WINS, DIRS, MAX, newLayer, has, baked, own, sample, bake, win, inWin, ringOf, fadeT, unit, fin, place, isCorner };
+})(typeof window !== 'undefined' ? window : globalThis);

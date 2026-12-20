@@ -38,6 +38,19 @@ if (!mixSt || mixSt.length !== 1 || !(mixSt[0].x > 0) || !(mixSt[0].y > 0)) errs
 if (/fail|error|Abort/i.test(await p.textContent('#err'))) errs.push('mix preview failed');
 await p.locator('#layersCard').screenshot({ path: process.argv[3] + '/3b-mix.png' });
 await p.screenshot({ path: process.argv[3] + '/3c-mix-view.png' });
+// mix v2: quick fade layout, bake into one design, final look, unbake
+await p.click('#layersCard .chip:text-is("Fade down")'); await p.waitForTimeout(20000);
+if (/fail|error|Abort/i.test(await p.textContent('#err'))) errs.push('fade preview failed: ' + await p.textContent('#err'));
+await p.locator('#layersCard').screenshot({ path: process.argv[3] + '/3d-fade.png' });
+await p.click('#bakeMix'); await p.waitForTimeout(20000);
+const bk = await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('mould.v5b')); return { n: s.baked && s.baked.lines && s.baked.lines.length, layers: (s.layers || []).length }; });
+console.log('bake:', JSON.stringify(bk), '| err:', await p.textContent('#err'));
+if (!(bk.n > 0) || bk.layers !== 0) errs.push('bake did not make one design');
+if (/fail|error|Abort/i.test(await p.textContent('#err'))) errs.push('baked preview failed');
+await p.locator('#layersCard').screenshot({ path: process.argv[3] + '/3e-baked-final.png' });
+await p.click('#unbakeMix'); await p.waitForTimeout(15000);
+const ub = await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('mould.v5b')); return { baked: !!s.baked, layers: (s.layers || []).length }; });
+if (ub.baked || !ub.layers) errs.push('unbake did not bring the layers back');
 await p.click('#steps button[data-p="save"]');
 const dl = []; p.on('download', d => dl.push(d.suggestedFilename()));
 await p.click('#filesCard .tog:has-text("Back bed")'); await p.click('#filesCard .tog:has-text("Edge wand")'); await p.click('#filesCard .tog:has-text("Logo stamp")'); await p.waitForTimeout(300);

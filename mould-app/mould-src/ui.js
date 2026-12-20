@@ -35,7 +35,7 @@ const COL = { insert: [1, 0.79, 0.16], half: [0.62, 0.58, 0.95], post: [0.37, 0.
 
 const DEF = { text: EXAMPLES[0][1], params: Object.assign({}, EXAMPLES[0][2]), domain: {}, page: 'design', view: 'piece',
   ptype: 'pendant', shape: 'V6', top: 'band', style: 'raised', amp_mm: 0.6, line_mm: 0.8, fill_pct: 92, rotate_deg: 0, mirror: false, off_x: 0, off_y: 0,
-  extra: 15, clay: 'Polymer clay', inc_half: true, inc_post: false, inc_bed: false, inc_stamp: false, inc_rod: true, inc_wand: false, stamp_mm: 10, stamp_shape: 'round', layers: [] };
+  extra: 15, clay: 'Polymer clay', inc_half: true, inc_post: false, inc_bed: false, inc_stamp: false, inc_rod: true, inc_wand: false, stamp_mm: 10, stamp_shape: 'round', layers: [], mix_zoom: 100, baked: null };
 let S;
 try { S = Object.assign({}, DEF, JSON.parse(localStorage.getItem('mould.v5b') || '{}')); } catch (e) { S = Object.assign({}, DEF); }
 if (!['piece', 'insert', 'half'].includes(S.view)) S.view = 'piece';
@@ -149,25 +149,34 @@ function buildExamples() {
   const host = $('#examples'); host.innerHTML = '';
   for (const [name, text, params, dom] of EXAMPLES) {
     const b = document.createElement('button'); b.className = 'chip'; b.textContent = name;
-    b.onclick = () => { S.text = text; $('#eq').value = text; S.params = Object.assign({}, S.params, params);
+    b.onclick = () => { dropBake(); S.text = text; $('#eq').value = text; S.params = Object.assign({}, S.params, params);
       try { const k = C.parse(text).kind; if (dom) S.domain[k] = JSON.parse(JSON.stringify(dom)); else delete S.domain[k]; } catch (e) {}
       reparse(); };
     host.appendChild(b);
   }
 }
 
-// ---------- mix: up to 3 designs on one pendant (layer 1 = the formula above, up to 2 more on top)
-let layerSel = 0;
+// ---------- mix: up to 3 designs on one pendant (layer 1 = the formula above, up to 2 more), fades, bake
+let layerSel = 0, padFinal = false;
+const esc = s => String(s == null ? '' : s).replace(/[<&]/g, '');
+function layerFromMould(m) {   // a saved design as a layer; mixed or baked ones come in as fixed lines
+  const st = Object.assign({}, DEF, m.state || {}, { text: m.text || (m.state || {}).text });
+  if (MIX.own(st)) { const b = MIX.bake(st, 1500); return MIX.newLayer(m.name, st.text, st.params, null, b.lines); }
+  const sp = C.parse(st.text); if (sp.kind === 'surface') return null;
+  return MIX.newLayer(m.name, st.text, st.params, (st.domain || {})[sp.kind]);
+}
+function randomLayer() {
+  for (let k = 0; k < 12; k++) { const r = RND.randomFormula();
+    try { const sp = C.parse(r.text); if (sp.kind === 'surface') continue; if (!C.sample(sp, r.params, r.domain, 600).lines.length) continue; return MIX.newLayer('Random', r.text, r.params, r.domain); } catch (e) {} }
+  return null;
+}
 function layerChoices() {     // [label, () => layer] for the picker: Random, saved designs, chips
-  const out = [['Random design', () => {
-    for (let k = 0; k < 12; k++) { const r = RND.randomFormula();
-      try { const sp = C.parse(r.text); if (sp.kind === 'surface') continue; if (!C.sample(sp, r.params, r.domain, 600).lines.length) continue; return MIX.newLayer('Random', r.text, r.params, r.domain); } catch (e) {} }
-    return null; }]];
+  const out = [['Random design', randomLayer]];
   const db = window.MouldLib ? window.MouldLib.db() : null;
   if (db) for (const m of db.moulds) {
-    const st = m.state || {}, text = m.text || st.text; if (!text || MIX.has(st)) continue;
-    try { const sp = C.parse(text); if (sp.kind === 'surface') continue;
-      out.push([(m.group && m.group !== 'No group' ? m.group + ': ' : 'Saved: ') + m.name, () => MIX.newLayer(m.name, text, st.params, (st.domain || {})[sp.kind])]); } catch (e) {}
+    const st = m.state || {}, text = m.text || st.text; if (!text) continue;
+    try { if (!MIX.own(st) && C.parse(text).kind === 'surface') continue; } catch (e) { continue; }
+    out.push([(m.group && m.group !== 'No group' ? m.group + ': ' : 'Saved: ') + m.name + (MIX.own(st) ? ' (mix)' : ''), () => layerFromMould(m)]);
   }
   for (const [name, text, params, dom] of EXAMPLES) {
     try { if (C.parse(text).kind === 'surface') continue; } catch (e) { continue; }
@@ -178,94 +187,201 @@ function layerChoices() {     // [label, () => layer] for the picker: Random, sa
 function layerPicker(label, onpick) {
   const sel = document.createElement('select'); sel.className = 'num'; sel.style.cssText = 'width:100%;min-height:44px;margin:6px 0';
   const ch = layerChoices();
-  sel.innerHTML = `<option value="">${label}</option>` + ch.map((c, i) => `<option value="${i}">${c[0].replace(/[<&]/g, '')}</option>`).join('');
-  sel.onchange = () => { if (sel.value === '') return; const Ly = ch[+sel.value][1](); sel.value = ''; if (!Ly) { toast('No design came out, try again'); return; } onpick(Ly); };
+  sel.innerHTML = `<option value="">${esc(label)}</option>` + ch.map((c, i) => `<option value="${i}">${esc(c[0])}</option>`).join('');
+  sel.onchange = () => { if (sel.value === '') return; let Ly = null; try { Ly = ch[+sel.value][1](); } catch (e) {} sel.value = ''; if (!Ly) { toast('That design could not be used, try another'); return; } onpick(Ly); };
   return sel;
 }
-const lsketch = Ly => { try { return sketch({ text: Ly.text, params: Ly.params, domain: { [C.parse(Ly.text).kind]: Ly.domain } }, 120); } catch (e) { return ''; } };
+const lsketch = Ly => { try {
+  if (Ly.lines) { const cv = document.createElement('canvas'); cv.width = cv.height = 120; drawSketch(cv, { lines: Ly.lines }); return cv.toDataURL('image/png'); }
+  return sketch({ text: Ly.text, params: Ly.params, domain: { [C.parse(Ly.text).kind]: Ly.domain } }, 120); } catch (e) { return ''; } };
+const winName = Ly => Ly.win === 'fade' ? 'Fades in, ' + ((MIX.DIRS.find(d => d[0] === Ly.dir) || ['', ''])[1]).toLowerCase() : (MIX.WINS.find(w => w[0] === Ly.win) || ['', 'Whole'])[1];
+// one tap layouts: set the windows of the first layers, add random designs where a layer is missing
+const LAYOUTS = [
+  ['Circle in the middle', [{ win: 'circle', size: 40, zoom: 45, x: 0, y: 0 }]],
+  ['Top and bottom', [{ win: 'bottom', y: 0, zoom: 100, x: 0 }]],
+  ['Left and right', [{ win: 'right', x: 0, zoom: 100, y: 0 }]],
+  ['Fade down', [{ win: 'fade', dir: 'tb', y: 0, soft: 70, zoom: 100, blend: 'morph' }]],
+  ['Fade from the middle', [{ win: 'fade', dir: 'in', size: 35, soft: 45, x: 0, y: 0, zoom: 100, blend: 'morph' }]],
+  ['Three stripes', [{ win: 'band', y: 0, size: 35, zoom: 100, x: 0 }, { win: 'bottom', y: -40, zoom: 100, x: 0 }]],
+  ['Two windows', [{ win: 'circle', size: 28, zoom: 30, x: 0, y: 45 }, { win: 'oval', size: 36, zoom: 60, x: 0, y: -45 }]],
+  ['Three-way fade', [{ win: 'fade', dir: 'tb', y: 33, soft: 40, zoom: 100, blend: 'morph' }, { win: 'fade', dir: 'tb', y: -33, soft: 40, zoom: 100, blend: 'morph' }]],
+];
+function useLayout(set) {
+  commit();
+  set.forEach((o, i) => {
+    if (!S.layers[i]) { const Ly = randomLayer(); if (!Ly) return; S.layers.push(Ly); }
+    Object.assign(S.layers[i], { turn: 0, ring: o.win !== 'fade', gap: true }, o);
+  });
+  layerSel = Math.min(1, S.layers.length); buildLayersUI(); schedule();
+}
+function doBake() {
+  let b; try { b = MIX.bake(S, 3000); } catch (e) { toast('Could not bake: ' + e.message); return; }
+  commit();
+  const names = [S.baked ? 'Earlier bake' : (spec ? 'Formula' : 'Layer 1')].concat(S.layers.map(l => l.name || 'Layer'));
+  S.baked = { id: Date.now().toString(36), lines: b.lines, from: names, undo: { layers: S.layers, mix_zoom: S.mix_zoom, rotate_deg: S.rotate_deg, baked: S.baked ? { id: S.baked.id, lines: S.baked.lines, from: S.baked.from } : null } };
+  S.layers = []; S.mix_zoom = 100; S.rotate_deg = 0; layerSel = 0; padFinal = true;
+  toast(`Baked into one design: ${b.lines.length} lines` + (b.specks ? `, ${b.specks} tiny bits removed` : ''));
+  buildParamUI(); buildShapeUI(); buildLayersUI(); schedule();
+}
+function unBake() {
+  if (!S.baked) return; commit();
+  const u = S.baked.undo || {};
+  S.layers = u.layers || []; S.mix_zoom = u.mix_zoom || 100; S.rotate_deg = u.rotate_deg || 0; S.baked = u.baked || null; layerSel = 0; padFinal = false;
+  buildParamUI(); buildShapeUI(); buildLayersUI(); schedule();
+}
+function dropBake() { if (S.baked) { S.baked = null; S.layers = []; toast('Started a new design. Undo brings the baked one back'); } }
 function buildLayersUI() {
   const host = $('#layersCard'); if (!host) return; host.innerHTML = '';
   if (!Array.isArray(S.layers)) S.layers = [];
-  const h = document.createElement('h2'); h.style.margin = '0'; h.textContent = 'Mix designs'; host.append(h);
-  if (spec && spec.kind === 'surface') { host.append(Object.assign(document.createElement('p'), { className: 'hint', textContent: 'Mixing works with line designs. This formula is a z = surface.' })); return; }
-  host.append(Object.assign(document.createElement('p'), { className: 'hint', textContent: 'Put up to 2 more designs on this pendant. The top one wins where they meet.' }));
+  document.body.classList.toggle('baked', !!(S.baked && S.baked.lines));
+  const h = document.createElement('h2'); h.style.margin = '0'; h.textContent = S.baked ? 'Baked design' : 'Mix designs'; host.append(h);
+  const hint = t => host.append(Object.assign(document.createElement('p'), { className: 'hint', textContent: t }));
+  if (!S.baked && spec && spec.kind === 'surface') { hint('Mixing works with line designs. This formula is a z = surface.'); return; }
+  if (S.baked) hint(`One fixed design from ${S.baked.from.join(' + ')}. Line width, relief, size and turn still work on the Shape step. You can mix more designs on top of it.`);
+  else hint('Put up to 2 more designs on this pendant, in a window or fading in. Then bake them into one design.');
+  // quick layouts
+  const ql = document.createElement('div'); ql.className = 'chips scroll'; ql.style.margin = '4px -16px 8px';
+  for (const [name, set] of LAYOUTS) { const b = document.createElement('button'); b.className = 'chip'; b.textContent = name; b.onclick = () => useLayout(set); ql.append(b); }
+  host.append(ql);
   if (layerSel > S.layers.length) layerSel = S.layers.length;
   const grid = document.createElement('div'); grid.className = 'vgrid'; host.append(grid);
   const tile = (i, name, sub, url) => {
     const b = document.createElement('button'); b.className = 'vtile' + (i === layerSel ? ' lsel' : '');
-    b.innerHTML = (url ? `<img src="${url}" alt="" style="width:100%;aspect-ratio:1">` : '<div style="aspect-ratio:1"></div>') + `<small><b>${i + 1}. ${name.replace(/[<&]/g, '')}</b><br>${sub}</small>`;
+    b.innerHTML = (url ? `<img src="${url}" alt="" style="width:100%;aspect-ratio:1">` : '<div style="aspect-ratio:1"></div>') + `<small><b>${i + 1}. ${esc(name)}</b><br>${esc(sub)}</small>`;
     b.onclick = () => { layerSel = i; buildLayersUI(); }; grid.append(b);
   };
-  tile(0, 'Formula', 'Whole front', sketch({ text: S.text, params: S.params, domain: S.domain }, 120));
-  S.layers.forEach((Ly, i) => tile(i + 1, Ly.name || 'Layer', (MIX.WINS.find(w => w[0] === Ly.win) || ['', 'Whole'])[1], lsketch(Ly)));
+  tile(0, S.baked ? 'Baked' : 'Formula', 'Whole front', sketch(S.baked ? { text: S.text, baked: S.baked } : { text: S.text, params: S.params, domain: S.domain }, 120));
+  S.layers.forEach((Ly, i) => tile(i + 1, Ly.name || 'Layer', winName(Ly), lsketch(Ly)));
   if (S.layers.length < MIX.MAX) {
     const add = document.createElement('div'); add.className = 'vtile'; add.style.alignContent = 'center';
     add.append(Object.assign(document.createElement('small'), { textContent: 'Add a design' }), layerPicker('+ Pick one', Ly => { commit(); S.layers.push(Ly); layerSel = S.layers.length; buildLayersUI(); schedule(); }));
     grid.append(add);
   }
-  if (layerSel === 0) {
-    host.append(Object.assign(document.createElement('p'), { className: 'hint', textContent: S.layers.length ? 'Layer 1 is the formula above. It covers the whole front. Its size, turn and place are on the Shape step and move the whole mix.' : 'Layer 1 is the formula above. Add a design to mix it in.' }));
-    return;
-  }
-  const Ly = S.layers[layerSel - 1], panel = document.createElement('div'); panel.style.marginTop = '12px'; host.append(panel);
-  const t = document.createElement('div'); t.className = 'eqbar'; t.style.margin = '0';
-  t.innerHTML = `<b>Layer ${layerSel + 1}: ${(Ly.name || 'Layer').replace(/[<&]/g, '')}</b><div class="sp"></div>`;
-  const rm = document.createElement('button'); rm.className = 'chip'; rm.textContent = 'Remove';
-  rm.onclick = () => { commit(); S.layers.splice(layerSel - 1, 1); layerSel = 0; buildLayersUI(); schedule(); };
-  t.append(rm); panel.append(t);
-  panel.append(layerPicker('Swap for another design', N => { commit(); for (const k of ['name', 'text', 'params', 'domain']) Ly[k] = N[k]; buildLayersUI(); schedule(); }));
-  const lab = document.createElement('div'); lab.className = 'lbl'; lab.textContent = 'Shows in'; panel.append(lab);
-  const ch = document.createElement('div'); ch.className = 'chips'; ch.style.margin = '2px 0 8px';
-  for (const [v, label] of MIX.WINS) { const b = document.createElement('button'); b.className = 'chip' + (Ly.win === v ? ' on' : ''); b.textContent = label;
-    b.onclick = () => { commit(); Ly.win = v; if ((v === 'top' || v === 'bottom') && Math.abs(Ly.y) > 60) Ly.y = 0; buildLayersUI(); schedule(); }; ch.append(b); }
-  panel.append(ch);
-  const pad = layerPad(Ly); panel.append(pad.el);
+  const pad = layerPad(layerSel ? S.layers[layerSel - 1] : null);
+  const panel = document.createElement('div'); panel.style.marginTop = '12px'; host.append(panel);
   const ch2 = () => { pad.draw(); schedule(); };
-  const sl = (key, label, lo, hi, step, unit) => slider(panel, key, label, lo, hi, step, unit, ch2, () => +Ly[key] || 0, v => { Ly[key] = v; });
-  if (Ly.win === 'circle' || Ly.win === 'oval') sl('size', 'Window size', 8, 95, 1, '%');
-  sl('zoom', 'Pattern size', 15, 200, 1, '%');
-  sl('x', 'Move ←→', -90, 90, 1, '%');
-  sl('y', Ly.win === 'top' || Ly.win === 'bottom' ? 'Split line ↓↑' : 'Move ↓↑', -90, 90, 1, '%');
-  sl('turn', 'Turn', -180, 180, 1, '°');
-  const tg = (key, label, sub) => { const d = document.createElement('label'); d.className = 'tog';
-    d.innerHTML = `<span>${label}<small>${sub}</small></span><span class="sw"><input type="checkbox"><i></i></span>`;
-    const cb = d.querySelector('input'); cb.checked = !!Ly[key]; cb.onchange = () => { Ly[key] = cb.checked; ch2(); }; panel.append(d); };
-  if (Ly.win !== 'all') { tg('ring', 'Ring around it', 'a line round the window'); tg('gap', 'Clear a gap under it', 'the designs below stop about 0.7 mm short'); }
+  const sl = (o, key, label, lo, hi, step, unit) => slider(panel, key, label, lo, hi, step, unit, ch2, () => +o[key] || 0, v => { o[key] = v; });
+  const chipRow = (label, opts, get, set) => {
+    const lab = document.createElement('div'); lab.className = 'lbl'; lab.textContent = label; panel.append(lab);
+    const row = document.createElement('div'); row.className = 'chips'; row.style.margin = '2px 0 8px';
+    for (const [v, name] of opts) { const b = document.createElement('button'); b.className = 'chip' + (get() === v ? ' on' : ''); b.textContent = name;
+      b.onclick = () => { commit(); set(v); buildLayersUI(); schedule(); }; row.append(b); }
+    panel.append(row);
+  };
+  if (layerSel === 0) {
+    if (S.layers.length) {
+      panel.append(Object.assign(document.createElement('p'), { className: 'hint', textContent: 'Layer 1 covers the whole front. Fading layers blend into it. Tap a window on the pad to pick its layer.' }));
+      sl(S, 'mix_zoom', 'Layer 1 pattern size', 30, 250, 1, '%');
+    }
+  } else {
+    const Ly = S.layers[layerSel - 1];
+    const t = document.createElement('div'); t.className = 'eqbar'; t.style.margin = '0';
+    t.innerHTML = `<b>Layer ${layerSel + 1}: ${esc(Ly.name || 'Layer')}</b><div class="sp"></div>`;
+    const btn = (txt, fn, dis) => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = txt; b.disabled = !!dis; b.onclick = fn; t.append(b); };
+    btn('Back', () => { commit(); const i = layerSel - 1; [S.layers[i - 1], S.layers[i]] = [S.layers[i], S.layers[i - 1]]; layerSel--; buildLayersUI(); schedule(); }, layerSel < 2);
+    btn('Front', () => { commit(); const i = layerSel - 1; [S.layers[i + 1], S.layers[i]] = [S.layers[i], S.layers[i + 1]]; layerSel++; buildLayersUI(); schedule(); }, layerSel >= S.layers.length);
+    btn('Remove', () => { commit(); S.layers.splice(layerSel - 1, 1); layerSel = 0; buildLayersUI(); schedule(); });
+    panel.append(t);
+    panel.append(layerPicker('Swap for another design', N => { commit(); for (const k of ['name', 'text', 'params', 'domain']) Ly[k] = N[k]; if (N.lines) Ly.lines = N.lines; else delete Ly.lines; buildLayersUI(); schedule(); }));
+    chipRow('Shows', MIX.WINS, () => Ly.win, v => { Ly.win = v; if (v === 'fade') { Ly.ring = false; if (!Ly.zoom || Ly.zoom < 80) Ly.zoom = 100; } if (['top', 'bottom', 'left', 'right', 'band'].includes(v) && Math.abs(v === 'left' || v === 'right' ? Ly.x : Ly.y) > 60) { Ly.x = 0; Ly.y = 0; } });
+    if (Ly.win === 'fade') {
+      chipRow('Fade', MIX.DIRS, () => Ly.dir || 'tb', v => { Ly.dir = v; });
+      const canMorph = !Ly.lines && spec && spec.kind === 'implicit' && (() => { try { return C.parse(Ly.text).kind === 'implicit'; } catch (e) { return false; } })();
+      chipRow('Blend', [['morph', 'Morph lines'], ['dash', 'Dashes']], () => (Ly.blend === 'dash' || !canMorph) ? 'dash' : 'morph', v => { Ly.blend = v; if (v === 'morph' && !canMorph) toast('Morph needs two x, y formulas, like cos(x) + cos(y) = 0'); });
+      if (Ly.dir === 'in' || Ly.dir === 'out') sl(Ly, 'size', 'Middle size', 2, 120, 1, '%');
+      else if (Ly.dir === 'lr') sl(Ly, 'x', 'Fade place ←→', -90, 90, 1, '%');
+      else sl(Ly, 'y', 'Fade place ↓↑', -90, 90, 1, '%');
+      sl(Ly, 'soft', 'Fade width', 4, 100, 1, '%');
+      sl(Ly, 'zoom', 'Pattern size', 15, 250, 1, '%');
+      sl(Ly, 'turn', 'Turn', -180, 180, 1, '°');
+    } else {
+      if (Ly.win === 'circle' || Ly.win === 'oval') sl(Ly, 'size', 'Window size', 8, 95, 1, '%');
+      if (Ly.win === 'band') sl(Ly, 'size', 'Band height', 8, 95, 1, '%');
+      sl(Ly, 'zoom', 'Pattern size', 15, 250, 1, '%');
+      sl(Ly, 'x', Ly.win === 'left' || Ly.win === 'right' ? 'Split line ←→' : 'Move ←→', -90, 90, 1, '%');
+      sl(Ly, 'y', Ly.win === 'top' || Ly.win === 'bottom' ? 'Split line ↓↑' : Ly.win === 'band' ? 'Band place ↓↑' : 'Move ↓↑', -90, 90, 1, '%');
+      sl(Ly, 'turn', 'Turn', -180, 180, 1, '°');
+      const tg = (key, label, sub) => { const d = document.createElement('label'); d.className = 'tog';
+        d.innerHTML = `<span>${label}<small>${sub}</small></span><span class="sw"><input type="checkbox"><i></i></span>`;
+        const cb = d.querySelector('input'); cb.checked = !!Ly[key]; cb.onchange = () => { Ly[key] = cb.checked; ch2(); }; panel.append(d); };
+      if (Ly.win !== 'all') { tg('ring', 'Line around it', 'a line along the window edge'); tg('gap', 'Clear a gap under it', 'the designs below stop about 0.7 mm short'); }
+    }
+  }
+  // pad + final look
+  const pv = document.createElement('div'); pv.className = 'chips'; pv.style.margin = '10px 0 0';
+  for (const [v, name] of [[false, 'Layout'], [true, 'Final look']]) { const b = document.createElement('button'); b.className = 'chip' + (padFinal === v ? ' on' : ''); b.textContent = name;
+    b.onclick = () => { padFinal = v; buildLayersUI(); }; pv.append(b); }
+  host.append(pv, pad.el);
+  // bake
+  const bk = document.createElement('div'); bk.style.marginTop = '8px';
+  if (S.layers.length) {
+    const b = document.createElement('button'); b.className = 'big'; b.id = 'bakeMix'; b.textContent = 'Bake into one design'; b.onclick = doBake; bk.append(b);
+    bk.append(Object.assign(document.createElement('p'), { className: 'hint', textContent: 'Joins the layers into one set of lines and drops bits too small to press. Undo or Unbake brings the layers back.' }));
+  }
+  if (S.baked) { const b = document.createElement('button'); b.className = 'big alt'; b.id = 'unbakeMix'; b.textContent = 'Unbake'; b.onclick = unBake; bk.append(b); }
+  host.append(bk);
 }
-// layout pad: flat top view of the pendant with the mix. Drag to move the picked layer, pinch to resize its window
+// layout pad: flat top view of the pendant with the mix. Tap a window to pick its layer, drag to move it, pinch to resize
 function layerPad(Ly) {
   const el = document.createElement('canvas'); el.style.cssText = 'width:100%;max-width:340px;aspect-ratio:1;display:block;margin:6px auto;touch-action:none;border-radius:12px;background:var(--stage)';
   let lines = null;
   const frame = () => {   // unit frame -> pendant mm (tool frame), same as the engine
     const o = popt(0.15), s = (+o.art_r) * o.fill_pct / 100, k = 1 - (o.line_mm / s) / 2;
-    return { s: s * k, ox: (+o.off_x || 0) + (+o.art_cx || 0), oy: (+o.off_y || 0) + (+o.art_cy || 0), mir: !!o.mirror };
+    return { s: s * k, ox: (+o.off_x || 0) + (+o.art_cx || 0), oy: (+o.off_y || 0) + (+o.art_cy || 0), mir: !!o.mirror, lw: +o.line_mm || 0.8 };
   };
   function draw() {
     const W = el.width = el.clientWidth * (devicePixelRatio || 1) || 600, H = el.height = W, g = el.getContext('2d');
     const F = frame(), mm = W / 36, X = u => W / 2 + (F.ox + F.s * (F.mir ? -u : u)) * mm, Y = v => H / 2 - (F.oy - 1.5 + F.s * v) * mm;
     g.clearRect(0, 0, W, H);
-    if (last && last.b && last.b.field) { const f = last.b.field, gg = f.g; g.fillStyle = 'rgba(200,180,150,.22)';
-      for (let q = 0; q < gg.N; q++) if (f.M[q]) g.fillRect(W / 2 + gg.X[q] * mm, H / 2 - (gg.Y[q] - 1.5) * mm - gg.px * mm, gg.px * mm + 0.6, gg.px * mm + 0.6); }
-    if (!lines) try { lines = MIX.sample(S, 600).lines; } catch (e) { lines = []; }
-    g.strokeStyle = getComputedStyle(document.body).getPropertyValue('--on-stage-muted') || '#999'; g.lineWidth = Math.max(1, W / 220); g.lineJoin = g.lineCap = 'round';
-    for (const L of lines) { if (L.length === 2 && Math.abs(L[0][0]) === 1 && Math.abs(L[0][1]) === 1) continue; g.beginPath(); L.forEach(([u, v], i) => i ? g.lineTo(X(u), Y(v)) : g.moveTo(X(u), Y(v))); g.stroke(); }
-    const w = MIX.win(Ly); g.strokeStyle = '#F0AE47'; g.lineWidth = Math.max(2, W / 120); g.setLineDash([W / 50, W / 80]);
-    for (const L of (w.t === 'all' ? [[[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]]] : MIX.ringOf(w))) { g.beginPath(); L.forEach(([u, v], i) => i ? g.lineTo(X(u), Y(v)) : g.moveTo(X(u), Y(v))); g.stroke(); }
-    g.setLineDash([]); g.fillStyle = '#F0AE47'; g.font = `${Math.round(W / 26)}px sans-serif`; g.fillText('drag to move · pinch to resize', W * 0.04, H * 0.96);
+    const fld = last && last.b && last.b.field;
+    if (fld) { const gg = fld.g; g.fillStyle = padFinal ? 'rgb(214,196,170)' : 'rgba(200,180,150,.22)';
+      for (let q = 0; q < gg.N; q++) if (fld.M[q]) g.fillRect(W / 2 + gg.X[q] * mm, H / 2 - (gg.Y[q] - 1.5) * mm - gg.px * mm, gg.px * mm + 0.6, gg.px * mm + 0.6); }
+    if (!lines) try { lines = MIX.sample(S, 900).lines.filter(l => !MIX.isCorner(l)); } catch (e) { lines = []; }
+    // fade shading for the picked layer
+    if (!padFinal && Ly && Ly.win === 'fade') { const n = 40; g.fillStyle = '#F0AE47';
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const u = -1 + 2 * (j + 0.5) / n, v = -1 + 2 * (i + 0.5) / n, t = MIX.fadeT(Ly, u, v);
+        if (t > 0.02) { g.globalAlpha = t * 0.28; const x0 = X(u - 1 / n), x1 = X(u + 1 / n); g.fillRect(Math.min(x0, x1), Y(v + 1 / n), Math.abs(x1 - x0) + 0.5, Math.abs(Y(v - 1 / n) - Y(v + 1 / n)) + 0.5); } }
+      g.globalAlpha = 1; }
+    g.strokeStyle = padFinal ? '#6b5238' : (getComputedStyle(document.body).getPropertyValue('--on-stage-muted') || '#999');
+    g.lineWidth = padFinal ? Math.max(1, F.lw * mm) : Math.max(1, W / 220); g.lineJoin = g.lineCap = 'round';
+    for (const L of lines) { g.beginPath(); L.forEach(([u, v], i) => i ? g.lineTo(X(u), Y(v)) : g.moveTo(X(u), Y(v))); g.stroke(); }
+    if (!padFinal && Ly && Ly.win !== 'fade') {
+      const w = MIX.win(Ly); g.strokeStyle = '#F0AE47'; g.lineWidth = Math.max(2, W / 120); g.setLineDash([W / 50, W / 80]);
+      for (const L of (w.t === 'all' ? [[[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]]] : MIX.ringOf(w))) { g.beginPath(); L.forEach(([u, v], i) => i ? g.lineTo(X(u), Y(v)) : g.moveTo(X(u), Y(v))); g.stroke(); }
+      g.setLineDash([]);
+    }
+    g.fillStyle = padFinal ? '#F0AE47' : '#F0AE47'; g.font = `${Math.round(W / 26)}px sans-serif`;
+    g.fillText(padFinal ? `final look: ${fmt(F.lw, 1)} mm lines` : Ly ? 'drag to move · pinch to resize' : 'tap a window to pick it', W * 0.04, H * 0.96);
   }
-  const P = new Map(); let pinch = null, moved = false;
-  el.addEventListener('pointerdown', e => { el.setPointerCapture(e.pointerId); P.set(e.pointerId, [e.clientX, e.clientY]); pinch = null; });
+  const toUnit = (cx, cy) => { const r = el.getBoundingClientRect(), F = frame(), W = r.width, mm = W / 36;
+    const px = cx - r.left, py = cy - r.top; let u = ((px - W / 2) / mm - F.ox) / F.s; if (F.mir) u = -u; return [u, ((W / 2 - py) / mm + 1.5 - F.oy) / F.s]; };
+  const P = new Map(); let pinch = null, moved = false, start = null;
+  el.addEventListener('pointerdown', e => { el.setPointerCapture(e.pointerId); P.set(e.pointerId, [e.clientX, e.clientY]); pinch = null; if (P.size === 1) start = [e.clientX, e.clientY]; });
   el.addEventListener('pointermove', e => {
     if (!P.has(e.pointerId)) return; const old = P.get(e.pointerId); P.set(e.pointerId, [e.clientX, e.clientY]);
+    if (!Ly || padFinal) return;
+    if (P.size === 1 && start && Math.hypot(e.clientX - start[0], e.clientY - start[1]) < 6 && !moved) return;   // still a tap
     const F = frame(), per = (36 / el.clientWidth) / F.s * 100;   // css px -> % of the unit frame
     if (P.size === 1) { Ly.x = Math.max(-90, Math.min(90, Ly.x + (e.clientX - old[0]) * per * (F.mir ? -1 : 1))); Ly.y = Math.max(-90, Math.min(90, Ly.y - (e.clientY - old[1]) * per)); }
     else { const [a, b] = [...P.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-      if (pinch) { const f = d / pinch; if (Ly.win === 'circle' || Ly.win === 'oval') Ly.size = Math.max(8, Math.min(95, Ly.size * f)); else Ly.zoom = Math.max(15, Math.min(200, Ly.zoom * f)); }
+      if (pinch) { const f = d / pinch;
+        if (Ly.win === 'circle' || Ly.win === 'oval' || Ly.win === 'band' || (Ly.win === 'fade' && (Ly.dir === 'in' || Ly.dir === 'out'))) Ly.size = Math.max(2, Math.min(120, Ly.size * f));
+        else if (Ly.win === 'fade') Ly.soft = Math.max(4, Math.min(100, Ly.soft * f));
+        else Ly.zoom = Math.max(15, Math.min(250, Ly.zoom * f)); }
       pinch = d; }
-    Ly.x = Math.round(Ly.x); Ly.y = Math.round(Ly.y); Ly.size = Math.round(Ly.size); Ly.zoom = Math.round(Ly.zoom);
+    for (const k of ['x', 'y', 'size', 'zoom', 'soft']) Ly[k] = Math.round(Ly[k]);
     moved = true; draw();
   });
-  const up = e => { P.delete(e.pointerId); pinch = null; if (!P.size && moved) { moved = false; commit(); buildLayersUI(); schedule(); } };
+  const up = e => {
+    const wasTap = P.size === 1 && !moved && start; P.delete(e.pointerId); pinch = null;
+    if (wasTap && e.type === 'pointerup') {   // tap: pick the top layer whose window holds the point
+      const [u, v] = toUnit(e.clientX, e.clientY); let pick = 0;
+      S.layers.forEach((L2, i) => { if (L2.win === 'fade' ? MIX.fadeT(L2, u, v) > 0.5 : MIX.inWin(MIX.win(L2), u, v)) pick = i + 1; });
+      if (pick !== layerSel) { layerSel = pick; buildLayersUI(); }
+      return;
+    }
+    if (!P.size && moved) { moved = false; commit(); buildLayersUI(); schedule(); }
+  };
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
   requestAnimationFrame(draw);
   return { el, draw: () => { lines = null; draw(); } };
@@ -284,12 +400,12 @@ const PTYPES = {
 const ptypeOf = st => PTYPES[st && st.ptype] || PTYPES.pendant;
 const curKey = 'V6';
 function optsFor(st, px) {
-  return Object.assign({ style: st.style, amp_mm: st.amp_mm, line_mm: st.line_mm, fill_pct: st.fill_pct, rotate_deg: MIX.has(st) ? 0 : st.rotate_deg, mirror: st.mirror,
+  return Object.assign({ style: st.style, amp_mm: st.amp_mm, line_mm: st.line_mm, fill_pct: st.fill_pct, rotate_deg: MIX.own(st) ? 0 : st.rotate_deg, mirror: st.mirror,
     off_x: st.off_x, off_y: st.off_y, px }, P5.v6Opts(st.top));
 }
 function popt(px) { return optsFor(S, px); }
 function domain() { return spec ? S.domain[spec.kind] : null; }
-function sampleNow(n) { return MIX.has(S) ? MIX.sample(S, n) : C.sample(spec, S.params, domain(), n); }
+function sampleNow(n) { return MIX.sample(S, n); }
 
 function reparse() {
   const err = $('#err');
@@ -527,7 +643,7 @@ function drawSketch(cv, smp) {
 }
 const sketchCache = new Map();
 function sketch(st, size = 160) {     // saved design -> picture (data URL), or '' if it does not draw
-  const key = size + '|' + JSON.stringify([st.text, st.params, st.domain, st.layers || null]);
+  const key = size + '|' + JSON.stringify([st.text, st.params, st.domain, st.layers || null, st.mix_zoom || 100, st.rotate_deg || 0, st.baked ? st.baked.id || st.baked.lines.length : null]);
   if (sketchCache.has(key)) return sketchCache.get(key);
   let url = '';
   try {
@@ -570,7 +686,7 @@ function insertFor(st0) {
 function insertFor0(st0) {
   const st = Object.assign({}, DEF, st0), sp = C.parse(st.text);
   if (!['band', 'full'].includes(st.top)) st.top = 'band';
-  const smp = MIX.has(st) ? MIX.sample(st, 4000) : C.sample(sp, st.params, (st.domain || {})[sp.kind], 4000);
+  const smp = MIX.sample(st, 4000);
   const b = P5.build(smp, optsFor(st, 0.05), true);
   if (b.info.overlap > 1e-3) throw new Error('insert hits the bottom half or post');
   return { mesh: P5.tidy(P5.meshOf(P5.flip(b.face, P5.ZB))), ml: b.info.ml, shape: 'V6' };
@@ -690,7 +806,7 @@ $('#rand').onclick = () => {
     } catch (e) { r = null; }
   }
   if (!r) return;
-  S.text = r.text; $('#eq').value = r.text; S.params = Object.assign({}, S.params, r.params);
+  dropBake(); S.text = r.text; $('#eq').value = r.text; S.params = Object.assign({}, S.params, r.params);
   const sp = C.parse(r.text); if (r.domain) S.domain[sp.kind] = r.domain; else delete S.domain[sp.kind];
   reparse();
 };
@@ -713,7 +829,7 @@ $('#saveFiles').onclick = () => deliver(false);
 $('#shareFiles').onclick = () => deliver(true);
 $('#ghFiles').onclick = () => deliver('github');
 let eqT = 0;
-$('#eq').addEventListener('input', () => { S.text = $('#eq').value; clearTimeout(eqT); eqT = setTimeout(reparse, 350); });
+$('#eq').addEventListener('input', () => { dropBake(); S.text = $('#eq').value; clearTimeout(eqT); eqT = setTimeout(reparse, 350); });
 
 $('#eq').value = S.text;
 document.querySelectorAll('.vtabs .pill').forEach(x => x.classList.toggle('on', x.dataset.v === S.view));
