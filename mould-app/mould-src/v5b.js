@@ -448,6 +448,9 @@ const blanks = {};
 function faceBlank(p, key, zf, dz = DZ) {
   const k = hk(key) + '|' + zf.toFixed(3) + '|' + dz.toFixed(2);
   if (blanks[k]) return blanks[k];
+  return persist(() => scoped(() => faceBlank0(p, key, k, zf, dz), r => [r.s]));
+}
+function faceBlank0(p, key, k, zf, dz) {
   const F0 = buf(p, BORE_OFF - CLR_FACE), zlip = dz + H_RIM - CH;
   let s = ext(F0, 0, ZB).subtract(erodeCut(F0, [[zlip + LAND, 0], [zlip + LAND + RELIEF, RELIEF], [ZB + 0.01, RELIEF]])).intersect(env(ZB, RC0));
   const rf = PIN_R + CLR_PINF, z1 = zf + 1.2;
@@ -720,17 +723,18 @@ function tidy(mesh, tol = 1e-3) {
 }
 
 const cache = {}, outlines = {};
-const outline = shape => outlines[hk(shape)] || (outlines[hk(shape)] = outlineCS(shape));
+const outline = shape => outlines[hk(shape)] || (outlines[hk(shape)] = persist(() => outlineCS(shape)));
 function shared(shape, hole) {           // die + post for a shape (post is the same for all)
   if (hole !== undefined) setHole(hole);
   const k = hk(shape);
-  if (!cache[k]) { let d = die(outline(shape), !noBail(shape)); if (isV6(shape)) d = clean(d.subtract(tunnel(90, V6.GUIDE_R))); cache[k] = { die: d }; }
-  if (!cache.post) cache.post = post();
+  if (!cache[k]) persist(() => scoped(() => { let d = die(outline(shape), !noBail(shape)); if (isV6(shape)) d = clean(d.subtract(tunnel(90, V6.GUIDE_R))); cache[k] = { die: d }; return d; }, d => [d]));
+  if (!cache.post) cache.post = persist(() => scoped(post, p => [p]));
   return { die: cache[k].die, post: cache.post };
 }
 
 // one call: face plate (+ checks) for a sampled formula. opt.px: 0.05 print, ~0.15 preview
-function build(smp, opt, withFit) {
+function build(smp, opt, withFit) { return scoped(() => build0(smp, opt, withFit), r => [r.face]); }
+function build0(smp, opt, withFit) {
   opt = Object.assign({}, DEF, opt);
   setHole(opt.hole_mm);
   const p = outline(opt.shape), f = field(smp, opt);
@@ -751,13 +755,55 @@ function build(smp, opt, withFit) {
   return { face: fp.part, info, warn, field: f };
 }
 
+// ---------------------------------------------------------------- wasm memory
+// manifold objects live in wasm memory and are only freed by .delete(). Every object made while a scope is open
+// is tracked; when the scope ends, all of them are freed except what the caller keeps. Cached parts are made outside scopes.
+let ARENA = null;
+const own1 = o => { if (ARENA && o && typeof o === 'object' && typeof o.delete === 'function' && typeof o.isDeleted === 'function') ARENA.add(o); };
+const own = r => { if (ARENA) { if (Array.isArray(r)) r.forEach(own1); else own1(r); } return r; };
+function free(o) { try { if (o && typeof o.delete === 'function' && !o.isDeleted()) o.delete(); } catch (e) {} }
+function scoped(fn, keepOf) {
+  const prev = ARENA, A = new Set(); ARENA = A; let r, ok = false;
+  try { r = fn(); ok = true; } finally {
+    ARENA = prev;
+    const keep = new Set(ok && keepOf ? keepOf(r).filter(Boolean) : []);
+    for (const o of A) if (!keep.has(o)) free(o);
+    if (prev) for (const o of keep) prev.add(o);
+  }
+  return r;
+}
+function persist(fn) { const prev = ARENA; ARENA = null; try { return fn(); } finally { ARENA = prev; } }
+function wrapAll(obj, names) {
+  for (const n of names) { const f = obj[n]; if (typeof f !== 'function' || f.__own) continue;
+    const w = function (...a) { return own(f.apply(this, a)); }; w.__own = true;
+    for (const k of Object.getOwnPropertyNames(f)) if (!(k in w)) try { w[k] = f[k]; } catch (e) {}
+    try { w.prototype = f.prototype; } catch (e) {}
+    try { Object.defineProperty(w, Symbol.hasInstance, { get: () => t => t instanceof f }); } catch (e) {}
+    obj[n] = w; }
+}
+function track(Mod) {
+  for (const C of [Mod.Manifold, Mod.CrossSection]) {
+    const proto = Object.getPrototypeOf(C.prototype);
+    wrapAll(proto, Object.getOwnPropertyNames(proto).filter(n => n !== 'constructor' && n !== 'delete' && n !== 'isDeleted' && n !== 'clone' && !n.startsWith('_') && typeof proto[n] === 'function'));
+    wrapAll(C, Object.getOwnPropertyNames(C).filter(n => typeof C[n] === 'function' && !['length', 'name', 'prototype'].includes(n)));
+  }
+  wrapAll(Mod, ['Manifold', 'CrossSection']);
+}
+
 async function init(factory, wasmBinary) {
   if (M) return M;
   M = await factory(wasmBinary ? { wasmBinary } : {});
-  M.setup(); Manifold = M.Manifold; CrossSection = M.CrossSection;
+  M.setup(); track(M); Manifold = M.Manifold; CrossSection = M.CrossSection;
   return M;
 }
-G.V5B = { V6, v6Opts, holeRod, isV6, init, tidy, fitOutline, sized, symmetric, noBail, backBed: (f, o) => { setHole(f.opt.hole_mm); return backBed(f, outline(f.opt.shape), o); }, setHole, hole: () => HOLE, pin: () => ({ x: PIN[0], y: PIN[1], r: PIN_R }), wand, logoStamp, setDisc: d => { DISC.xy = d.xy; }, build, shared, flip, meshOf, outlineCS, SHAPES: Object.keys(SHAPES), DEF,
+// after a wasm abort the module is dead: drop it and every cached part, then start a fresh one
+async function reset(factory, wasmBinary) {
+  M = null; ARENA = null;
+  for (const o of [blanks, cache, outlines]) for (const k of Object.keys(o)) delete o[k];
+  return init(factory, wasmBinary);
+}
+const dead = e => !!e && (e instanceof WebAssembly.RuntimeError || /Aborted\(|memory access out of bounds|unreachable|Cannot enlarge memory|out of memory/i.test(String(e.message || e)));
+G.V5B = { V6, v6Opts, holeRod, isV6, init, reset, dead, scoped, free, tidy, fitOutline, sized, symmetric, noBail, backBed: (f, o) => { setHole(f.opt.hole_mm); return backBed(f, outline(f.opt.shape), o); }, setHole, hole: () => HOLE, pin: () => ({ x: PIN[0], y: PIN[1], r: PIN_R }), wand, logoStamp, setDisc: d => { DISC.xy = d.xy; }, build, shared, flip, meshOf, outlineCS, SHAPES: Object.keys(SHAPES), DEF,
   ZB, ZDT, STROKE, HEAD_T, T_RIM, DZ, FIELD, RIM_H, A_MAX,
   get M() { return M; } };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -190,12 +190,32 @@ function preview() {
       const smp = sampleNow(1500);
       const b = P5.build(smp, popt(0.15), false);
       halfCache['blank' + curKey] = true;
-      last = { b, smp };
+      if (last && last.b && last.b.face !== b.face) P5.free(last.b.face);   // free the old preview's engine memory
+      last = { b, smp }; crashes = 0;
       $('#err').textContent = smp.warnings.join('; ');
       show();
-    } catch (e) { $('#err').textContent = e.message; last = null; viewer.set({ pos: new Float32Array(0), idx: new Uint32Array(0) }, [1, 1, 1]); $('#stat').innerHTML = ''; }
+    } catch (e) { engineFail(e, true); }
     busy(false);
   }, fresh ? 40 : 0);
+}
+// a bad or heavy formula keeps the last good preview on screen; if the engine itself died, start a new one
+let crashes = 0, engineArgs = null;
+const plainErr = e => String((e && e.message) || e || 'unknown problem').replace(/\.?\s*Build with -s\w+ for more info\.?/i, '').trim();
+function engineFail(e, fromPreview) {
+  if (P5.dead(e)) { restartEngine(fromPreview); return; }
+  $('#err').textContent = "Can't build this one: " + plainErr(e) + (last ? '. The last good preview stays on screen.' : '');
+}
+async function restartEngine(retry) {
+  if (!engineArgs) { $('#err').textContent = 'The 3D engine stopped. Close and reopen the app.'; return; }
+  ready = false; last = null; for (const k of Object.keys(halfCache)) delete halfCache[k];
+  crashes++; busy(true, 'Restarting the 3D engine…');
+  try {
+    await P5.reset(...engineArgs); P5.setDisc(window.V5B_DISC); ready = true;
+    if (retry && crashes < 2) { preview(); return; }
+    busy(false);
+    $('#err').textContent = retry ? 'This formula is too heavy for the 3D engine. Try a smaller range, a lower number in it, or a thinner line. The last good preview stays on screen.'
+      : 'The 3D engine ran out of room, so it restarted. Please try again.';
+  } catch (e) { busy(false); $('#err').textContent = 'Could not restart the 3D engine. Close and reopen the app.'; }
 }
 
 function pieceOf(f) {          // clay pendant: top surface H (+ DZ)
@@ -205,22 +225,24 @@ function pieceOf(f) {          // clay pendant: top surface H (+ DZ)
 }
 function halfView(b) {         // bottom half cut in half, insert seated, post screwed in
   const key = 'half' + curKey;
-  if (!halfCache[key]) {
-    const sp = P5.shared(curKey), M = P5.M.Manifold, keep = M.cube([60, 80, 60]).translate([0, -40, -10]);
-    halfCache[key] = { die: P5.meshOf(sp.die.intersect(keep)), post: P5.meshOf(sp.post.intersect(keep)) };
-  }
-  const h = halfCache[key];
-  return [[h.die, COL.half], [P5.meshOf(b.face.intersect(P5.M.Manifold.cube([60, 80, 60]).translate([0, -40, -10]))), COL.insert], [h.post, COL.post]];
+  return P5.scoped(() => {
+    if (!halfCache[key]) {
+      const sp = P5.shared(curKey), M = P5.M.Manifold, keep = M.cube([60, 80, 60]).translate([0, -40, -10]);
+      halfCache[key] = { die: P5.meshOf(sp.die.intersect(keep)), post: P5.meshOf(sp.post.intersect(keep)) };
+    }
+    const h = halfCache[key];
+    return [[h.die, COL.half], [P5.meshOf(b.face.intersect(P5.M.Manifold.cube([60, 80, 60]).translate([0, -40, -10]))), COL.insert], [h.post, COL.post]];
+  });
 }
 function show() {
   if (!last) return;
   const b = last.b;
   if (S.view !== 'half' && viewer.mode === 'half') { viewer.mode = ''; viewer.yaw = -0.5; viewer.pitch = 0.75; }
-  if (S.view === 'insert') viewer.set(P5.meshOf(P5.flip(b.face, P5.ZB)), COL.insert);
+  if (S.view === 'insert') { try { viewer.set(P5.scoped(() => P5.meshOf(P5.flip(b.face, P5.ZB))), COL.insert); } catch (e) { engineFail(e); return; } }
   else if (S.view === 'half') {
     const go = () => { const fresh = viewer.mode !== 'half'; viewer.set(halfView(b)); if (fresh) { viewer.mode = 'half'; viewer.yaw = -1.25; viewer.pitch = 1.25; viewer.draw(); } };
-    if (!halfCache['half' + curKey]) { busy(true, 'Building bottom half…'); setTimeout(() => { try { go(); } catch (e) { $('#err').textContent = e.message; } busy(false); }, 40); }
-    else go();
+    if (!halfCache['half' + curKey]) { busy(true, 'Building bottom half…'); setTimeout(() => { try { go(); } catch (e) { engineFail(e); } busy(false); }, 40); }
+    else try { go(); } catch (e) { engineFail(e); }
     showInfo(); return;
   } else viewer.set(pieceOf(b.field), COL.piece);
   showInfo();
@@ -332,10 +354,10 @@ function deliver(share) {
   step('Building at print quality…');
   setTimeout(async () => {
     try {
-      const files = makeFiles(step);
+      const files = P5.scoped(() => makeFiles(step));
       const msg = share === 'github' ? await MouldGH.send(files, ($('#dname').value || '').trim() || 'v6', step) : sendFiles(files, share);
       step(msg); if (msg) toast(msg);
-    } catch (e) { step((share === 'github' ? 'Not sent: ' : 'Could not build: ') + e.message); }
+    } catch (e) { if (P5.dead(e)) { step('The 3D engine ran out of room, so it restarted. Please try again.'); restartEngine(false); } else step((share === 'github' ? 'Not sent: ' : 'Could not build: ') + plainErr(e)); }
     btns.forEach(b => b.disabled = false);
   }, 30);
 }
@@ -410,6 +432,10 @@ const fin1 = v => (isFinite(+v) ? +v : 1);
 // ---------- one insert from a saved mould design, for the print plate (every design is made as a v6 pendant)
 function insertFor(st0) {
   if (!ready) throw new Error('still setting up');
+  try { return P5.scoped(() => insertFor0(st0)); }
+  catch (e) { if (P5.dead(e)) { restartEngine(false); throw new Error('the 3D engine ran out of room and restarted, please try again'); } throw e; }
+}
+function insertFor0(st0) {
   const st = Object.assign({}, DEF, st0), sp = C.parse(st.text);
   if (!['band', 'full'].includes(st.top)) st.top = 'band';
   const smp = C.sample(sp, st.params, (st.domain || {})[sp.kind], 4000);
@@ -559,7 +585,7 @@ busy(true, 'Setting up v6 parts…');
 window.__mfReady = async factory => {
   try {
     const bin = Uint8Array.from(atob(window.MF_WASM), c => c.charCodeAt(0));
-    await P5.init(factory, bin); P5.setDisc(window.V5B_DISC);
+    engineArgs = [factory, bin]; await P5.init(factory, bin); P5.setDisc(window.V5B_DISC);
     ready = true; preview();
   } catch (e) { busy(false); $('#err').textContent = 'Could not start the 3D engine: ' + e.message; }
 };
