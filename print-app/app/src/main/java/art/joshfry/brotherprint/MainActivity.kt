@@ -356,7 +356,8 @@ class MainActivity : Activity() {
     }
 
     private fun savePreset() {
-        val name = EditText(this).apply { setText("${width.text} x ${height.text} ${unit.key(unitKeys)}") }
+        val start = "${width.text} x ${height.text} ${unit.key(unitKeys)}"
+        val name = EditText(this).apply { setText(start) }
         AlertDialog.Builder(this).setTitle("Name this size").setView(name)
             .setPositiveButton("Save") { _, _ ->
                 val list = presets()
