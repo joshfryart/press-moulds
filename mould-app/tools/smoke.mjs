@@ -301,11 +301,13 @@ const keepX = await p.evaluate(() => { const db = JSON.parse(localStorage.getIte
   localStorage.setItem('mould.db', JSON.stringify(db)); localStorage.removeItem('mould.cardfix1'); return keep; });
 await p.reload();
 await p.waitForFunction(() => document.querySelector('#busy')?.style.display === 'none' && document.querySelector('#stat')?.textContent.length > 0, null, { timeout: 120000 });
-const xc = await p.evaluate(() => { const m = window.MouldLib.db().moulds.find(x => x.name === 'Crosshatch disc'); return { card: m.card, prints: window.MouldUI.formulaOf(m) }; });
+const xc = await p.evaluate(() => { const ms = window.MouldLib.db().moulds, m = ms.find(x => x.name === 'Crosshatch disc'), o = ms.find(x => x.name === 'Crosshatch disc (old copy)');
+  return { card: m.card, prints: window.MouldUI.formulaOf(m), line: m.state.line_mm, copy: o && o.text }; });
 console.log('crosshatch card repair:', JSON.stringify(xc));
 if (!/sin\(a \(x \+ y\)\)/.test(xc.prints || '')) errs.push('Crosshatch disc card still prints the wrong formula');
+if (xc.copy !== 'r = cos(7/4 theta)') errs.push('the design saved in Crosshatch disc was not kept');
 await p.evaluate(k => { const db = JSON.parse(localStorage.getItem('mould.db')), m = db.moulds.find(x => x.name === 'Crosshatch disc'); m.text = k.text; m.state = k.state;
-  localStorage.setItem('mould.db', JSON.stringify(db)); }, keepX);
+  db.moulds = db.moulds.filter(x => x.name !== 'Crosshatch disc (old copy)'); localStorage.setItem('mould.db', JSON.stringify(db)); }, keepX);
 await p.reload();
 await p.waitForFunction(() => document.querySelector('#busy')?.style.display === 'none' && document.querySelector('#stat')?.textContent.length > 0, null, { timeout: 120000 });
 await p.click('#nav button[data-nav="library"]'); await p.waitForTimeout(500);
