@@ -26,6 +26,17 @@ if (await p.locator('#shapeCard .chip:text-is("Heart")').count()) errs.push('old
 await p.click('#shapeCard .chip:text-is("Art over the band")'); await p.waitForTimeout(15000);
 console.log('full art err:', await p.textContent('#err'), '| top:', await p.evaluate(() => JSON.parse(localStorage.getItem('mould.v5b')).top));
 await p.screenshot({ path: process.argv[3] + '/3-full-art.png' });
+// mix: add a second design in a circle, drag it on the layout pad, check it builds and is kept
+await p.click('#steps button[data-p="design"]'); await p.waitForTimeout(400);
+await p.selectOption('#layersCard select', { label: 'Chip: Rose' }); await p.waitForTimeout(15000);
+const pad = await p.locator('#layersCard canvas').boundingBox();
+if (!pad) errs.push('mix: no layout pad'); else { await p.mouse.move(pad.x + pad.width / 2, pad.y + pad.height / 2); await p.mouse.down(); await p.mouse.move(pad.x + pad.width / 2 + 30, pad.y + pad.height / 2 - 20, { steps: 5 }); await p.mouse.up(); await p.waitForTimeout(15000); }
+const mixSt = await p.evaluate(() => JSON.parse(localStorage.getItem('mould.v5b')).layers);
+console.log('mix layers:', JSON.stringify(mixSt && mixSt.map(l => [l.name, l.win, l.x, l.y])), '| err:', await p.textContent('#err'));
+if (!mixSt || mixSt.length !== 1 || !(mixSt[0].x > 0) || !(mixSt[0].y > 0)) errs.push('mix layer not added or not moved');
+if (/fail|error|Abort/i.test(await p.textContent('#err'))) errs.push('mix preview failed');
+await p.locator('#layersCard').screenshot({ path: process.argv[3] + '/3b-mix.png' });
+await p.screenshot({ path: process.argv[3] + '/3c-mix-view.png' });
 await p.click('#steps button[data-p="save"]');
 const dl = []; p.on('download', d => dl.push(d.suggestedFilename()));
 await p.click('#filesCard .tog:has-text("Back bed")'); await p.click('#filesCard .tog:has-text("Edge wand")'); await p.click('#filesCard .tog:has-text("Logo stamp")'); await p.waitForTimeout(300);

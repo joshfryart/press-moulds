@@ -101,6 +101,7 @@ textarea:focus, .num:focus, .field:focus, .ed input:focus, .ed select:focus, .ed
 .vgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
 .vtile { border: 1px solid var(--outline-soft); border-radius: 12px; background: var(--stage); color: var(--on-stage-muted); padding: 6px; display: grid; gap: 4px; }
 .vtile canvas { width: 100%; aspect-ratio: 1; }
+.vtile.lsel { outline: 2px solid var(--accent); outline-offset: 1px; }
 .vtile small { font-size: 10px; line-height: 1.25; overflow-wrap: anywhere; }
 .gal { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .gal button { border: 1px solid var(--outline-soft); border-radius: 12px; background: var(--surface-2); color: var(--ink); padding: 6px; display: grid; gap: 4px; font: var(--t-label); font-size: .75rem; }
@@ -248,6 +249,7 @@ body:has(#market) .nav { display: none; }
   </div>
   <div class="chips scroll" id="examples"></div>
   <div class="card" id="pcard"><div id="params"></div></div>
+  <div class="card" id="layersCard"></div>
   <div class="card"><div class="eqbar" style="margin:0"><h2 style="margin:0">Variations</h2><div class="sp"></div><button class="chip" id="varsGo"><svg class="ic"><use href="#i-spark"/></svg>Show 6</button></div><div id="vars"></div></div>
   <div class="card slim"><details><summary>Range</summary><div id="domain"></div></details>
     <details><summary>Help</summary><p class="hint">y = sin(x) · x^2 + y^2 = 9 · x = cos(3t), y = sin(5t) · r = cos(4 theta) · z = sin(x) cos(y)<br>
