@@ -226,6 +226,36 @@ await p.click('#libPlate .chip:has-text("Log these")'); await p.waitForTimeout(4
 const db4 = await p.evaluate(() => JSON.parse(localStorage.getItem('mould.db')));
 console.log('gallery tiles with pictures:', gal, '| plate:', plateMsg, dl.slice(before3), '| prints', db4.prints.length, 'inserts', db4.moulds[0].inserts);
 if (!gal || !dl.slice(before3).some(n => /^plate-.*\.stl$/.test(n)) || db4.prints.length !== db3.prints.length + 2 || db4.moulds[0].inserts !== 3) errs.push('gallery or plate failed');
+// Kraft sheet: how many of each mould, print file has exactly that many cards, 3 per sheet; string hole marks
+{
+  const plus = p.locator('#libCards .cardqty').first().locator('button').nth(1);
+  const start = await p.evaluate(() => Object.values(MouldCards.qty()).reduce((a, b) => a + b, 0));
+  if (start > 4) errs.push('cards picked before: ' + start);
+  for (let i = start; i < 4; i++) await plus.click();
+  await p.waitForTimeout(800);
+  const tot = await p.textContent('#libCards');
+  if (!/4 cards on 2 sheets/.test(tot)) errs.push('card count text wrong: ' + tot.slice(0, 300));
+  await p.locator('#libCards').screenshot({ path: process.argv[3] + '/7c-kraft-qty.png' });
+  const wait = p.waitForEvent('download', { timeout: 60000 });
+  await p.click('#libCards button.big:not(.alt)');
+  const d = await wait; await d.saveAs(process.argv[3] + '/card-sheet-4x.pdf');
+  const txt = (await import('fs')).readFileSync(process.argv[3] + '/card-sheet-4x.pdf').toString('latin1');
+  const pages = (txt.match(/\/Count (\d+)/) || [])[1];
+  console.log('kraft 4 cards:', d.suggestedFilename(), 'pages', pages);
+  if (pages !== '2' || !/-4x-kraft/.test(d.suggestedFilename())) errs.push('kraft 4 cards: pages ' + pages + ' ' + d.suggestedFilename());
+  // full-size sheet pictures: with the pendant + cord shown (preview look) and as printed
+  const shots = await p.evaluate(async () => {
+    await MouldCards.ready; const f = MouldCards.FORMATS.sheet, out = {};
+    const cards = [{ name: 'Kelvin Wake', formula: 'y = 0.33 sin(4x) e^{−x²/3}' }, { name: 'Bouncy Spiral', formula: 'r = 0.2 + 0.8 |sin(3t)| t/2π' }, { name: 'Crosshatch Disc', formula: 'cos(2x) + cos(2y) = −0.4' }];
+    for (const [k, bg, ghost] of [['mock', '#C8A57A', true], ['print', '#FFFFFF', false]]) {
+      const c = document.createElement('canvas'); c.width = f.W * 3; c.height = f.H; MouldCards.drawSheet(c.getContext('2d'), f, cards, bg, ghost); out[k] = c.toDataURL('image/png');
+    }
+    out.punch = MouldCards.PUNCH; return out;
+  });
+  const fs = await import('fs');
+  for (const k of ['mock', 'print']) fs.writeFileSync(process.argv[3] + `/7d-kraft-sheet-${k}.png`, Buffer.from(shots[k].split(',')[1], 'base64'));
+  console.log('punch marks (mm):', JSON.stringify(shots.punch));
+}
 // Week 4: market screen, cards for all stock, listing text
 await p.click('#nav button[data-nav="shop"]');
 await p.click('#shopMarket button.big');

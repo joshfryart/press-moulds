@@ -5035,13 +5035,49 @@ const FORMATS = {
     nameBase: 250, underY: 259, formBase: 316, foot: { logo: 975, brand: 1175, l1: 1219, l2: 1251 } },
 };
 const INK = { name: '#141210', formula: '#1E1B18', brand: '#141210', small: '#2A2622' };
+// String holes on the kraft card, for the v6 pendant (outline = hull of a 14 mm circle and a 9 mm circle 9 mm above it,
+// 28 x 32 mm, y -14..18; cord tunnel side to side at y 13.6). The pendant sits centred between the formula and the logo,
+// its top 39 mm from the top of the card, so the tunnel is 43.4 mm down. The two holes are level with the tunnel,
+// 16 mm each side of the middle (32 mm apart): clear of the pendant's widest part (14 mm), 11.5 mm in from the card edges.
+// Each mark is a 3.2 mm (1/8 in) ring with a cross inside, so a 1/8 in or bigger punch takes all the ink away.
+const MM = 300 / 25.4;
+const PUNCH = { top: 39, dx: 16, d: 3.2 };
+PUNCH.y = PUNCH.top + (18 - 13.6);
+const V6OUT = (() => {                     // v6 outline in mm (y up), convex hull of the two circles
+  const pts = [];
+  for (let i = 0; i < 96; i++) { const t = i / 96 * 2 * Math.PI; pts.push([14 * Math.cos(t), 14 * Math.sin(t)], [9 * Math.cos(t), 9 + 9 * Math.sin(t)]); }
+  pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), lo = [], up = [];
+  for (const q of pts) { while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for (const q of pts.slice().reverse()) { while (up.length > 1 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+  return lo.slice(0, -1).concat(up.slice(0, -1));
+})();
+let punchOn = localStorage.getItem('mould.cardpunch') !== '0';
+function drawPunch(ctx, f) {              // the two hole marks, in card px
+  const cx = f.W / 2, y = PUNCH.y * MM, r = PUNCH.d / 2 * MM;
+  ctx.save(); ctx.strokeStyle = INK.name; ctx.fillStyle = INK.name; ctx.lineWidth = 2.5;
+  for (const s of [-1, 1]) {
+    const x = cx + s * PUNCH.dx * MM;
+    ctx.beginPath(); ctx.arc(x, y, r - 1.5, 0, 2 * Math.PI); ctx.stroke();
+    ctx.fillRect(x - r * 0.62, y - 1, r * 1.24, 2); ctx.fillRect(x - 1, y - r * 0.62, 2, r * 1.24);
+  }
+  ctx.restore();
+}
+function drawGhost(ctx, f) {              // preview only: where the pendant and its cord sit (never printed)
+  const cx = f.W / 2, y = PUNCH.y * MM, P = q => [cx + q[0] * MM, (PUNCH.top + 18 - q[1]) * MM];
+  ctx.save();
+  ctx.strokeStyle = '#6B4A2E'; ctx.lineWidth = 2 * MM; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(cx - PUNCH.dx * MM, y); ctx.lineTo(cx + PUNCH.dx * MM, y); ctx.stroke();
+  ctx.beginPath(); V6OUT.forEach((q, i) => { const [x, yy] = P(q); i ? ctx.lineTo(x, yy) : ctx.moveTo(x, yy); }); ctx.closePath();
+  ctx.fillStyle = 'rgba(236,230,220,.92)'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(60,50,40,.55)'; ctx.stroke();
+  ctx.restore();
+}
 const SIZE = { name: 43, formula: 34, brand: 58, small: 25, logoW: 118, bleed: 43, side: 70 };
 const FONT = { bold: '700 %px CardInter', reg: '400 %px CardInter', math: '%px CardStix' };
 const font = (k, px) => FONT[k].replace('%', px.toFixed(1));
 
 let fmt = localStorage.getItem('mould.cardfmt') || 'tag';
 if (!FORMATS[fmt]) fmt = 'tag';
-const picked = new Set();
 let logo = null;
 const ready = (async () => {
   logo = await new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = window.CARD_LOGO; });
@@ -5083,7 +5119,7 @@ function drawFormula(ctx, text, cx, base, maxW) {
 }
 
 // ---------- one card
-function drawCard(ctx, f, name, formula) {
+function drawCard(ctx, f, name, formula, ghost) {
   const { W, H } = f, cx = W / 2, maxW = W - 2 * (f.pad != null ? f.pad : SIZE.bleed + SIZE.side), C = f.kraft ? INK : COL;
   ctx.save(); if (!f.kraft) { ctx.fillStyle = COL.bg; ctx.fillRect(0, 0, W, H); }
   ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
@@ -5094,6 +5130,7 @@ function drawCard(ctx, f, name, formula) {
   ctx.fillRect(cx - nw / 2 - 2, f.underY, nw + 4, 3);
   // formula, italic
   if (formula) { ctx.fillStyle = C.formula; drawFormula(ctx, formula, cx, f.formBase, maxW); }
+  if (f.kraft && name) { if (ghost) drawGhost(ctx, f); if (punchOn) drawPunch(ctx, f); }
   // footer: logo, JoshFry.art, HANDMADE IN / GRAND BAY-WESTFIELD, NB. On the tag it is turned upside down for the fold.
   if (f.fold) { ctx.translate(W, H); ctx.rotate(Math.PI); }
   const ft = f.foot;
@@ -5104,10 +5141,10 @@ function drawCard(ctx, f, name, formula) {
   ctx.restore();
 }
 // A whole sheet: up to `per` cards side by side, thin dotted cut lines between them. bg only for the on-screen preview.
-function drawSheet(ctx, f, cards, bg) {
+function drawSheet(ctx, f, cards, bg, ghost) {
   const W = f.W * f.per, H = f.H;
   ctx.fillStyle = bg || '#FFFFFF'; ctx.fillRect(0, 0, W, H);
-  cards.forEach((t, i) => { ctx.save(); ctx.translate(i * f.W, 0); drawCard(ctx, f, t.name, t.formula); ctx.restore(); });
+  cards.forEach((t, i) => { ctx.save(); ctx.translate(i * f.W, 0); drawCard(ctx, f, t.name, t.formula, ghost); ctx.restore(); });
   ctx.fillStyle = '#3A3530';
   for (let i = 1; i < f.per; i++) for (let y = 0; y < H; y += 24) ctx.fillRect(i * f.W - 1, y, 2, 12);
 }
@@ -5163,32 +5200,51 @@ const h = (tag, props, ...kids) => {
   for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(String(c)));
   return e;
 };
-async function preview(cv, m) {
+// How many cards of each mould (kept on the phone). The print file repeats each mould that many times, in list order,
+// three to a kraft sheet. Nothing saved yet: the open mould starts at 1.
+let qty = (() => { try { return JSON.parse(localStorage.getItem('mould.cardqty')); } catch (e) { return null; } })();
+const saveQty = () => localStorage.setItem('mould.cardqty', JSON.stringify(qty));
+let page = 0;
+async function preview(cv, ms) {
   await ready; const f = FORMATS[fmt]; cv.width = f.W * (f.per || 1); cv.height = f.H;
-  cv.style.width = f.per ? '300px' : '150px';
-  const ms = Array.isArray(m) ? m : m ? [m] : [], ts = ms.length ? ms.map(cardText) : [{ name: 'Mould name', formula: 'r = 1 + 0.2 cos 5t' }];
-  if (f.per) drawSheet(cv.getContext('2d'), f, ts.slice(0, f.per), '#C8A57A');
-  else drawCard(cv.getContext('2d'), f, ts[0].name, ts[0].formula);
+  cv.style.width = f.per ? '100%' : '150px'; cv.style.maxWidth = f.per ? '420px' : '150px';
+  const ts = ms.length ? ms.map(cardText) : [{ name: 'Mould name', formula: 'r = 1 + 0.2 cos 5t' }];
+  if (f.per) drawSheet(cv.getContext('2d'), f, ts.slice(page * f.per, page * f.per + f.per), '#C8A57A', true);
+  else drawCard(cv.getContext('2d'), f, ts[page % ts.length].name, ts[page % ts.length].formula);
 }
 function render() {
   const host = $('#libCards'); if (!host) return;
   const DB = LIB.db(), list = DB.moulds.slice().sort((a, b) => a.name.localeCompare(b.name));
-  for (const id of [...picked]) if (!list.some(m => m.id === id)) picked.delete(id);
-  if (!picked.size && DB.cur && list.some(m => m.id === DB.cur)) picked.add(DB.cur);
-  const cv = h('canvas', { style: 'width:150px;border-radius:4px;box-shadow:0 2px 8px #0005;display:block;margin:6px auto' });
-  const chosen = () => list.filter(m => picked.has(m.id));
+  if (!qty || typeof qty !== 'object') qty = {};
+  if (localStorage.getItem('mould.cardqty') == null && !Object.keys(qty).length && DB.cur && list.some(m => m.id === DB.cur)) qty[DB.cur] = 1;
+  for (const id of Object.keys(qty)) if (!(qty[id] > 0)) delete qty[id];   // moulds not in the list are just skipped
+  const f0 = FORMATS[fmt], per = f0.per || 1;
+  const chosen = () => list.flatMap(m => Array(qty[m.id] | 0).fill(m));
+  const pages = n => Math.ceil(n / per);
+  const cv = h('canvas', { style: 'border-radius:4px;box-shadow:0 2px 8px #0005;display:block;margin:6px auto' });
+  const pager = h('div', { class: 'chips', style: 'justify-content:center;align-items:center' });
   const btn = h('button', { class: 'big' });
-  const sheets = n => FORMATS[fmt].per ? `, ${Math.ceil(n / FORMATS[fmt].per)} sheet${Math.ceil(n / FORMATS[fmt].per) === 1 ? '' : 's'}` : '';
-  const label = () => { const n = chosen().length; btn.textContent = n ? `Make card file (${n} card${n === 1 ? '' : 's'}${sheets(n)}, PDF)` : 'Tick a mould first'; btn.disabled = !n; };
+  const total = h('p', { class: 'hint', style: 'text-align:center;margin:4px 0' });
+  const sheets = n => f0.per ? `, ${pages(n)} sheet${pages(n) === 1 ? '' : 's'}` : '';
+  const refresh = () => {
+    const ms = chosen(), n = ms.length, np = Math.max(1, pages(n));
+    if (page >= np) page = np - 1;
+    btn.textContent = n ? `Make print file (${n} card${n === 1 ? '' : 's'}${sheets(n)}, PDF)` : 'Pick how many cards first'; btn.disabled = !n;
+    total.textContent = n ? `${n} card${n === 1 ? '' : 's'}${f0.per ? ` on ${pages(n)} sheet${pages(n) === 1 ? '' : 's'}` : ''}` + (f0.per && n % per ? ` (last sheet has ${per - n % per} blank)` : '') : 'Nothing picked yet';
+    pager.replaceChildren(...(np > 1 ? [h('button', { class: 'chip', disabled: page === 0, onclick: () => { page--; refresh(); } }, '‹'),
+      h('span', { class: 'hint', style: 'margin:0 8px' }, `${f0.per ? 'Sheet' : 'Card'} ${page + 1} of ${np}`),
+      h('button', { class: 'chip', disabled: page >= np - 1, onclick: () => { page++; refresh(); } }, '›')] : []));
+    preview(cv, ms);
+  };
   btn.onclick = async () => {
     const ms = chosen(); if (!ms.length) return;
     btn.disabled = true; btn.textContent = 'Making…';
     try {
-      const data = await makeFile(ms), f = FORMATS[fmt];
-      const nm = ms.length === 1 ? ms[0].name.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() || 'card' : 'cards';
-      const msg = UI.sendFiles([[`${nm}-${f.file}.pdf`, 'application/pdf', data]], false); UI.toast(msg || 'Saved');
-    } catch (e) { UI.toast('Could not make the card: ' + e.message); }
-    label();
+      const data = await makeFile(ms), f = FORMATS[fmt], ids = new Set(ms.map(m => m.id));
+      const nm = ids.size === 1 ? ms[0].name.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() || 'card' : 'cards';
+      const msg = UI.sendFiles([[`${nm}-${ms.length}x-${f.file}.pdf`, 'application/pdf', data]], false); UI.toast(msg || 'Saved');
+    } catch (e) { UI.toast('Could not make the card file: ' + e.message); }
+    refresh();
   };
   const stockList = () => list.flatMap(m => Array(Math.max(0, m.stock | 0)).fill(m));
   const all = h('button', { class: 'big alt', style: 'margin-top:8px' });
@@ -5202,19 +5258,29 @@ function render() {
     } catch (e) { UI.toast('Could not make the cards: ' + e.message); }
     allLabel();
   };
-  const fchips = h('div', { class: 'chips' }, Object.entries(FORMATS).map(([k, f]) => h('button', { class: 'chip' + (k === fmt ? ' on' : ''), onclick: () => { fmt = k; localStorage.setItem('mould.cardfmt', k); render(); } }, f.label)));
+  const fchips = h('div', { class: 'chips' }, Object.entries(FORMATS).map(([k, f]) => h('button', { class: 'chip' + (k === fmt ? ' on' : ''), onclick: () => { fmt = k; page = 0; localStorage.setItem('mould.cardfmt', k); render(); } }, f.label)));
+  const punchChip = f0.kraft ? h('button', { class: 'chip' + (punchOn ? ' on' : ''), onclick: () => { punchOn = !punchOn; localStorage.setItem('mould.cardpunch', punchOn ? '1' : '0'); render(); } }, punchOn ? 'String hole marks: on' : 'String hole marks: off') : null;
+  const tools = h('div', { class: 'chips' },
+    h('button', { class: 'chip', onclick: () => { qty = {}; for (const m of list) if ((m.stock | 0) > 0) qty[m.id] = m.stock | 0; saveQty(); render(); } }, 'Same as stock'),
+    h('button', { class: 'chip', onclick: () => { qty = {}; saveQty(); page = 0; render(); } }, 'Clear all'));
   const rows = list.map(m => {
-    const box = h('input', { type: 'checkbox', checked: picked.has(m.id), onchange: () => { box.checked ? picked.add(m.id) : picked.delete(m.id); label(); preview(cv, chosen().length ? chosen() : m); } });
-    return h('label', { class: 'item', style: 'display:flex;gap:10px;align-items:center;padding:8px 10px' }, box,
-      h('span', { style: 'flex:1;min-width:0' }, h('b', {}, m.name), h('small', { style: 'display:block;opacity:.7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, cardText(m).formula || 'No formula known (traced or mixed). Set one: Edit > Card formula')));
+    const n = h('b', {}, qty[m.id] | 0);
+    const row = h('div', { class: 'item', style: 'display:flex;gap:10px;align-items:center;padding:8px 10px' });
+    const go = d => { const v = Math.max(0, (qty[m.id] | 0) + d); if (v) qty[m.id] = v; else delete qty[m.id]; n.textContent = v; row.style.opacity = v ? '1' : '.75'; saveQty(); refresh(); };
+    row.style.opacity = qty[m.id] ? '1' : '.75';
+    row.append(h('span', { style: 'flex:1;min-width:0' }, h('b', {}, m.name), h('small', { style: 'display:block;opacity:.7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, cardText(m).formula || 'No formula known (traced or mixed). Set one: Edit > Card formula')),
+      h('span', { class: 'step cardqty', 'data-id': m.id }, h('button', { onclick: () => go(-1), 'aria-label': 'Fewer cards of ' + m.name }, '−'), n, h('button', { onclick: () => go(1), 'aria-label': 'More cards of ' + m.name }, '+')));
+    return row;
   });
   host.replaceChildren(h('h2', {}, 'Pendant cards'),
-    h('p', { class: 'hint' }, 'Print file for the card each pendant goes on: name and formula on top, JoshFry.art on the bottom. Set the card formula under Edit.'),
-    fchips, FORMATS[fmt].per ? h('p', { class: 'hint' }, 'Kraft sheet: set the printer to a custom 6.5 × 4.5 in paper, feed it sideways, print at 100% (Actual size). Cut on the dotted lines. Three cards per sheet.') : null, cv, ...(list.length ? rows : [h('p', { class: 'hint' }, 'Save a mould first.')]), btn, all);
-  label(); allLabel(); preview(cv, chosen());
+    h('p', { class: 'hint' }, 'Print file for the card each pendant goes on: name and formula on top, JoshFry.art on the bottom. Set how many cards you need of each mould with − and +. Set the card formula under Edit.'),
+    fchips, f0.per ? h('p', { class: 'hint' }, 'Kraft sheet: set the printer to a custom 6.5 × 4.5 in paper, feed it sideways, print at 100% (Actual size). Cut on the dotted lines. Three cards per sheet. Punch the two string holes with a 1/8 in (3 mm) punch right on the marks; the punch takes the whole mark away. The preview shows where the pendant and cord sit (not printed).') : null,
+    punchChip ? h('div', { class: 'chips' }, punchChip) : null,
+    cv, pager, total, ...(list.length ? [tools, ...rows] : [h('p', { class: 'hint' }, 'Save a mould first.')]), btn, all);
+  refresh(); allLabel();
 }
-function pick(id) { picked.clear(); picked.add(id); render(); const c = $('#libCards'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
-window.MouldCards = { render, pick, makeFile, drawCard, FORMATS };
+function pick(id) { if (!qty || typeof qty !== 'object') qty = {}; if (!(qty[id] > 0)) qty[id] = 1; saveQty(); render(); const c = $('#libCards'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+window.MouldCards = { render, pick, makeFile, drawCard, drawSheet, FORMATS, PUNCH, ready, qty: () => qty };
 render();
 })();
 
