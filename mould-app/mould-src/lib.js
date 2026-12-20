@@ -110,6 +110,43 @@ const NEWT = [
   if (n && !DB.groups.includes(G)) DB.groups.push(G);
   try { if (n) localStorage.setItem(KEY, JSON.stringify(DB)); localStorage.setItem('mould.seed3', '1'); } catch (e) {}
 })();
+// ---------- his 10 picks from the 40 new designs (Dec 20): added once, never twice, never over his own
+const NEW40 = [
+  { name: "Whirl of squares", notes: "From the Dec 20 sheet of 40 new designs (number 15).",
+    st: {"text":"x = 0.86^floor(t / 6.2832) 0.7071 / cos(mod(t - 0.2 floor(t / 6.2832), 1.5708) - 0.7854) cos(t) + 0 sqrt(mod(t, 6.2832) - 0.02), y = 0.86^floor(t / 6.2832) 0.7071 / cos(mod(t - 0.2 floor(t / 6.2832), 1.5708) - 0.7854) sin(t)","params":{},"domain":{"parametric":{"t":[0,125.66]}},"top":"full","style":"raised","amp_mm":0.6,"line_mm":0.8,"fill_pct":92,"rotate_deg":0} },
+  { name: "Chevrons", notes: "From the Dec 20 sheet of 40 new designs (number 17).",
+    st: {"text":"sin(3 (y + abs(mod(x, 2) - 1))) = 0","params":{},"domain":{"implicit":{"x":[-6,6],"y":[-6,6]}},"top":"full","style":"raised","amp_mm":0.6,"line_mm":0.8,"fill_pct":92,"rotate_deg":0} },
+  { name: "Fish scales", notes: "From the Dec 20 sheet of 40 new designs (number 18).",
+    st: {"text":"sqrt((mod(x - 0.5 floor(2 y), 1) - 0.5)^2 + (y - 0.5 floor(2 y))^2) = 0.5","params":{},"domain":{"implicit":{"x":[-3,3],"y":[-3,3]}},"top":"full","style":"raised","amp_mm":0.6,"line_mm":0.8,"fill_pct":92,"rotate_deg":0} },
+  { name: "Twisted squares", notes: "From the Dec 20 sheet of 40 new designs (number 20).",
+    st: {"text":"sin(4 max(abs(x cos(0.35 sqrt(x^2 + y^2)) + y sin(0.35 sqrt(x^2 + y^2))), abs(y cos(0.35 sqrt(x^2 + y^2)) - x sin(0.35 sqrt(x^2 + y^2))))) = 0","params":{},"domain":{"implicit":{"x":[-3.5,3.5],"y":[-3.5,3.5]}},"top":"full","style":"raised","amp_mm":0.6,"line_mm":0.8,"fill_pct":92,"rotate_deg":0} },
+  { name: "Warped grid", notes: "From the Dec 20 sheet of 40 new designs (number 22).",
+    st: {"text":"sin(2 (x + 0.6 sin(y))) sin(2 (y + 0.6 sin(x))) = 0","params":{},"domain":{"implicit":{"x":[-6,6],"y":[-6,6]}},"top":"full","style":"raised","amp_mm":0.6,"line_mm":0.8,"fill_pct":92,"rotate_deg":0} },
+  { name: "Seed of life", notes: "From the Dec 20 sheet of 40 new designs (number 23).",
+    st: {"text":"(sqrt((x + 1)^2 + (y - 0)^2) - 1) (sqrt((x + 0.5)^2 + (y - 0.866)^2) - 1) (sqrt((x + 0.5)^2 + (y + 0.866)^2) - 1) (sqrt((x - 0)^2 + (y - 0)^2) - 1) (sqrt((x - 0.5)^2 + (y - 0.866)^2) - 1) (sqrt((x - 0.5)^2 + (y + 0.866)^2) - 1) (sqrt((x - 1)^2 + (y - 0)^2) - 1) (sqrt(x^2 + y^2) - 2) = 0","params":{},"domain":{"implicit":{"x":[-2.2,2.2],"y":[-2.2,2.2]}},"top":"full","style":"raised","amp_mm":0.6,"line_mm":0.8,"fill_pct":92,"rotate_deg":0} },
+  { name: "Basket weave", notes: "From the Dec 20 sheet of 40 new designs (number 27).",
+    st: {"text":"(1 + sign(sin(x) sin(y))) sin(4 y) + (1 - sign(sin(x) sin(y))) sin(4 x) = 0","params":{},"domain":{"implicit":{"x":[-6.3,6.3],"y":[-6.3,6.3]}},"top":"full","style":"raised","amp_mm":0.6,"line_mm":0.8,"fill_pct":92,"rotate_deg":0} },
+  { name: "Bulge grid", notes: "From the Dec 20 sheet of 40 new designs (number 33).",
+    st: {"text":"sin(3 x / (1 + 0.9 exp(-(x^2 + y^2) / 3))) sin(3 y / (1 + 0.9 exp(-(x^2 + y^2) / 3))) = 0","params":{},"domain":{"implicit":{"x":[-4,4],"y":[-4,4]}},"top":"full","style":"raised","amp_mm":0.6,"line_mm":0.8,"fill_pct":92,"rotate_deg":0} },
+  { name: "Globe", notes: "From the Dec 20 sheet of 40 new designs (number 37).",
+    st: {"text":"sin(6 asin(y 0.906 + 0.423 sqrt(1 - x^2 - y^2))) sin(6 atan2(x, 0.906 sqrt(1 - x^2 - y^2) - 0.423 y)) = 0","params":{},"domain":{"implicit":{"x":[-1.04,1.04],"y":[-1.04,1.04]}},"top":"full","style":"raised","amp_mm":0.6,"line_mm":0.8,"fill_pct":92,"rotate_deg":0} },
+  { name: "Wave scales", notes: "From the Dec 20 sheet of 40 new designs (number 38).",
+    st: {"text":"sin(25 sqrt((mod(x - 0.5 floor(2 y), 1) - 0.5)^2 + (y - 0.5 floor(2 y))^2)) = 0","params":{},"domain":{"implicit":{"x":[-2,2],"y":[-2,2]}},"top":"full","style":"raised","amp_mm":0.6,"line_mm":0.8,"fill_pct":92,"rotate_deg":0} },
+
+];
+(function addNew40() {
+  if (localStorage.getItem('mould.seed4') === '1') return;
+  const G = 'New 40 picks';
+  const has = m => DB.moulds.some(x => (x.name || '').trim().toLowerCase() === m.name.toLowerCase() || (x.text || '').replace(/\s/g, '') === m.st.text.replace(/\s/g, ''));
+  let n = 0;
+  for (const o of NEW40) {
+    if (has(o)) continue;
+    const st = Object.assign(UI.state(), { mirror: false, off_x: 0, off_y: 0, ptype: 'pendant', shape: 'V6', layers: [] }, JSON.parse(JSON.stringify(o.st)));
+    const m = newMould(o.name, G, st); m.notes = o.notes; DB.moulds.push(m); n++;
+  }
+  if (n && !DB.groups.includes(G)) DB.groups.push(G);
+  try { if (n) localStorage.setItem(KEY, JSON.stringify(DB)); localStorage.setItem('mould.seed4', '1'); } catch (e) {}
+})();
 const save = () => {
   try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { UI.toast('Could not save: ' + e.message); }
   autoSoon();
