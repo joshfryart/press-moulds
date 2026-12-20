@@ -84,7 +84,7 @@ await p.screenshot({ path: process.argv[3] + '/6-shop.png', fullPage: true });
 // Pendant cards: set a card formula, make the jewelry-tag and flat PDFs
 await p.click('#nav button[data-nav="library"]');
 await p.click('#libList .chip:text-is("Edit")');
-await p.fill('#libList textarea[placeholder^="e.g."]', 'z = e^{πik/12}(0.58 + 0.42 cos t + 0.15i sin t)');
+await p.fill('#libList textarea.cardf', 'z = e^{πik/12}(0.58 + 0.42 cos t + 0.15i sin t)');
 await p.click('#libList .chip:text-is("Save changes")');
 await p.waitForTimeout(800);
 if ((await p.textContent('#libCards')).includes('[object')) errs.push('cards list shows [object]');

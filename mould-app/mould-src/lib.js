@@ -313,7 +313,7 @@ function editor(m) {
   showCost();
   const notes = h('textarea', { value: m.notes || '', style: 'font-family:Bric,sans-serif' });
   const own = UI.formulaOf ? UI.formulaOf(Object.assign({}, m, { card: '' })) : (m.text || '');
-  const card = h('textarea', { value: m.card || '', placeholder: own ? 'Blank prints: ' + own : 'No formula known for this design (traced or mixed): type the one to print', spellcheck: false, autocapitalize: 'off', style: 'min-height:54px' });
+  const card = h('textarea', { class: 'cardf', value: m.card || '', placeholder: own ? 'Blank prints: ' + own : 'No formula known for this design (traced or mixed): type the one to print', spellcheck: false, autocapitalize: 'off', style: 'min-height:54px' });
   let stock = m.stock, inserts = m.inserts;
   return h('div', { class: 'ed' },
     h('div', { class: 'two' }, field('Name', name), field('Group', grp)),
