@@ -29,6 +29,7 @@ await p.screenshot({ path: process.argv[3] + '/3-full-art.png' });
 // mix: add a second design in a circle, drag it on the layout pad, check it builds and is kept
 await p.click('#steps button[data-p="design"]'); await p.waitForTimeout(400);
 await p.selectOption('#layersCard select', { label: 'Chip: Rose' }); await p.waitForTimeout(15000);
+await p.locator('#layersCard canvas').scrollIntoViewIfNeeded(); await p.waitForTimeout(300);
 const pad = await p.locator('#layersCard canvas').boundingBox();
 if (!pad) errs.push('mix: no layout pad'); else { await p.mouse.move(pad.x + pad.width / 2, pad.y + pad.height / 2); await p.mouse.down(); await p.mouse.move(pad.x + pad.width / 2 + 30, pad.y + pad.height / 2 - 20, { steps: 5 }); await p.mouse.up(); await p.waitForTimeout(15000); }
 const mixSt = await p.evaluate(() => JSON.parse(localStorage.getItem('mould.v5b')).layers);
@@ -281,6 +282,7 @@ const ghMsg = await p.textContent('#saveMsg'), gh = await p.evaluate(() => windo
 console.log('github:', ghMsg, gh.map(c => c[0] + ' ' + c[1]).join(' | '));
 const ghTree = (gh.find(c => c[2]) || [])[2] || [];
 console.log('github paths:', ghTree);
+if ((await p.evaluate(() => JSON.parse(localStorage.getItem('mould.db')).moulds.filter(m => m.state && m.state.layers && m.state.layers.length).map(m => m.name))).some(n => /Bouncy|Kelvin|Crosshatch/.test(n))) errs.push('seeded designs picked up the mix layer');
 if (!/^Sent \d+ files/.test(ghMsg)) errs.push('github send failed: ' + ghMsg);
 if (!gh.length || gh[gh.length - 1][0] !== 'PATCH' || gh[gh.length - 1][1] !== '/git/refs/heads/main') errs.push('github: no branch update');
 if (!ghTree.length || !ghTree.every(x => x.startsWith('prints/Bouncy-spiral/') && !/\d{8}-\d{4}/.test(x)) || !ghTree.some(x => /insert\.stl$/.test(x))) errs.push('github: bad paths');

@@ -57,7 +57,7 @@ const OLD = [
   let n = 0;
   for (const o of OLD) {
     if (has(o)) continue;
-    const st = Object.assign(UI.state(), { mirror: false, off_x: 0, off_y: 0, ptype: 'pendant', shape: 'V6' }, JSON.parse(JSON.stringify(o.st)));
+    const st = Object.assign(UI.state(), { mirror: false, off_x: 0, off_y: 0, ptype: 'pendant', shape: 'V6', layers: [] }, JSON.parse(JSON.stringify(o.st)));
     const m = newMould(o.name, 'Old designs', st); m.notes = o.notes; DB.moulds.push(m); n++;
   }
   if (n && !DB.groups.includes('Old designs')) DB.groups.push('Old designs');
@@ -104,7 +104,7 @@ const NEWT = [
   let n = 0;
   for (const o of NEWT) {
     if (has(o)) continue;
-    const st = Object.assign(UI.state(), { mirror: false, off_x: 0, off_y: 0, ptype: 'pendant', shape: 'V6' }, JSON.parse(JSON.stringify(o.st)));
+    const st = Object.assign(UI.state(), { mirror: false, off_x: 0, off_y: 0, ptype: 'pendant', shape: 'V6', layers: [] }, JSON.parse(JSON.stringify(o.st)));
     const m = newMould(o.name, G, st); m.notes = o.notes; DB.moulds.push(m); n++;
   }
   if (n && !DB.groups.includes(G)) DB.groups.push(G);
