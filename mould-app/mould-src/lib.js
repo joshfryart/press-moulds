@@ -63,6 +63,53 @@ const OLD = [
   if (n && !DB.groups.includes('Old designs')) DB.groups.push('Old designs');
   try { if (n) localStorage.setItem(KEY, JSON.stringify(DB)); localStorage.setItem('mould.seed', '1'); } catch (e) {}
 })();
+// ---------- new pattern types (Dec 20 sheet): added once as saved designs, never twice, never over his own
+const NEWT = [
+  { name: "Chladni plate", notes: "From the Dec 20 sheet of new pattern types (number 1).",
+    st: {"text":"cos(5 x) cos(2 y) - cos(2 x) cos(5 y) = 0","params":{},"domain":{"implicit":{"x":[-3.1416,3.1416],"y":[-3.1416,3.1416]}},"top":"full","style":"raised","amp_mm":0.6,"line_mm":0.8,"fill_pct":92,"rotate_deg":0} },
+  { name: "Two-stone ripples", notes: "From the Dec 20 sheet of new pattern types (number 2).",
+    st: {"text":"cos(5 sqrt((x - 1)^2 + y^2)) + cos(5 sqrt((x + 1)^2 + y^2)) = 0","params":{},"domain":{"implicit":{"x":[-4,4],"y":[-4,4]}},"top":"full","style":"raised","amp_mm":0.6,"line_mm":0.8,"fill_pct":92,"rotate_deg":0} },
+  { name: "Quasicrystal", notes: "From the Dec 20 sheet of new pattern types (number 3).",
+    st: {"text":"cos(x) + cos(0.309 x + 0.951 y) + cos(-0.809 x + 0.588 y) + cos(-0.809 x - 0.588 y) + cos(0.309 x - 0.951 y) = 0","params":{},"domain":{"implicit":{"x":[-16,16],"y":[-16,16]}},"top":"full","style":"raised","amp_mm":0.6,"line_mm":0.8,"fill_pct":92,"rotate_deg":0} },
+  { name: "Hex weave", notes: "From the Dec 20 sheet of new pattern types (number 4).",
+    st: {"text":"cos(x) + cos(0.5 x + 0.866 y) + cos(0.5 x - 0.866 y) = -0.95","params":{},"domain":{"implicit":{"x":[-12,12],"y":[-12,12]}},"top":"full","style":"raised","amp_mm":0.6,"line_mm":0.8,"fill_pct":92,"rotate_deg":0} },
+  { name: "Truchet arcs", notes: "From the Dec 20 sheet of new pattern types (number 5).",
+    st: {"text":"min(sqrt(abs(floor(2 mod(sin(12.99 floor(x) + 78.23 floor(y)) 437.5, 1)) - mod(x, 1))^2 + mod(y, 1)^2), sqrt((1 - abs(floor(2 mod(sin(12.99 floor(x) + 78.23 floor(y)) 437.5, 1)) - mod(x, 1)))^2 + (1 - mod(y, 1))^2)) = 0.5","params":{},"domain":{"implicit":{"x":[-3.5,3.5],"y":[-3.5,3.5]}},"top":"full","style":"raised","amp_mm":0.6,"line_mm":0.8,"fill_pct":92,"rotate_deg":0} },
+  { name: "Inversion grid", notes: "From the Dec 20 sheet of new pattern types (number 6).",
+    st: {"text":"sin(9 x / (x^2 + y^2 + 0.3)) sin(9 y / (x^2 + y^2 + 0.3)) = 0","params":{},"domain":{"implicit":{"x":[-3,3],"y":[-3,3]}},"top":"full","style":"raised","amp_mm":0.6,"line_mm":0.8,"fill_pct":92,"rotate_deg":0} },
+  { name: "Hyperbola grid", notes: "From the Dec 20 sheet of new pattern types (number 7).",
+    st: {"text":"sin(1.6 (x^2 - y^2)) sin(3.2 x y) = 0","params":{},"domain":{"implicit":{"x":[-3,3],"y":[-3,3]}},"top":"full","style":"raised","amp_mm":0.6,"line_mm":0.8,"fill_pct":92,"rotate_deg":0} },
+  { name: "Two-pole web", notes: "From the Dec 20 sheet of new pattern types (number 8).",
+    st: {"text":"sin(5 atan2(2 y, x^2 + y^2 - 1)) sin(2.2 ln(((x - 1)^2 + y^2) / ((x + 1)^2 + y^2))) = 0","params":{},"domain":{"implicit":{"x":[-3,3],"y":[-3,3]}},"top":"full","style":"raised","amp_mm":0.6,"line_mm":0.8,"fill_pct":92,"rotate_deg":0} },
+  { name: "Sunflower spirals", notes: "From the Dec 20 sheet of new pattern types (number 9).",
+    st: {"text":"sin(8 atan2(y, x) - 4 sqrt(x^2 + y^2)) sin(13 atan2(y, x) + 6.5 sqrt(x^2 + y^2)) = 0","params":{},"domain":{"implicit":{"x":[-3,3],"y":[-3,3]}},"top":"full","style":"raised","amp_mm":0.6,"line_mm":0.8,"fill_pct":92,"rotate_deg":0} },
+  { name: "Guilloche rings", notes: "From the Dec 20 sheet of new pattern types (number 10).",
+    st: {"text":"sin(9 (sqrt(x^2 + y^2) + 0.12 sin(7 atan2(y, x)))) = 0","params":{},"domain":{"implicit":{"x":[-3.2,3.2],"y":[-3.2,3.2]}},"top":"full","style":"raised","amp_mm":0.6,"line_mm":0.8,"fill_pct":92,"rotate_deg":0} },
+  { name: "Topo map", notes: "From the Dec 20 sheet of new pattern types (number 11).",
+    st: {"text":"sin(20 (exp(-((x - 0.8)^2 + (y - 0.6)^2)) + 0.8 exp(-((x + 1)^2 + (y + 0.7)^2) / 0.8) - 0.4 exp(-((x + 0.6)^2 + (y - 1.2)^2) / 0.5))) = 0","params":{},"domain":{"implicit":{"x":[-3,3],"y":[-3,3]}},"top":"full","style":"raised","amp_mm":0.6,"line_mm":0.8,"fill_pct":92,"rotate_deg":0} },
+  { name: "Harmonograph", notes: "From the Dec 20 sheet of new pattern types (number 12).",
+    st: {"text":"x = exp(-0.045 t) (sin(2.01 t + 1.6) + 0.35 sin(5 t)), y = exp(-0.045 t) (sin(3 t) + 0.35 sin(4.98 t + 1))","params":{},"domain":{"parametric":{"t":[0,32]}},"top":"full","style":"raised","amp_mm":0.6,"line_mm":0.8,"fill_pct":92,"rotate_deg":0} },
+  { name: "Moire rings", notes: "From the Dec 20 sheet of new pattern types (number 13).",
+    st: {"text":"sin(6 sqrt((x - 0.7)^2 + y^2)) sin(6 sqrt((x + 0.7)^2 + y^2)) = 0","params":{},"domain":{"implicit":{"x":[-3,3],"y":[-3,3]}},"top":"full","style":"raised","amp_mm":0.6,"line_mm":0.8,"fill_pct":92,"rotate_deg":0} },
+  { name: "Disc web", notes: "From the Dec 20 sheet of new pattern types (number 14).",
+    st: {"text":"sin(3.5 atanh(min(sqrt(x^2 + y^2), 0.95))) sin(6 atan2(y, x)) = 0","params":{},"domain":{"implicit":{"x":[-1,1],"y":[-1,1]}},"top":"full","style":"raised","amp_mm":0.6,"line_mm":0.8,"fill_pct":92,"rotate_deg":0} },
+  { name: "Star lattice", notes: "From the Dec 20 sheet of new pattern types (number 15).",
+    st: {"text":"sin(x) sin(0.5 x + 0.866 y) sin(0.5 x - 0.866 y) = 0","params":{},"domain":{"implicit":{"x":[-9,9],"y":[-9,9]}},"top":"full","style":"raised","amp_mm":0.6,"line_mm":0.8,"fill_pct":92,"rotate_deg":0} },
+
+];
+(function addNew() {
+  if (localStorage.getItem('mould.seed3') === '1') return;
+  const G = 'New pattern types';
+  const has = m => DB.moulds.some(x => (x.name || '').trim().toLowerCase() === m.name.toLowerCase() || (x.text || '').replace(/\s/g, '') === m.st.text.replace(/\s/g, ''));
+  let n = 0;
+  for (const o of NEWT) {
+    if (has(o)) continue;
+    const st = Object.assign(UI.state(), { mirror: false, off_x: 0, off_y: 0, ptype: 'pendant', shape: 'V6' }, JSON.parse(JSON.stringify(o.st)));
+    const m = newMould(o.name, G, st); m.notes = o.notes; DB.moulds.push(m); n++;
+  }
+  if (n && !DB.groups.includes(G)) DB.groups.push(G);
+  try { if (n) localStorage.setItem(KEY, JSON.stringify(DB)); localStorage.setItem('mould.seed3', '1'); } catch (e) {}
+})();
 const save = () => {
   try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { UI.toast('Could not save: ' + e.message); }
   autoSoon();
