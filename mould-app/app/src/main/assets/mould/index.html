@@ -262,7 +262,7 @@ body:has(#market) .nav { display: none; }
 </section>
 
 <section class="page" id="p-save">
-  <div class="card"><table id="checks"></table></div>
+  <div class="card"><table id="checks"></table><div id="relMap"></div></div>
   <div class="card"><div id="clay" class="clay"></div><div id="clayCard"></div></div>
   <div class="card" id="filesCard"></div>
   <div class="card">
@@ -1754,7 +1754,8 @@ function relief(smp, g, opt, inside) {
     const lo = pctl(zs, 1), hi = pctl(zs, 99);
     for (let i = 0; i < ks.length; i++) r[ks[i]] = hi > lo ? Math.min(Math.max((zs[i] - lo) / (hi - lo), 0), 1) : 0.5;
   } else {
-    const lines = (smp.lines || []).map(L => L.filter(p => isFinite(p[0]) && isFinite(p[1]))).filter(L => L.length >= 2);
+    const dep0 = smp.depths || null;
+    const lines = (smp.lines || []).map((L, i) => { const n = L.filter(p => isFinite(p[0]) && isFinite(p[1])); n.d = dep0 ? +dep0[i] || 1 : 1; return n; }).filter(L => L.length >= 2);
     if (!lines.length) throw new Error('nothing to draw in this range');
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const L of lines) for (const p of L) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
@@ -1762,8 +1763,12 @@ function relief(smp, g, opt, inside) {
     const w = opt.line_mm / s, k = (1 - w / 2) / half, hw = w / 2 * s;   // hw: half line width in mm (tool frame)
     // pattern unit frame -> tool frame (rotation + mirror are isometries, so distances scale by s)
     const toTool = (U_, V_) => { const u = opt.mirror ? -U_ : U_; return [ox + s * (u * ca + V_ * sa), oy + s * (-u * sa + V_ * ca)]; };
+    // one distance map per depth (raised 1, raised low 0.5, carved in < 0): raised lines take the highest, carved lines cut into them
+    const groups = new Map(); for (const L of lines) { if (!groups.has(L.d)) groups.set(L.d, []); groups.get(L.d).push(L); }
+    const pos = new Float64Array(g.N), neg = new Float64Array(g.N);
+    for (const [dep, GL] of groups) {
     const D = new Float64Array(g.N).fill(Infinity);
-    for (const L of lines) {
+    for (const L of GL) {
       const Q = L.map(p => toTool((p[0] - c[0]) * k, (p[1] - c[1]) * k));
       for (let i = 0; i < Q.length - 1; i++) {
         const [ax, ay] = Q[i], [bx_, by] = Q[i + 1], ex = bx_ - ax, ey = by - ay, ll = ex * ex + ey * ey;
@@ -1777,7 +1782,9 @@ function relief(smp, g, opt, inside) {
         }
       }
     }
-    for (let q = 0; q < g.N; q++) if (inside[q]) { const d = Math.min(D[q], 2 * hw); r[q] = Math.sqrt(Math.max(0, 1 - (d / hw) ** 2)); }
+    for (let q = 0; q < g.N; q++) if (inside[q]) { const d = Math.min(D[q], 2 * hw), v = dep * Math.sqrt(Math.max(0, 1 - (d / hw) ** 2)); if (v > pos[q]) pos[q] = v; if (v < neg[q]) neg[q] = v; }
+    }
+    for (let q = 0; q < g.N; q++) if (inside[q]) r[q] = pos[q] + neg[q];
   }
   if (opt.style === 'carved') for (let q = 0; q < g.N; q++) r[q] = inside[q] ? 1 - r[q] : 0;
   return r;
@@ -2104,6 +2111,46 @@ function checkField(f) {
   return { info: out, warn };
 }
 
+// release check: spots where clay is likely to stick or tear when it comes out of the mould.
+// A flat disc RCH_D wide is rolled over the pendant top (grey opening / closing). Raised clay narrower than the disc and
+// taller than RCH_T sits in a deep, narrow slot of the mould (sticks, tears); a groove like that needs a thin, tall resin fin
+// (clay may not fill it, the fin may break). Spots smaller than RCH_A mm2 are ignored.
+const RCH_D = 0.7, RCH_T = 0.36, RCH_A = 0.06;
+function disc(r) { const o = []; for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) if (i * i + j * j <= r * r + 0.5) o.push([i, j]); return o; }
+function rank(A, nx, ny, D, mx) {        // min (mx false) or max filter over disc offsets D
+  const out = new Float64Array(A.length);
+  for (let r = 0; r < ny; r++) for (let c = 0; c < nx; c++) {
+    let v = mx ? -Infinity : Infinity;
+    for (const [i, j] of D) { const rr = r + i, cc = c + j; if (rr < 0 || cc < 0 || rr >= ny || cc >= nx) continue; const a = A[rr * nx + cc]; if (mx ? a > v : a < v) v = a; }
+    out[r * nx + c] = v;
+  }
+  return out;
+}
+function releaseCheck(f) {
+  const { g, H, dr } = f, { N, nx, ny, px } = g, D = disc(Math.max(1, Math.round(RCH_D / 2 / px)));
+  const open = rank(rank(H, nx, ny, D, false), nx, ny, D, true), close = rank(rank(H, nx, ny, D, true), nx, ny, D, false);
+  const kind = new Uint8Array(N);       // 1 = tall thin ridge, 2 = deep thin groove
+  let worst = 0;
+  for (let k = 0; k < N; k++) {
+    if (!(dr[k] > RIM_W + 0.3)) continue;
+    const up = H[k] - open[k], dn = close[k] - H[k];
+    if (up > RCH_T) kind[k] = 1; else if (dn > RCH_T) kind[k] = 2;
+    worst = Math.max(worst, up, dn);
+  }
+  // group into spots; drop the tiny ones from the map too
+  const seen = new Uint8Array(N), spots = [];
+  for (let k0 = 0; k0 < N; k0++) {
+    if (!kind[k0] || seen[k0]) continue;
+    const kd = kind[k0], st = [k0], px_ = []; seen[k0] = 1; let sx = 0, sy = 0;
+    while (st.length) { const k = st.pop(); px_.push(k); sx += g.X[k]; sy += g.Y[k]; const r = (k / nx) | 0, c = k % nx;
+      for (const [rr, cc] of [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]]) { if (rr < 0 || cc < 0 || rr >= ny || cc >= nx) continue; const q = rr * nx + cc; if (kind[q] === kd && !seen[q]) { seen[q] = 1; st.push(q); } } }
+    const area = px_.length * px * px;
+    if (area >= RCH_A) spots.push({ kind: kd, x: sx / px_.length, y: sy / px_.length, area });
+    else for (const k of px_) kind[k] = 0;
+  }
+  return { spots, map: kind, worst, ridges: spots.filter(s => s.kind === 1).length, grooves: spots.filter(s => s.kind === 2).length };
+}
+
 // overlap of the face with the die over the whole stroke and with the post (mm3, 0 = fits)
 function fitCheck(face, D, PO) {
   let worst = 0;
@@ -2172,6 +2219,9 @@ function build0(smp, opt, withFit) {
     info.wallTop = top - V6.TZ - V6.HR; info.wallBack = V6.TZ - V6.HR; info.clayAbove = Math.max(...custom.V6.map(q => q[1])) - V6.TY - V6.HR;
     if (info.wallTop < 1.4) warn.push(`Only ${info.wallTop.toFixed(1)} mm of clay over the cord hole. Use the plain band or less relief.`);
   }
+  const rc = releaseCheck(f); info.release = rc;
+  if (rc.ridges) warn.push(`Release: ${rc.ridges} spot${rc.ridges > 1 ? 's' : ''} where thin, tall lines may stick or tear. Widen those lines or lower them.`);
+  if (rc.grooves) warn.push(`Release: ${rc.grooves} spot${rc.grooves > 1 ? 's' : ''} with thin, deep grooves the clay may not fill. Widen or raise them.`);
   if (withFit) { const sp = shared(opt.shape); info.overlap = fitCheck(fp.part, sp.die, sp.post); if (info.overlap > 1e-3) warn.push('Face hits the die or post: do not print.'); }
   return { face: fp.part, info, warn, field: f };
 }
@@ -2240,6 +2290,9 @@ G.V5B = { V6, v6Opts, holeRod, isV6, init, reset, dead, scoped, free, tidy, fitO
   const WINS = [['all', 'Whole'], ['circle', 'Circle'], ['oval', 'Oval'], ['top', 'Top half'], ['bottom', 'Bottom half'],
     ['left', 'Left half'], ['right', 'Right half'], ['band', 'Band'], ['fade', 'Fade in']];
   const DIRS = [['tb', 'Top to bottom'], ['lr', 'Left to right'], ['in', 'Middle out'], ['out', 'Edge in']];
+  const DEPTHS = [['high', 'Raised', 1], ['low', 'Raised low', 0.5], ['carved', 'Carved in', -0.6]];
+  const dval = d => (DEPTHS.find(x => x[0] === d) || DEPTHS[0])[2];
+  const tag = (L, d) => { for (const l of L) l.d = d; return L; };
   const MAX = 2;            // extra layers (3 with the main one)
   const GAP = 0.06;         // room cleared round an upper layer (unit frame, about 0.7 mm)
   const DASH = 0.07;        // dash fade step (unit frame, about 0.9 mm)
@@ -2248,7 +2301,9 @@ G.V5B = { V6, v6Opts, holeRod, isV6, init, reset, dead, scoped, free, tidy, fitO
   const has = st => !!(st && Array.isArray(st.layers) && st.layers.length);
   const baked = st => !!(st && st.baked && Array.isArray(st.baked.lines) && st.baked.lines.length);
   const own = st => has(st) || baked(st);       // MIX draws it (and does the turn itself)
-  const fin = L => L.map(l => l.filter(p => isFinite(p[0]) && isFinite(p[1]))).filter(l => l.length > 1);
+  const fin = L => L.map(l => { const n = l.filter(p => isFinite(p[0]) && isFinite(p[1])); if (l.d !== undefined) n.d = l.d; return n; }).filter(l => l.length > 1);
+  const bakedLines = b => b.lines.map((l, i) => { const n = l.slice(); n.d = b.depths ? b.depths[i] : 1; return n; });
+  const depthsOf = L => L.some(l => l.d !== undefined && l.d !== 1) ? L.map(l => (l.d === undefined ? 1 : l.d)) : null;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
   function frameOf(L) {      // bbox -> centre and half size (the relief's own normalising)
@@ -2259,7 +2314,7 @@ G.V5B = { V6, v6Opts, holeRod, isV6, init, reset, dead, scoped, free, tidy, fitO
   }
   function unit(L, f) { f = f || frameOf(L); return L.map(l => l.map(p => [(p[0] - f.c[0]) / f.h, (p[1] - f.c[1]) / f.h])); }
   const place = (L, s, deg, dx, dy) => { const a = deg * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
-    return L.map(l => l.map(([x, y]) => [s * (x * ca - y * sa) + dx, s * (x * sa + y * ca) + dy])); };
+    return L.map(l => { const n = l.map(([x, y]) => [s * (x * ca - y * sa) + dx, s * (x * sa + y * ca) + dy]); if (l.d !== undefined) n.d = l.d; return n; }); };
   // window of a layer in the unit frame
   function win(Ly) {
     const r = Math.max(0.05, (+Ly.size || 35) / 100), cx = (+Ly.x || 0) / 100, cy = (+Ly.y || 0) / 100;
@@ -2314,19 +2369,19 @@ G.V5B = { V6, v6Opts, holeRod, isV6, init, reset, dead, scoped, free, tidy, fitO
   }
   function cut(L, keep) {   // split lines where keep() turns false
     const out = [];
-    for (const l of L) { let cur = []; for (const p of l) { if (keep(p[0], p[1])) cur.push(p); else { if (cur.length > 1) out.push(cur); cur = []; } } if (cur.length > 1) out.push(cur); }
+    for (const l of L) { let cur = []; cur.d = l.d; for (const p of l) { if (keep(p[0], p[1])) cur.push(p); else { if (cur.length > 1) out.push(cur); cur = []; cur.d = l.d; } } if (cur.length > 1) out.push(cur); }
     return out;
   }
   const hash = n => { const s = Math.sin(n * 12.9898 + 78.233) * 43758.5453; return s - Math.floor(s); };
   function dash(L, frac, seed) {   // keep each DASH-long step with chance frac() at its start: a stipple fade
     const out = [];
     L.forEach((l, li) => {
-      let cur = [], s = 0, k = -1, keep = false;
+      let cur = [], s = 0, k = -1, keep = false; cur.d = l.d;
       for (let i = 0; i < l.length; i++) {
         if (i) s += Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]);
         const kk = Math.floor(s / DASH);
         if (kk !== k) { k = kk; const f = frac(l[i][0], l[i][1]); keep = f >= 0.999 || (f > 0.001 && f > hash(k * 7.13 + li * 131.7 + seed * 977.1)); }
-        if (keep) cur.push(l[i]); else { if (cur.length > 1) out.push(cur); cur = []; }
+        if (keep) cur.push(l[i]); else { if (cur.length > 1) out.push(cur); cur = []; cur.d = l.d; }
       }
       if (cur.length > 1) out.push(cur);
     });
@@ -2368,13 +2423,15 @@ G.V5B = { V6, v6Opts, holeRod, isV6, init, reset, dead, scoped, free, tidy, fitO
   function sample(st, n) {
     const mz = clamp((+st.mix_zoom || 100) / 100, 0.1, 4), rot = +st.rotate_deg || 0;
     if (baked(st) && !has(st)) {
-      const L = rot ? cut(place(st.baked.lines, 1, rot, 0, 0), inFrame) : st.baked.lines;
-      return { kind: 'baked', lines: L.concat(CORNERS()), closed: [], surf: null, warnings: [] };
+      const B = bakedLines(st.baked), L = rot ? cut(place(B, 1, rot, 0, 0), inFrame) : B, dep = depthsOf(L);
+      return Object.assign({ kind: 'baked', lines: L.concat(CORNERS()), closed: [], surf: null, warnings: [] }, dep ? { depths: dep.concat([1, 1]) } : {});
     }
     const sp = baked(st) ? { kind: 'baked' } : C.parse(st.text || ''), dom = (st.domain || {})[sp.kind];
     if (!has(st) || sp.kind === 'surface') return C.sample(sp, st.params || {}, dom, n);
     const warn = [];
-    const main = part(st.text, st.params, dom, n, baked(st) ? st.baked.lines : null, mz, rot, 0, 0);
+    const d1 = dval(st.depth1);
+    const main = part(st.text, st.params, dom, n, baked(st) ? bakedLines(st.baked) : null, mz, rot, 0, 0);
+    if (!baked(st) || !st.baked.depths) tag(main.L, d1);
     warn.push(...main.warnings);
     const fades = [], wins = [];
     for (const Ly of st.layers.slice(0, MAX)) {
@@ -2383,6 +2440,7 @@ G.V5B = { V6, v6Opts, holeRod, isV6, init, reset, dead, scoped, free, tidy, fitO
         const p = part(Ly.text, Ly.params, Ly.domain, n, Ly.lines, z, +Ly.turn || 0, cx, cy);
         for (const m of p.warnings) warn.push((Ly.name || 'layer') + ': ' + m);
         if (!p.L.length) continue;
+        tag(p.L, dval(Ly.depth));
         (w.t === 'fade' ? fades : wins).push(Object.assign(p, { w, Ly }));
       } catch (e) { warn.push((Ly.name || 'layer') + ': ' + e.message); }
     }
@@ -2397,7 +2455,7 @@ G.V5B = { V6, v6Opts, holeRod, isV6, init, reset, dead, scoped, free, tidy, fitO
       if (morph.length) {
         // layer 1 keeps its own share plus the dashed fades' share, so morph lines thin out under dashed layers
         const F = (x, y) => { let m = 0, v = 0; for (const q of morph) { const a = share(q, x, y); m += a; v += q.f(x, y) * a; } return v + main.f(x, y) * Math.max(0, 1 - m); };
-        base = contour(F);
+        base = tag(contour(F), d1);
         if (dashed.length) base = dash(base, (x, y) => 1 - dashShare(x, y), 1);
       } else base = dash(main.L, (x, y) => 1 - dashShare(x, y), 1);
       dashed.forEach((q, i) => { base = base.concat(dash(q.L, (x, y) => share(q, x, y), 2 + i)); });
@@ -2408,10 +2466,11 @@ G.V5B = { V6, v6Opts, holeRod, isV6, init, reset, dead, scoped, free, tidy, fitO
       let L = cut(P.L, (x, y) => inWin(P.w, x, y) && inFrame(x, y));
       for (const U of parts.slice(i + 1)) if (U.w.t !== 'all' && U.Ly.gap) L = cut(L, (x, y) => !inWin(U.w, x, y, GAP));
       lines.push(...L);
-      if (P.Ly.ring) lines.push(...cut(ringOf(P.w), inFrame));
+      if (P.Ly.ring) lines.push(...tag(cut(ringOf(P.w), inFrame), dval(P.Ly.depth)));
     });
     if (!lines.length) throw new Error('nothing to draw: the layers cover each other');
-    return { kind: sp.kind, lines: lines.concat(CORNERS()), closed: [], surf: null, warnings: warn };
+    const dep = depthsOf(lines);
+    return Object.assign({ kind: sp.kind, lines: lines.concat(CORNERS()), closed: [], surf: null, warnings: warn }, dep ? { depths: dep.concat([1, 1]) } : {});
   }
   // bake: the mix as one fixed set of lines. Drops specks (pieces too short to press), thins the points, rounds them
   function rdp(l, eps) {
@@ -2430,16 +2489,16 @@ G.V5B = { V6, v6Opts, holeRod, isV6, init, reset, dead, scoped, free, tidy, fitO
   const isCorner = l => l.length === 2 && Math.abs(Math.abs(l[0][0]) - 1) < 1e-9 && Math.abs(Math.abs(l[0][1]) - 1) < 1e-9;
   function bake(st, n, minLen) {
     const s = sample(st, n || 3000);
-    let specks = 0; const lines = [];
-    for (const l of s.lines) {
-      if (isCorner(l)) continue;
-      if (len(l) < (minLen || 0.035)) { specks++; continue; }
-      lines.push(rdp(l, 0.0012).map(p => [Math.round(p[0] * 1e4) / 1e4, Math.round(p[1] * 1e4) / 1e4]));
-    }
+    let specks = 0; const lines = [], deps = [];
+    s.lines.forEach((l, i) => {
+      if (isCorner(l)) return;
+      if (len(l) < (minLen || 0.035)) { specks++; return; }
+      lines.push(rdp(l, 0.0012).map(p => [Math.round(p[0] * 1e4) / 1e4, Math.round(p[1] * 1e4) / 1e4])); deps.push(s.depths ? s.depths[i] : 1);
+    });
     if (!lines.length) throw new Error('nothing left to bake');
-    return { lines, specks, points: lines.reduce((a, l) => a + l.length, 0), warnings: s.warnings };
+    return Object.assign({ lines, specks, points: lines.reduce((a, l) => a + l.length, 0), warnings: s.warnings }, deps.some(d => d !== 1) ? { depths: deps } : {});
   }
-  G.MouldMix = { WINS, DIRS, MAX, newLayer, has, baked, own, sample, bake, win, inWin, ringOf, fadeT, unit, fin, place, isCorner };
+  G.MouldMix = { WINS, DIRS, DEPTHS, MAX, newLayer, has, baked, own, sample, bake, win, inWin, ringOf, fadeT, unit, fin, place, isCorner };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 </script>
@@ -2596,7 +2655,7 @@ const COL = { insert: [1, 0.79, 0.16], half: [0.62, 0.58, 0.95], post: [0.37, 0.
 
 const DEF = { text: EXAMPLES[0][1], params: Object.assign({}, EXAMPLES[0][2]), domain: {}, page: 'design', view: 'piece',
   ptype: 'pendant', shape: 'V6', top: 'band', style: 'raised', amp_mm: 0.6, line_mm: 0.8, fill_pct: 92, rotate_deg: 0, mirror: false, off_x: 0, off_y: 0,
-  extra: 15, clay: 'Polymer clay', inc_half: true, inc_post: false, inc_bed: false, inc_stamp: false, inc_rod: true, inc_wand: false, stamp_mm: 10, stamp_shape: 'round', layers: [], mix_zoom: 100, baked: null };
+  extra: 15, clay: 'Polymer clay', inc_half: true, inc_post: false, inc_bed: false, inc_stamp: false, inc_rod: true, inc_wand: false, stamp_mm: 10, stamp_shape: 'round', layers: [], mix_zoom: 100, baked: null, depth1: 'high' };
 let S;
 try { S = Object.assign({}, DEF, JSON.parse(localStorage.getItem('mould.v5b') || '{}')); } catch (e) { S = Object.assign({}, DEF); }
 if (!['piece', 'insert', 'half'].includes(S.view)) S.view = 'piece';
@@ -2718,7 +2777,7 @@ function buildExamples() {
 }
 
 // ---------- mix: up to 3 designs on one pendant (layer 1 = the formula above, up to 2 more), fades, bake
-let layerSel = 0, padFinal = false;
+let layerSel = 0, padFinal = false, curPad = null;
 const esc = s => String(s == null ? '' : s).replace(/[<&]/g, '');
 function layerFromMould(m) {   // a saved design as a layer; mixed or baked ones come in as fixed lines
   const st = Object.assign({}, DEF, m.state || {}, { text: m.text || (m.state || {}).text });
@@ -2755,6 +2814,8 @@ function layerPicker(label, onpick) {
 const lsketch = Ly => { try {
   if (Ly.lines) { const cv = document.createElement('canvas'); cv.width = cv.height = 120; drawSketch(cv, { lines: Ly.lines }); return cv.toDataURL('image/png'); }
   return sketch({ text: Ly.text, params: Ly.params, domain: { [C.parse(Ly.text).kind]: Ly.domain } }, 120); } catch (e) { return ''; } };
+const DEPTH_OPTS = MIX.DEPTHS.map(d => [d[0], d[1]]);
+const depthName = d => d && d !== 'high' ? ', ' + (MIX.DEPTHS.find(x => x[0] === d) || ['', '', 0])[1].toLowerCase() : '';
 const winName = Ly => Ly.win === 'fade' ? 'Fades in, ' + ((MIX.DIRS.find(d => d[0] === Ly.dir) || ['', ''])[1]).toLowerCase() : (MIX.WINS.find(w => w[0] === Ly.win) || ['', 'Whole'])[1];
 // one tap layouts: set the windows of the first layers, add random designs where a layer is missing
 const LAYOUTS = [
@@ -2779,7 +2840,7 @@ function doBake() {
   let b; try { b = MIX.bake(S, 3000); } catch (e) { toast('Could not bake: ' + e.message); return; }
   commit();
   const names = [S.baked ? 'Earlier bake' : (spec ? 'Formula' : 'Layer 1')].concat(S.layers.map(l => l.name || 'Layer'));
-  S.baked = { id: Date.now().toString(36), lines: b.lines, from: names, undo: { layers: S.layers, mix_zoom: S.mix_zoom, rotate_deg: S.rotate_deg, baked: S.baked ? { id: S.baked.id, lines: S.baked.lines, from: S.baked.from } : null } };
+  S.baked = { id: Date.now().toString(36), lines: b.lines, depths: b.depths, from: names, undo: { layers: S.layers, mix_zoom: S.mix_zoom, rotate_deg: S.rotate_deg, baked: S.baked ? { id: S.baked.id, lines: S.baked.lines, depths: S.baked.depths, from: S.baked.from } : null } };
   S.layers = []; S.mix_zoom = 100; S.rotate_deg = 0; layerSel = 0; padFinal = true;
   toast(`Baked into one design: ${b.lines.length} lines` + (b.specks ? `, ${b.specks} tiny bits removed` : ''));
   buildParamUI(); buildShapeUI(); buildLayersUI(); schedule();
@@ -2811,14 +2872,14 @@ function buildLayersUI() {
     b.innerHTML = (url ? `<img src="${url}" alt="" style="width:100%;aspect-ratio:1">` : '<div style="aspect-ratio:1"></div>') + `<small><b>${i + 1}. ${esc(name)}</b><br>${esc(sub)}</small>`;
     b.onclick = () => { layerSel = i; buildLayersUI(); }; grid.append(b);
   };
-  tile(0, S.baked ? 'Baked' : 'Formula', 'Whole front', sketch(S.baked ? { text: S.text, baked: S.baked } : { text: S.text, params: S.params, domain: S.domain }, 120));
-  S.layers.forEach((Ly, i) => tile(i + 1, Ly.name || 'Layer', winName(Ly), lsketch(Ly)));
+  tile(0, S.baked ? 'Baked' : 'Formula', 'Whole front' + (S.layers.length ? depthName(S.depth1) : ''), sketch(S.baked ? { text: S.text, baked: S.baked } : { text: S.text, params: S.params, domain: S.domain }, 120));
+  S.layers.forEach((Ly, i) => tile(i + 1, Ly.name || 'Layer', winName(Ly) + depthName(Ly.depth), lsketch(Ly)));
   if (S.layers.length < MIX.MAX) {
     const add = document.createElement('div'); add.className = 'vtile'; add.style.alignContent = 'center';
     add.append(Object.assign(document.createElement('small'), { textContent: 'Add a design' }), layerPicker('+ Pick one', Ly => { commit(); S.layers.push(Ly); layerSel = S.layers.length; buildLayersUI(); schedule(); }));
     grid.append(add);
   }
-  const pad = layerPad(layerSel ? S.layers[layerSel - 1] : null);
+  const pad = layerPad(layerSel ? S.layers[layerSel - 1] : null); curPad = pad;
   const panel = document.createElement('div'); panel.style.marginTop = '12px'; host.append(panel);
   const ch2 = () => { pad.draw(); schedule(); };
   const sl = (o, key, label, lo, hi, step, unit) => slider(panel, key, label, lo, hi, step, unit, ch2, () => +o[key] || 0, v => { o[key] = v; });
@@ -2833,6 +2894,7 @@ function buildLayersUI() {
     if (S.layers.length) {
       panel.append(Object.assign(document.createElement('p'), { className: 'hint', textContent: 'Layer 1 covers the whole front. Fading layers blend into it. Tap a window on the pad to pick its layer.' }));
       sl(S, 'mix_zoom', 'Layer 1 pattern size', 30, 250, 1, '%');
+      if (!(S.baked && S.baked.depths)) chipRow('Depth', DEPTH_OPTS, () => S.depth1 || 'high', v => { S.depth1 = v; });
     }
   } else {
     const Ly = S.layers[layerSel - 1];
@@ -2844,6 +2906,7 @@ function buildLayersUI() {
     btn('Remove', () => { commit(); S.layers.splice(layerSel - 1, 1); layerSel = 0; buildLayersUI(); schedule(); });
     panel.append(t);
     panel.append(layerPicker('Swap for another design', N => { commit(); for (const k of ['name', 'text', 'params', 'domain']) Ly[k] = N[k]; if (N.lines) Ly.lines = N.lines; else delete Ly.lines; buildLayersUI(); schedule(); }));
+    chipRow('Depth', DEPTH_OPTS, () => Ly.depth || 'high', v => { Ly.depth = v; });
     chipRow('Shows', MIX.WINS, () => Ly.win, v => { Ly.win = v; if (v === 'fade') { Ly.ring = false; if (!Ly.zoom || Ly.zoom < 80) Ly.zoom = 100; } if (['top', 'bottom', 'left', 'right', 'band'].includes(v) && Math.abs(v === 'left' || v === 'right' ? Ly.x : Ly.y) > 60) { Ly.x = 0; Ly.y = 0; } });
     if (Ly.win === 'fade') {
       chipRow('Fade', MIX.DIRS, () => Ly.dir || 'tb', v => { Ly.dir = v; });
@@ -2882,6 +2945,23 @@ function buildLayersUI() {
   if (S.baked) { const b = document.createElement('button'); b.className = 'big alt'; b.id = 'unbakeMix'; b.textContent = 'Unbake'; b.onclick = unBake; bk.append(b); }
   host.append(bk);
 }
+// final look: the pendant top as the engine made it, lit from the top left; release spots in red (thin tall lines) and blue (thin deep grooves)
+function finalImage(fld, rel) {
+  const g = fld.g, { nx, ny, px } = g, H = fld.H2, cv = document.createElement('canvas'); cv.width = nx; cv.height = ny;
+  const c = cv.getContext('2d'), im = c.createImageData(nx, ny), d = im.data, L = [-0.5, 0.6, 0.62], ln = Math.hypot(...L);
+  for (let r = 0; r < ny; r++) for (let cc = 0; cc < nx; cc++) {
+    const k = r * nx + cc, o = 4 * ((ny - 1 - r) * nx + cc);
+    if (!fld.M[k]) { d[o + 3] = 0; continue; }
+    const gx = (H[Math.min(k + 1, r * nx + nx - 1)] - H[Math.max(k - 1, r * nx)]) / (2 * px), gy = (H[Math.min(k + nx, g.N - 1)] - H[Math.max(k - nx, 0)]) / (2 * px);
+    const sh = Math.max(0, (-gx * L[0] - gy * L[1] + L[2]) / ln / Math.hypot(gx, gy, 1)), t = 0.25 + 0.8 * Math.pow(sh, 1.2);
+    let col = [214 * t, 196 * t, 170 * t];
+    const m = rel && rel.map ? rel.map[k] : 0;
+    if (m === 1) col = [225, 50, 45]; else if (m === 2) col = [45, 120, 245];
+    d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = 255;
+  }
+  c.putImageData(im, 0, 0);
+  return { cv, x0: -15.5 - px / 2, y1: (ny - 1) * px - 15.5 + px / 2, w: nx * px, h: ny * px };
+}
 // layout pad: flat top view of the pendant with the mix. Tap a window to pick its layer, drag to move it, pinch to resize
 function layerPad(Ly) {
   const el = document.createElement('canvas'); el.style.cssText = 'width:100%;max-width:340px;aspect-ratio:1;display:block;margin:6px auto;touch-action:none;border-radius:12px;background:var(--stage)';
@@ -2895,6 +2975,13 @@ function layerPad(Ly) {
     const F = frame(), mm = W / 36, X = u => W / 2 + (F.ox + F.s * (F.mir ? -u : u)) * mm, Y = v => H / 2 - (F.oy - 1.5 + F.s * v) * mm;
     g.clearRect(0, 0, W, H);
     const fld = last && last.b && last.b.field;
+    if (fld && padFinal) {
+      const fi = finalImage(fld, last.b.info.release);
+      g.imageSmoothingEnabled = true; g.drawImage(fi.cv, W / 2 + fi.x0 * mm, H / 2 - (fi.y1 - 1.5) * mm, fi.w * mm, fi.h * mm);
+      g.fillStyle = '#F0AE47'; g.font = `${Math.round(W / 26)}px sans-serif`;
+      const rs = last.b.info.release; g.fillText(`final look: ${fmt(F.lw, 1)} mm lines` + (rs && rs.spots.length ? ` · ${rs.spots.length} release spot${rs.spots.length > 1 ? 's' : ''}` : ''), W * 0.04, H * 0.96);
+      return;
+    }
     if (fld) { const gg = fld.g; g.fillStyle = padFinal ? 'rgb(214,196,170)' : 'rgba(200,180,150,.22)';
       for (let q = 0; q < gg.N; q++) if (fld.M[q]) g.fillRect(W / 2 + gg.X[q] * mm, H / 2 - (gg.Y[q] - 1.5) * mm - gg.px * mm, gg.px * mm + 0.6, gg.px * mm + 0.6); }
     if (!lines) try { lines = MIX.sample(S, 900).lines.filter(l => !MIX.isCorner(l)); } catch (e) { lines = []; }
@@ -3003,6 +3090,7 @@ function preview() {
       last = { b, smp }; crashes = 0;
       $('#err').textContent = smp.warnings.join('; ');
       show();
+      if (curPad && padFinal && curPad.el.isConnected) curPad.draw();
     } catch (e) { engineFail(e, true); }
     busy(false);
   }, fresh ? 40 : 0);
@@ -3081,10 +3169,16 @@ function showInfo() {
     [info.slope <= 70, 'Steepest wall', fmt(info.slope, 0) + '°'],
     [info.skin >= 0.8, 'Resin over thread', fmt(info.skin, 1) + ' mm'],
   ];
-  for (const m of warn) if (!/sheet|Steep|thread|cord hole/.test(m)) rows.push([false, 'Check', m]);
+  const rc = info.release || { spots: [], ridges: 0, grooves: 0 };
+  rows.push([!rc.spots.length, 'Release', rc.spots.length ? [rc.ridges ? `${rc.ridges} red: thin, tall lines may stick or tear` : '', rc.grooves ? `${rc.grooves} blue: thin, deep grooves may not fill` : ''].filter(Boolean).join('. ') + '. Widen lines, lower the relief, or space lines out.' : 'no thin, deep spots for clay to stick in']);
+  for (const m of warn) if (!/sheet|Steep|thread|cord hole|Release/.test(m)) rows.push([false, 'Check', m]);
   for (const m of (last.saveWarn || [])) rows.push([false, 'Saved file', m]);
   $('#checks').innerHTML = rows.map(([ok, what, d]) => `<tr><td class="${ok ? 'ok' : 'no'}">${ok ? ICON_OK : ICON_NO}</td><td><b>${what}</b> ${d}</td></tr>`).join('') +
     `<tr><td class="ok">${ICON_OK}</td><td><b>Fit + thin lines</b> checked at print quality when saving</td></tr>`;
+  const rm = $('#relMap');
+  if (rm) { rm.replaceChildren(); if (rc.spots.length && field) {
+    const fi = finalImage(field, rc), cv = document.createElement('canvas'), W = 640; cv.width = cv.height = W; cv.style.cssText = 'width:100%;max-width:320px;display:block;margin:8px auto 0;border-radius:12px;background:var(--stage)';
+    const g = cv.getContext('2d'), mm = W / 36; g.drawImage(fi.cv, W / 2 + fi.x0 * mm, W / 2 - (fi.y1 - 1.5) * mm, fi.w * mm, fi.h * mm); rm.append(cv); } }
   $('#clay').innerHTML = `<b>${fmt(cl.g, 2)} g</b> clay · one <b>${fmt(cl.d, 1)} mm</b> ball, or roll a ${fmt(info.sheet, 1)} mm sheet`;
 }
 

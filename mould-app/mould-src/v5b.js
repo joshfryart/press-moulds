@@ -333,7 +333,8 @@ function relief(smp, g, opt, inside) {
     const lo = pctl(zs, 1), hi = pctl(zs, 99);
     for (let i = 0; i < ks.length; i++) r[ks[i]] = hi > lo ? Math.min(Math.max((zs[i] - lo) / (hi - lo), 0), 1) : 0.5;
   } else {
-    const lines = (smp.lines || []).map(L => L.filter(p => isFinite(p[0]) && isFinite(p[1]))).filter(L => L.length >= 2);
+    const dep0 = smp.depths || null;
+    const lines = (smp.lines || []).map((L, i) => { const n = L.filter(p => isFinite(p[0]) && isFinite(p[1])); n.d = dep0 ? +dep0[i] || 1 : 1; return n; }).filter(L => L.length >= 2);
     if (!lines.length) throw new Error('nothing to draw in this range');
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const L of lines) for (const p of L) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
@@ -341,8 +342,12 @@ function relief(smp, g, opt, inside) {
     const w = opt.line_mm / s, k = (1 - w / 2) / half, hw = w / 2 * s;   // hw: half line width in mm (tool frame)
     // pattern unit frame -> tool frame (rotation + mirror are isometries, so distances scale by s)
     const toTool = (U_, V_) => { const u = opt.mirror ? -U_ : U_; return [ox + s * (u * ca + V_ * sa), oy + s * (-u * sa + V_ * ca)]; };
+    // one distance map per depth (raised 1, raised low 0.5, carved in < 0): raised lines take the highest, carved lines cut into them
+    const groups = new Map(); for (const L of lines) { if (!groups.has(L.d)) groups.set(L.d, []); groups.get(L.d).push(L); }
+    const pos = new Float64Array(g.N), neg = new Float64Array(g.N);
+    for (const [dep, GL] of groups) {
     const D = new Float64Array(g.N).fill(Infinity);
-    for (const L of lines) {
+    for (const L of GL) {
       const Q = L.map(p => toTool((p[0] - c[0]) * k, (p[1] - c[1]) * k));
       for (let i = 0; i < Q.length - 1; i++) {
         const [ax, ay] = Q[i], [bx_, by] = Q[i + 1], ex = bx_ - ax, ey = by - ay, ll = ex * ex + ey * ey;
@@ -356,7 +361,9 @@ function relief(smp, g, opt, inside) {
         }
       }
     }
-    for (let q = 0; q < g.N; q++) if (inside[q]) { const d = Math.min(D[q], 2 * hw); r[q] = Math.sqrt(Math.max(0, 1 - (d / hw) ** 2)); }
+    for (let q = 0; q < g.N; q++) if (inside[q]) { const d = Math.min(D[q], 2 * hw), v = dep * Math.sqrt(Math.max(0, 1 - (d / hw) ** 2)); if (v > pos[q]) pos[q] = v; if (v < neg[q]) neg[q] = v; }
+    }
+    for (let q = 0; q < g.N; q++) if (inside[q]) r[q] = pos[q] + neg[q];
   }
   if (opt.style === 'carved') for (let q = 0; q < g.N; q++) r[q] = inside[q] ? 1 - r[q] : 0;
   return r;
@@ -683,6 +690,46 @@ function checkField(f) {
   return { info: out, warn };
 }
 
+// release check: spots where clay is likely to stick or tear when it comes out of the mould.
+// A flat disc RCH_D wide is rolled over the pendant top (grey opening / closing). Raised clay narrower than the disc and
+// taller than RCH_T sits in a deep, narrow slot of the mould (sticks, tears); a groove like that needs a thin, tall resin fin
+// (clay may not fill it, the fin may break). Spots smaller than RCH_A mm2 are ignored.
+const RCH_D = 0.7, RCH_T = 0.36, RCH_A = 0.06;
+function disc(r) { const o = []; for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) if (i * i + j * j <= r * r + 0.5) o.push([i, j]); return o; }
+function rank(A, nx, ny, D, mx) {        // min (mx false) or max filter over disc offsets D
+  const out = new Float64Array(A.length);
+  for (let r = 0; r < ny; r++) for (let c = 0; c < nx; c++) {
+    let v = mx ? -Infinity : Infinity;
+    for (const [i, j] of D) { const rr = r + i, cc = c + j; if (rr < 0 || cc < 0 || rr >= ny || cc >= nx) continue; const a = A[rr * nx + cc]; if (mx ? a > v : a < v) v = a; }
+    out[r * nx + c] = v;
+  }
+  return out;
+}
+function releaseCheck(f) {
+  const { g, H, dr } = f, { N, nx, ny, px } = g, D = disc(Math.max(1, Math.round(RCH_D / 2 / px)));
+  const open = rank(rank(H, nx, ny, D, false), nx, ny, D, true), close = rank(rank(H, nx, ny, D, true), nx, ny, D, false);
+  const kind = new Uint8Array(N);       // 1 = tall thin ridge, 2 = deep thin groove
+  let worst = 0;
+  for (let k = 0; k < N; k++) {
+    if (!(dr[k] > RIM_W + 0.3)) continue;
+    const up = H[k] - open[k], dn = close[k] - H[k];
+    if (up > RCH_T) kind[k] = 1; else if (dn > RCH_T) kind[k] = 2;
+    worst = Math.max(worst, up, dn);
+  }
+  // group into spots; drop the tiny ones from the map too
+  const seen = new Uint8Array(N), spots = [];
+  for (let k0 = 0; k0 < N; k0++) {
+    if (!kind[k0] || seen[k0]) continue;
+    const kd = kind[k0], st = [k0], px_ = []; seen[k0] = 1; let sx = 0, sy = 0;
+    while (st.length) { const k = st.pop(); px_.push(k); sx += g.X[k]; sy += g.Y[k]; const r = (k / nx) | 0, c = k % nx;
+      for (const [rr, cc] of [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]]) { if (rr < 0 || cc < 0 || rr >= ny || cc >= nx) continue; const q = rr * nx + cc; if (kind[q] === kd && !seen[q]) { seen[q] = 1; st.push(q); } } }
+    const area = px_.length * px * px;
+    if (area >= RCH_A) spots.push({ kind: kd, x: sx / px_.length, y: sy / px_.length, area });
+    else for (const k of px_) kind[k] = 0;
+  }
+  return { spots, map: kind, worst, ridges: spots.filter(s => s.kind === 1).length, grooves: spots.filter(s => s.kind === 2).length };
+}
+
 // overlap of the face with the die over the whole stroke and with the post (mm3, 0 = fits)
 function fitCheck(face, D, PO) {
   let worst = 0;
@@ -751,6 +798,9 @@ function build0(smp, opt, withFit) {
     info.wallTop = top - V6.TZ - V6.HR; info.wallBack = V6.TZ - V6.HR; info.clayAbove = Math.max(...custom.V6.map(q => q[1])) - V6.TY - V6.HR;
     if (info.wallTop < 1.4) warn.push(`Only ${info.wallTop.toFixed(1)} mm of clay over the cord hole. Use the plain band or less relief.`);
   }
+  const rc = releaseCheck(f); info.release = rc;
+  if (rc.ridges) warn.push(`Release: ${rc.ridges} spot${rc.ridges > 1 ? 's' : ''} where thin, tall lines may stick or tear. Widen those lines or lower them.`);
+  if (rc.grooves) warn.push(`Release: ${rc.grooves} spot${rc.grooves > 1 ? 's' : ''} with thin, deep grooves the clay may not fill. Widen or raise them.`);
   if (withFit) { const sp = shared(opt.shape); info.overlap = fitCheck(fp.part, sp.die, sp.post); if (info.overlap > 1e-3) warn.push('Face hits the die or post: do not print.'); }
   return { face: fp.part, info, warn, field: f };
 }

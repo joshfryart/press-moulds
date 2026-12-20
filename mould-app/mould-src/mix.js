@@ -7,6 +7,9 @@
   const WINS = [['all', 'Whole'], ['circle', 'Circle'], ['oval', 'Oval'], ['top', 'Top half'], ['bottom', 'Bottom half'],
     ['left', 'Left half'], ['right', 'Right half'], ['band', 'Band'], ['fade', 'Fade in']];
   const DIRS = [['tb', 'Top to bottom'], ['lr', 'Left to right'], ['in', 'Middle out'], ['out', 'Edge in']];
+  const DEPTHS = [['high', 'Raised', 1], ['low', 'Raised low', 0.5], ['carved', 'Carved in', -0.6]];
+  const dval = d => (DEPTHS.find(x => x[0] === d) || DEPTHS[0])[2];
+  const tag = (L, d) => { for (const l of L) l.d = d; return L; };
   const MAX = 2;            // extra layers (3 with the main one)
   const GAP = 0.06;         // room cleared round an upper layer (unit frame, about 0.7 mm)
   const DASH = 0.07;        // dash fade step (unit frame, about 0.9 mm)
@@ -15,7 +18,9 @@
   const has = st => !!(st && Array.isArray(st.layers) && st.layers.length);
   const baked = st => !!(st && st.baked && Array.isArray(st.baked.lines) && st.baked.lines.length);
   const own = st => has(st) || baked(st);       // MIX draws it (and does the turn itself)
-  const fin = L => L.map(l => l.filter(p => isFinite(p[0]) && isFinite(p[1]))).filter(l => l.length > 1);
+  const fin = L => L.map(l => { const n = l.filter(p => isFinite(p[0]) && isFinite(p[1])); if (l.d !== undefined) n.d = l.d; return n; }).filter(l => l.length > 1);
+  const bakedLines = b => b.lines.map((l, i) => { const n = l.slice(); n.d = b.depths ? b.depths[i] : 1; return n; });
+  const depthsOf = L => L.some(l => l.d !== undefined && l.d !== 1) ? L.map(l => (l.d === undefined ? 1 : l.d)) : null;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
   function frameOf(L) {      // bbox -> centre and half size (the relief's own normalising)
@@ -26,7 +31,7 @@
   }
   function unit(L, f) { f = f || frameOf(L); return L.map(l => l.map(p => [(p[0] - f.c[0]) / f.h, (p[1] - f.c[1]) / f.h])); }
   const place = (L, s, deg, dx, dy) => { const a = deg * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
-    return L.map(l => l.map(([x, y]) => [s * (x * ca - y * sa) + dx, s * (x * sa + y * ca) + dy])); };
+    return L.map(l => { const n = l.map(([x, y]) => [s * (x * ca - y * sa) + dx, s * (x * sa + y * ca) + dy]); if (l.d !== undefined) n.d = l.d; return n; }); };
   // window of a layer in the unit frame
   function win(Ly) {
     const r = Math.max(0.05, (+Ly.size || 35) / 100), cx = (+Ly.x || 0) / 100, cy = (+Ly.y || 0) / 100;
@@ -81,19 +86,19 @@
   }
   function cut(L, keep) {   // split lines where keep() turns false
     const out = [];
-    for (const l of L) { let cur = []; for (const p of l) { if (keep(p[0], p[1])) cur.push(p); else { if (cur.length > 1) out.push(cur); cur = []; } } if (cur.length > 1) out.push(cur); }
+    for (const l of L) { let cur = []; cur.d = l.d; for (const p of l) { if (keep(p[0], p[1])) cur.push(p); else { if (cur.length > 1) out.push(cur); cur = []; cur.d = l.d; } } if (cur.length > 1) out.push(cur); }
     return out;
   }
   const hash = n => { const s = Math.sin(n * 12.9898 + 78.233) * 43758.5453; return s - Math.floor(s); };
   function dash(L, frac, seed) {   // keep each DASH-long step with chance frac() at its start: a stipple fade
     const out = [];
     L.forEach((l, li) => {
-      let cur = [], s = 0, k = -1, keep = false;
+      let cur = [], s = 0, k = -1, keep = false; cur.d = l.d;
       for (let i = 0; i < l.length; i++) {
         if (i) s += Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]);
         const kk = Math.floor(s / DASH);
         if (kk !== k) { k = kk; const f = frac(l[i][0], l[i][1]); keep = f >= 0.999 || (f > 0.001 && f > hash(k * 7.13 + li * 131.7 + seed * 977.1)); }
-        if (keep) cur.push(l[i]); else { if (cur.length > 1) out.push(cur); cur = []; }
+        if (keep) cur.push(l[i]); else { if (cur.length > 1) out.push(cur); cur = []; cur.d = l.d; }
       }
       if (cur.length > 1) out.push(cur);
     });
@@ -135,13 +140,15 @@
   function sample(st, n) {
     const mz = clamp((+st.mix_zoom || 100) / 100, 0.1, 4), rot = +st.rotate_deg || 0;
     if (baked(st) && !has(st)) {
-      const L = rot ? cut(place(st.baked.lines, 1, rot, 0, 0), inFrame) : st.baked.lines;
-      return { kind: 'baked', lines: L.concat(CORNERS()), closed: [], surf: null, warnings: [] };
+      const B = bakedLines(st.baked), L = rot ? cut(place(B, 1, rot, 0, 0), inFrame) : B, dep = depthsOf(L);
+      return Object.assign({ kind: 'baked', lines: L.concat(CORNERS()), closed: [], surf: null, warnings: [] }, dep ? { depths: dep.concat([1, 1]) } : {});
     }
     const sp = baked(st) ? { kind: 'baked' } : C.parse(st.text || ''), dom = (st.domain || {})[sp.kind];
     if (!has(st) || sp.kind === 'surface') return C.sample(sp, st.params || {}, dom, n);
     const warn = [];
-    const main = part(st.text, st.params, dom, n, baked(st) ? st.baked.lines : null, mz, rot, 0, 0);
+    const d1 = dval(st.depth1);
+    const main = part(st.text, st.params, dom, n, baked(st) ? bakedLines(st.baked) : null, mz, rot, 0, 0);
+    if (!baked(st) || !st.baked.depths) tag(main.L, d1);
     warn.push(...main.warnings);
     const fades = [], wins = [];
     for (const Ly of st.layers.slice(0, MAX)) {
@@ -150,6 +157,7 @@
         const p = part(Ly.text, Ly.params, Ly.domain, n, Ly.lines, z, +Ly.turn || 0, cx, cy);
         for (const m of p.warnings) warn.push((Ly.name || 'layer') + ': ' + m);
         if (!p.L.length) continue;
+        tag(p.L, dval(Ly.depth));
         (w.t === 'fade' ? fades : wins).push(Object.assign(p, { w, Ly }));
       } catch (e) { warn.push((Ly.name || 'layer') + ': ' + e.message); }
     }
@@ -164,7 +172,7 @@
       if (morph.length) {
         // layer 1 keeps its own share plus the dashed fades' share, so morph lines thin out under dashed layers
         const F = (x, y) => { let m = 0, v = 0; for (const q of morph) { const a = share(q, x, y); m += a; v += q.f(x, y) * a; } return v + main.f(x, y) * Math.max(0, 1 - m); };
-        base = contour(F);
+        base = tag(contour(F), d1);
         if (dashed.length) base = dash(base, (x, y) => 1 - dashShare(x, y), 1);
       } else base = dash(main.L, (x, y) => 1 - dashShare(x, y), 1);
       dashed.forEach((q, i) => { base = base.concat(dash(q.L, (x, y) => share(q, x, y), 2 + i)); });
@@ -175,10 +183,11 @@
       let L = cut(P.L, (x, y) => inWin(P.w, x, y) && inFrame(x, y));
       for (const U of parts.slice(i + 1)) if (U.w.t !== 'all' && U.Ly.gap) L = cut(L, (x, y) => !inWin(U.w, x, y, GAP));
       lines.push(...L);
-      if (P.Ly.ring) lines.push(...cut(ringOf(P.w), inFrame));
+      if (P.Ly.ring) lines.push(...tag(cut(ringOf(P.w), inFrame), dval(P.Ly.depth)));
     });
     if (!lines.length) throw new Error('nothing to draw: the layers cover each other');
-    return { kind: sp.kind, lines: lines.concat(CORNERS()), closed: [], surf: null, warnings: warn };
+    const dep = depthsOf(lines);
+    return Object.assign({ kind: sp.kind, lines: lines.concat(CORNERS()), closed: [], surf: null, warnings: warn }, dep ? { depths: dep.concat([1, 1]) } : {});
   }
   // bake: the mix as one fixed set of lines. Drops specks (pieces too short to press), thins the points, rounds them
   function rdp(l, eps) {
@@ -197,14 +206,14 @@
   const isCorner = l => l.length === 2 && Math.abs(Math.abs(l[0][0]) - 1) < 1e-9 && Math.abs(Math.abs(l[0][1]) - 1) < 1e-9;
   function bake(st, n, minLen) {
     const s = sample(st, n || 3000);
-    let specks = 0; const lines = [];
-    for (const l of s.lines) {
-      if (isCorner(l)) continue;
-      if (len(l) < (minLen || 0.035)) { specks++; continue; }
-      lines.push(rdp(l, 0.0012).map(p => [Math.round(p[0] * 1e4) / 1e4, Math.round(p[1] * 1e4) / 1e4]));
-    }
+    let specks = 0; const lines = [], deps = [];
+    s.lines.forEach((l, i) => {
+      if (isCorner(l)) return;
+      if (len(l) < (minLen || 0.035)) { specks++; return; }
+      lines.push(rdp(l, 0.0012).map(p => [Math.round(p[0] * 1e4) / 1e4, Math.round(p[1] * 1e4) / 1e4])); deps.push(s.depths ? s.depths[i] : 1);
+    });
     if (!lines.length) throw new Error('nothing left to bake');
-    return { lines, specks, points: lines.reduce((a, l) => a + l.length, 0), warnings: s.warnings };
+    return Object.assign({ lines, specks, points: lines.reduce((a, l) => a + l.length, 0), warnings: s.warnings }, deps.some(d => d !== 1) ? { depths: deps } : {});
   }
-  G.MouldMix = { WINS, DIRS, MAX, newLayer, has, baked, own, sample, bake, win, inWin, ringOf, fadeT, unit, fin, place, isCorner };
+  G.MouldMix = { WINS, DIRS, DEPTHS, MAX, newLayer, has, baked, own, sample, bake, win, inWin, ringOf, fadeT, unit, fin, place, isCorner };
 })(typeof window !== 'undefined' ? window : globalThis);

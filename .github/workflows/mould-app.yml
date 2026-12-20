@@ -33,6 +33,9 @@ jobs:
         run: |
           node mould-src/test.js > /dev/null
           node mould-src/v6test.mjs 0.1
+          node mould-src/mixtest.mjs 0.1
+          node mould-src/evotest.mjs
+          node mould-src/depthtest.mjs 0.1
 
       - name: Page smoke test in Chrome
         run: |

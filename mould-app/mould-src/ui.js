@@ -35,7 +35,7 @@ const COL = { insert: [1, 0.79, 0.16], half: [0.62, 0.58, 0.95], post: [0.37, 0.
 
 const DEF = { text: EXAMPLES[0][1], params: Object.assign({}, EXAMPLES[0][2]), domain: {}, page: 'design', view: 'piece',
   ptype: 'pendant', shape: 'V6', top: 'band', style: 'raised', amp_mm: 0.6, line_mm: 0.8, fill_pct: 92, rotate_deg: 0, mirror: false, off_x: 0, off_y: 0,
-  extra: 15, clay: 'Polymer clay', inc_half: true, inc_post: false, inc_bed: false, inc_stamp: false, inc_rod: true, inc_wand: false, stamp_mm: 10, stamp_shape: 'round', layers: [], mix_zoom: 100, baked: null };
+  extra: 15, clay: 'Polymer clay', inc_half: true, inc_post: false, inc_bed: false, inc_stamp: false, inc_rod: true, inc_wand: false, stamp_mm: 10, stamp_shape: 'round', layers: [], mix_zoom: 100, baked: null, depth1: 'high' };
 let S;
 try { S = Object.assign({}, DEF, JSON.parse(localStorage.getItem('mould.v5b') || '{}')); } catch (e) { S = Object.assign({}, DEF); }
 if (!['piece', 'insert', 'half'].includes(S.view)) S.view = 'piece';
@@ -157,7 +157,7 @@ function buildExamples() {
 }
 
 // ---------- mix: up to 3 designs on one pendant (layer 1 = the formula above, up to 2 more), fades, bake
-let layerSel = 0, padFinal = false;
+let layerSel = 0, padFinal = false, curPad = null;
 const esc = s => String(s == null ? '' : s).replace(/[<&]/g, '');
 function layerFromMould(m) {   // a saved design as a layer; mixed or baked ones come in as fixed lines
   const st = Object.assign({}, DEF, m.state || {}, { text: m.text || (m.state || {}).text });
@@ -194,6 +194,8 @@ function layerPicker(label, onpick) {
 const lsketch = Ly => { try {
   if (Ly.lines) { const cv = document.createElement('canvas'); cv.width = cv.height = 120; drawSketch(cv, { lines: Ly.lines }); return cv.toDataURL('image/png'); }
   return sketch({ text: Ly.text, params: Ly.params, domain: { [C.parse(Ly.text).kind]: Ly.domain } }, 120); } catch (e) { return ''; } };
+const DEPTH_OPTS = MIX.DEPTHS.map(d => [d[0], d[1]]);
+const depthName = d => d && d !== 'high' ? ', ' + (MIX.DEPTHS.find(x => x[0] === d) || ['', '', 0])[1].toLowerCase() : '';
 const winName = Ly => Ly.win === 'fade' ? 'Fades in, ' + ((MIX.DIRS.find(d => d[0] === Ly.dir) || ['', ''])[1]).toLowerCase() : (MIX.WINS.find(w => w[0] === Ly.win) || ['', 'Whole'])[1];
 // one tap layouts: set the windows of the first layers, add random designs where a layer is missing
 const LAYOUTS = [
@@ -218,7 +220,7 @@ function doBake() {
   let b; try { b = MIX.bake(S, 3000); } catch (e) { toast('Could not bake: ' + e.message); return; }
   commit();
   const names = [S.baked ? 'Earlier bake' : (spec ? 'Formula' : 'Layer 1')].concat(S.layers.map(l => l.name || 'Layer'));
-  S.baked = { id: Date.now().toString(36), lines: b.lines, from: names, undo: { layers: S.layers, mix_zoom: S.mix_zoom, rotate_deg: S.rotate_deg, baked: S.baked ? { id: S.baked.id, lines: S.baked.lines, from: S.baked.from } : null } };
+  S.baked = { id: Date.now().toString(36), lines: b.lines, depths: b.depths, from: names, undo: { layers: S.layers, mix_zoom: S.mix_zoom, rotate_deg: S.rotate_deg, baked: S.baked ? { id: S.baked.id, lines: S.baked.lines, depths: S.baked.depths, from: S.baked.from } : null } };
   S.layers = []; S.mix_zoom = 100; S.rotate_deg = 0; layerSel = 0; padFinal = true;
   toast(`Baked into one design: ${b.lines.length} lines` + (b.specks ? `, ${b.specks} tiny bits removed` : ''));
   buildParamUI(); buildShapeUI(); buildLayersUI(); schedule();
@@ -250,14 +252,14 @@ function buildLayersUI() {
     b.innerHTML = (url ? `<img src="${url}" alt="" style="width:100%;aspect-ratio:1">` : '<div style="aspect-ratio:1"></div>') + `<small><b>${i + 1}. ${esc(name)}</b><br>${esc(sub)}</small>`;
     b.onclick = () => { layerSel = i; buildLayersUI(); }; grid.append(b);
   };
-  tile(0, S.baked ? 'Baked' : 'Formula', 'Whole front', sketch(S.baked ? { text: S.text, baked: S.baked } : { text: S.text, params: S.params, domain: S.domain }, 120));
-  S.layers.forEach((Ly, i) => tile(i + 1, Ly.name || 'Layer', winName(Ly), lsketch(Ly)));
+  tile(0, S.baked ? 'Baked' : 'Formula', 'Whole front' + (S.layers.length ? depthName(S.depth1) : ''), sketch(S.baked ? { text: S.text, baked: S.baked } : { text: S.text, params: S.params, domain: S.domain }, 120));
+  S.layers.forEach((Ly, i) => tile(i + 1, Ly.name || 'Layer', winName(Ly) + depthName(Ly.depth), lsketch(Ly)));
   if (S.layers.length < MIX.MAX) {
     const add = document.createElement('div'); add.className = 'vtile'; add.style.alignContent = 'center';
     add.append(Object.assign(document.createElement('small'), { textContent: 'Add a design' }), layerPicker('+ Pick one', Ly => { commit(); S.layers.push(Ly); layerSel = S.layers.length; buildLayersUI(); schedule(); }));
     grid.append(add);
   }
-  const pad = layerPad(layerSel ? S.layers[layerSel - 1] : null);
+  const pad = layerPad(layerSel ? S.layers[layerSel - 1] : null); curPad = pad;
   const panel = document.createElement('div'); panel.style.marginTop = '12px'; host.append(panel);
   const ch2 = () => { pad.draw(); schedule(); };
   const sl = (o, key, label, lo, hi, step, unit) => slider(panel, key, label, lo, hi, step, unit, ch2, () => +o[key] || 0, v => { o[key] = v; });
@@ -272,6 +274,7 @@ function buildLayersUI() {
     if (S.layers.length) {
       panel.append(Object.assign(document.createElement('p'), { className: 'hint', textContent: 'Layer 1 covers the whole front. Fading layers blend into it. Tap a window on the pad to pick its layer.' }));
       sl(S, 'mix_zoom', 'Layer 1 pattern size', 30, 250, 1, '%');
+      if (!(S.baked && S.baked.depths)) chipRow('Depth', DEPTH_OPTS, () => S.depth1 || 'high', v => { S.depth1 = v; });
     }
   } else {
     const Ly = S.layers[layerSel - 1];
@@ -283,6 +286,7 @@ function buildLayersUI() {
     btn('Remove', () => { commit(); S.layers.splice(layerSel - 1, 1); layerSel = 0; buildLayersUI(); schedule(); });
     panel.append(t);
     panel.append(layerPicker('Swap for another design', N => { commit(); for (const k of ['name', 'text', 'params', 'domain']) Ly[k] = N[k]; if (N.lines) Ly.lines = N.lines; else delete Ly.lines; buildLayersUI(); schedule(); }));
+    chipRow('Depth', DEPTH_OPTS, () => Ly.depth || 'high', v => { Ly.depth = v; });
     chipRow('Shows', MIX.WINS, () => Ly.win, v => { Ly.win = v; if (v === 'fade') { Ly.ring = false; if (!Ly.zoom || Ly.zoom < 80) Ly.zoom = 100; } if (['top', 'bottom', 'left', 'right', 'band'].includes(v) && Math.abs(v === 'left' || v === 'right' ? Ly.x : Ly.y) > 60) { Ly.x = 0; Ly.y = 0; } });
     if (Ly.win === 'fade') {
       chipRow('Fade', MIX.DIRS, () => Ly.dir || 'tb', v => { Ly.dir = v; });
@@ -321,6 +325,23 @@ function buildLayersUI() {
   if (S.baked) { const b = document.createElement('button'); b.className = 'big alt'; b.id = 'unbakeMix'; b.textContent = 'Unbake'; b.onclick = unBake; bk.append(b); }
   host.append(bk);
 }
+// final look: the pendant top as the engine made it, lit from the top left; release spots in red (thin tall lines) and blue (thin deep grooves)
+function finalImage(fld, rel) {
+  const g = fld.g, { nx, ny, px } = g, H = fld.H2, cv = document.createElement('canvas'); cv.width = nx; cv.height = ny;
+  const c = cv.getContext('2d'), im = c.createImageData(nx, ny), d = im.data, L = [-0.5, 0.6, 0.62], ln = Math.hypot(...L);
+  for (let r = 0; r < ny; r++) for (let cc = 0; cc < nx; cc++) {
+    const k = r * nx + cc, o = 4 * ((ny - 1 - r) * nx + cc);
+    if (!fld.M[k]) { d[o + 3] = 0; continue; }
+    const gx = (H[Math.min(k + 1, r * nx + nx - 1)] - H[Math.max(k - 1, r * nx)]) / (2 * px), gy = (H[Math.min(k + nx, g.N - 1)] - H[Math.max(k - nx, 0)]) / (2 * px);
+    const sh = Math.max(0, (-gx * L[0] - gy * L[1] + L[2]) / ln / Math.hypot(gx, gy, 1)), t = 0.25 + 0.8 * Math.pow(sh, 1.2);
+    let col = [214 * t, 196 * t, 170 * t];
+    const m = rel && rel.map ? rel.map[k] : 0;
+    if (m === 1) col = [225, 50, 45]; else if (m === 2) col = [45, 120, 245];
+    d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = 255;
+  }
+  c.putImageData(im, 0, 0);
+  return { cv, x0: -15.5 - px / 2, y1: (ny - 1) * px - 15.5 + px / 2, w: nx * px, h: ny * px };
+}
 // layout pad: flat top view of the pendant with the mix. Tap a window to pick its layer, drag to move it, pinch to resize
 function layerPad(Ly) {
   const el = document.createElement('canvas'); el.style.cssText = 'width:100%;max-width:340px;aspect-ratio:1;display:block;margin:6px auto;touch-action:none;border-radius:12px;background:var(--stage)';
@@ -334,6 +355,13 @@ function layerPad(Ly) {
     const F = frame(), mm = W / 36, X = u => W / 2 + (F.ox + F.s * (F.mir ? -u : u)) * mm, Y = v => H / 2 - (F.oy - 1.5 + F.s * v) * mm;
     g.clearRect(0, 0, W, H);
     const fld = last && last.b && last.b.field;
+    if (fld && padFinal) {
+      const fi = finalImage(fld, last.b.info.release);
+      g.imageSmoothingEnabled = true; g.drawImage(fi.cv, W / 2 + fi.x0 * mm, H / 2 - (fi.y1 - 1.5) * mm, fi.w * mm, fi.h * mm);
+      g.fillStyle = '#F0AE47'; g.font = `${Math.round(W / 26)}px sans-serif`;
+      const rs = last.b.info.release; g.fillText(`final look: ${fmt(F.lw, 1)} mm lines` + (rs && rs.spots.length ? ` · ${rs.spots.length} release spot${rs.spots.length > 1 ? 's' : ''}` : ''), W * 0.04, H * 0.96);
+      return;
+    }
     if (fld) { const gg = fld.g; g.fillStyle = padFinal ? 'rgb(214,196,170)' : 'rgba(200,180,150,.22)';
       for (let q = 0; q < gg.N; q++) if (fld.M[q]) g.fillRect(W / 2 + gg.X[q] * mm, H / 2 - (gg.Y[q] - 1.5) * mm - gg.px * mm, gg.px * mm + 0.6, gg.px * mm + 0.6); }
     if (!lines) try { lines = MIX.sample(S, 900).lines.filter(l => !MIX.isCorner(l)); } catch (e) { lines = []; }
@@ -442,6 +470,7 @@ function preview() {
       last = { b, smp }; crashes = 0;
       $('#err').textContent = smp.warnings.join('; ');
       show();
+      if (curPad && padFinal && curPad.el.isConnected) curPad.draw();
     } catch (e) { engineFail(e, true); }
     busy(false);
   }, fresh ? 40 : 0);
@@ -520,10 +549,16 @@ function showInfo() {
     [info.slope <= 70, 'Steepest wall', fmt(info.slope, 0) + '°'],
     [info.skin >= 0.8, 'Resin over thread', fmt(info.skin, 1) + ' mm'],
   ];
-  for (const m of warn) if (!/sheet|Steep|thread|cord hole/.test(m)) rows.push([false, 'Check', m]);
+  const rc = info.release || { spots: [], ridges: 0, grooves: 0 };
+  rows.push([!rc.spots.length, 'Release', rc.spots.length ? [rc.ridges ? `${rc.ridges} red: thin, tall lines may stick or tear` : '', rc.grooves ? `${rc.grooves} blue: thin, deep grooves may not fill` : ''].filter(Boolean).join('. ') + '. Widen lines, lower the relief, or space lines out.' : 'no thin, deep spots for clay to stick in']);
+  for (const m of warn) if (!/sheet|Steep|thread|cord hole|Release/.test(m)) rows.push([false, 'Check', m]);
   for (const m of (last.saveWarn || [])) rows.push([false, 'Saved file', m]);
   $('#checks').innerHTML = rows.map(([ok, what, d]) => `<tr><td class="${ok ? 'ok' : 'no'}">${ok ? ICON_OK : ICON_NO}</td><td><b>${what}</b> ${d}</td></tr>`).join('') +
     `<tr><td class="ok">${ICON_OK}</td><td><b>Fit + thin lines</b> checked at print quality when saving</td></tr>`;
+  const rm = $('#relMap');
+  if (rm) { rm.replaceChildren(); if (rc.spots.length && field) {
+    const fi = finalImage(field, rc), cv = document.createElement('canvas'), W = 640; cv.width = cv.height = W; cv.style.cssText = 'width:100%;max-width:320px;display:block;margin:8px auto 0;border-radius:12px;background:var(--stage)';
+    const g = cv.getContext('2d'), mm = W / 36; g.drawImage(fi.cv, W / 2 + fi.x0 * mm, W / 2 - (fi.y1 - 1.5) * mm, fi.w * mm, fi.h * mm); rm.append(cv); } }
   $('#clay').innerHTML = `<b>${fmt(cl.g, 2)} g</b> clay · one <b>${fmt(cl.d, 1)} mm</b> ball, or roll a ${fmt(info.sheet, 1)} mm sheet`;
 }
 
