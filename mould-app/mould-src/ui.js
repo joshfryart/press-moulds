@@ -14,6 +14,20 @@ const EXAMPLES = [
   ['Ripples', 'z = cos(a sqrt(x^2 + y^2))', { a: 3 }],
   ['Heart', 'x = 16 sin(t)^3, y = 13 cos(t) - 5 cos(2t) - 2 cos(3t) - cos(4t)', {}],
   ['Butterfly', 'r = exp(sin(theta)) - 2cos(4theta) + sin((2theta - pi)/24)^5', {}],
+  // line patterns that fill the whole front (each with its own drawing range)
+  ['Chladni', 'cos(5 x) cos(2 y) - cos(2 x) cos(5 y) = 0', {}, { x: [-3.1416, 3.1416], y: [-3.1416, 3.1416] }],
+  ['Two stones', 'cos(5 sqrt((x - 1)^2 + y^2)) + cos(5 sqrt((x + 1)^2 + y^2)) = 0', {}, { x: [-4, 4], y: [-4, 4] }],
+  ['Quasicrystal', 'cos(x) + cos(0.309 x + 0.951 y) + cos(-0.809 x + 0.588 y) + cos(-0.809 x - 0.588 y) + cos(0.309 x - 0.951 y) = 0', {}, { x: [-16, 16], y: [-16, 16] }],
+  ['Hex weave', 'cos(x) + cos(0.5 x + 0.866 y) + cos(0.5 x - 0.866 y) = -0.95', {}, { x: [-12, 12], y: [-12, 12] }],
+  ['Truchet', 'min(sqrt(abs(floor(2 mod(sin(12.99 floor(x) + 78.23 floor(y)) 437.5, 1)) - mod(x, 1))^2 + mod(y, 1)^2), sqrt((1 - abs(floor(2 mod(sin(12.99 floor(x) + 78.23 floor(y)) 437.5, 1)) - mod(x, 1)))^2 + (1 - mod(y, 1))^2)) = 0.5', {}, { x: [-3.5, 3.5], y: [-3.5, 3.5] }],
+  ['Inversion', 'sin(6 x / (x^2 + y^2 + 0.5)) sin(6 y / (x^2 + y^2 + 0.5)) = 0', {}, { x: [-3, 3], y: [-3, 3] }],
+  ['Hyperbolas', 'sin(1.6 (x^2 - y^2)) sin(3.2 x y) = 0', {}, { x: [-3, 3], y: [-3, 3] }],
+  ['Two poles', 'sin(4 atan2(2 y, x^2 + y^2 - 1)) sin(1.5 ln(((x - 1)^2 + y^2 + 0.05) / ((x + 1)^2 + y^2 + 0.05))) = 0', {}, { x: [-3, 3], y: [-3, 3] }],
+  ['Sunflower', 'sin(5 atan2(y, x) - 2.5 sqrt(x^2 + y^2)) sin(8 atan2(y, x) + 4 sqrt(x^2 + y^2)) = 0', {}, { x: [-3, 3], y: [-3, 3] }],
+  ['Guilloche', 'sin(9 (sqrt(x^2 + y^2) + 0.12 sin(7 atan2(y, x)))) = 0', {}, { x: [-3.2, 3.2], y: [-3.2, 3.2] }],
+  ['Moire', 'sin(6 sqrt((x - 0.7)^2 + y^2)) sin(6 sqrt((x + 0.7)^2 + y^2)) = 0', {}, { x: [-3, 3], y: [-3, 3] }],
+  ['Disc web', 'sin(3.5 atanh(min(sqrt(x^2 + y^2), 0.95))) sin(6 atan2(y, x)) = 0', {}, { x: [-1, 1], y: [-1, 1] }],
+  ['Star lattice', 'sin(x) sin(0.5 x + 0.866 y) sin(0.5 x - 0.866 y) = 0', {}, { x: [-9, 9], y: [-9, 9] }],
 ];
 const CLAYS = { 'Polymer clay': 1.35, 'Earthenware': 1.7 };
 const COL = { insert: [1, 0.79, 0.16], half: [0.62, 0.58, 0.95], post: [0.37, 0.83, 0.91], piece: [0.96, 0.78, 0.6] };
@@ -132,9 +146,11 @@ function buildFilesUI() {
 
 function buildExamples() {
   const host = $('#examples'); host.innerHTML = '';
-  for (const [name, text, params] of EXAMPLES) {
+  for (const [name, text, params, dom] of EXAMPLES) {
     const b = document.createElement('button'); b.className = 'chip'; b.textContent = name;
-    b.onclick = () => { S.text = text; $('#eq').value = text; S.params = Object.assign({}, S.params, params); reparse(); };
+    b.onclick = () => { S.text = text; $('#eq').value = text; S.params = Object.assign({}, S.params, params);
+      try { const k = C.parse(text).kind; if (dom) S.domain[k] = JSON.parse(JSON.stringify(dom)); else delete S.domain[k]; } catch (e) {}
+      reparse(); };
     host.appendChild(b);
   }
 }

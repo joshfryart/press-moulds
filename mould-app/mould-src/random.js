@@ -52,6 +52,33 @@ const FAM = [
   [2, () => ['z = abs(sin(' + f(R(0.5, 1.5)) + ' x) cos(' + f(R(0.5, 1.5)) + ' y))^' + f(R(0.3, 1)), {}]],
   [2, () => ['y = sin(' + I(1, 4) + ' x) + ' + f(R(0.2, 0.7)) + ' sin(' + I(5, 11) + ' x)', {}, { x: [-6, 6] }]],
   [2, () => ['y = sin(x) / x * ' + f(R(2, 6)), {}, { x: [-15, 15] }]],
+  // Dec 20 additions (his picks from the mockup sheet): line patterns that fill the whole pendant front
+  [4, () => { const n = I(1, 6), m = I(1, 6); if (n === m) return null;      // Chladni plate
+    return ['cos(' + n + ' x) cos(' + m + ' y) ' + sgn() + ' cos(' + m + ' x) cos(' + n + ' y) = 0', {}, { x: [-3.1416, 3.1416], y: [-3.1416, 3.1416] }]; }],
+  [3, () => { const k = f(R(3.5, 6.5)), d = f(R(0.6, 1.5));               // two-stone ripples
+    return ['cos(' + k + ' sqrt((x - ' + d + ')^2 + y^2)) + cos(' + k + ' sqrt((x + ' + d + ')^2 + y^2)) = ' + f(R(-0.4, 0.4)), {}, { x: [-4, 4], y: [-4, 4] }]; }],
+  [3, () => { const N = pick([5, 5, 7]), L = f(R(N === 7 ? 10 : 11, N === 7 ? 13 : 16), 1);   // quasicrystal: N plane waves
+    const w = []; for (let j = 0; j < N; j++) { const a = TP * j / N; w.push('cos(' + f(Math.cos(a), 3) + ' x ' + (Math.sin(a) < 0 ? '- ' : '+ ') + f(Math.abs(Math.sin(a)), 3) + ' y)'); }
+    return [w.join(' + ') + ' = ' + f(R(-0.4, 0.5)), {}, { x: [-L, L], y: [-L, L] }]; }],
+  [3, () => { const L = f(R(9, 14), 1);                                   // hex weave
+    return ['cos(x) + cos(0.5 x + 0.866 y) + cos(0.5 x - 0.866 y) = ' + f(R(-1.1, -0.8)), {}, { x: [-L, L], y: [-L, L] }]; }],
+  [3, () => { const L = f(R(2.5, 4), 1), sd = f(R(0, 50), 1);              // Truchet arcs (random tile flips)
+    const s = 'floor(2 mod(sin(12.99 floor(x) + 78.23 floor(y) + ' + sd + ') 437.5, 1))', u = 'abs(' + s + ' - mod(x, 1))';
+    return ['min(sqrt(' + u + '^2 + mod(y, 1)^2), sqrt((1 - ' + u + ')^2 + (1 - mod(y, 1))^2)) = 0.5', {}, { x: [-L, L], y: [-L, L] }]; }],
+  [3, () => { const k = I(4, 7), e = f(R(0.4, 0.8));                         // inversion grid (kept light: the middle crowds)
+    return ['sin(' + k + ' x / (x^2 + y^2 + ' + e + ')) sin(' + k + ' y / (x^2 + y^2 + ' + e + ')) = 0', {}, { x: [-3, 3], y: [-3, 3] }]; }],
+  [3, () => { const a = f(R(1, 1.8));                                       // hyperbola grid (z^2 chessboard)
+    return ['sin(' + a + ' (x^2 - y^2)) sin(' + f(2 * a) + ' x y) = 0', {}, { x: [-3, 3], y: [-3, 3] }]; }],
+  [3, () => { const n = I(3, 5), k = f(R(1, 1.8));                           // two-pole web (kept light)
+    return ['sin(' + n + ' atan2(2 y, x^2 + y^2 - 1)) sin(' + k + ' ln(((x - 1)^2 + y^2 + 0.05) / ((x + 1)^2 + y^2 + 0.05))) = 0', {}, { x: [-3, 3], y: [-3, 3] }]; }],
+  [3, () => { const [p, q] = pick([[3, 5], [5, 8], [5, 8], [8, 13]]), t = R(0.4, 0.6);   // sunflower spirals (kept light)
+    return ['sin(' + p + ' atan2(y, x) - ' + f(p * t) + ' sqrt(x^2 + y^2)) sin(' + q + ' atan2(y, x) + ' + f(q * t) + ' sqrt(x^2 + y^2)) = 0', {}, { x: [-3, 3], y: [-3, 3] }]; }],
+  [3, () => ['sin(' + I(6, 10) + ' (sqrt(x^2 + y^2) + ' + f(R(0.06, 0.15)) + ' sin(' + I(5, 9) + ' atan2(y, x)))) = 0', {}, { x: [-3.2, 3.2], y: [-3.2, 3.2] }]],   // guilloche rings
+  [3, () => { const k = f(R(4.5, 7)), d = f(R(0.4, 1));                     // moire rings
+    return ['sin(' + k + ' sqrt((x - ' + d + ')^2 + y^2)) sin(' + k + ' sqrt((x + ' + d + ')^2 + y^2)) = 0', {}, { x: [-3, 3], y: [-3, 3] }]; }],
+  [3, () => ['sin(' + f(R(2.5, 4)) + ' atanh(min(sqrt(x^2 + y^2), 0.95))) sin(' + I(4, 8) + ' atan2(y, x)) = 0', {}, { x: [-1, 1], y: [-1, 1] }]],   // disc web
+  [3, () => { const L = f(R(7, 11), 1);                                     // star lattice
+    return ['sin(x) sin(0.5 x + 0.866 y) sin(0.5 x - 0.866 y) = 0', {}, { x: [-L, L], y: [-L, L] }]; }],
 ];
 const TOTAL = FAM.reduce((s, [w]) => s + w, 0);
 
