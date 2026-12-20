@@ -5323,12 +5323,32 @@ function parseFormula(s) {                 // -> [{t, lvl}] with lvl 0 normal, 1
 function formulaRuns(ctx, parts, px) {
   return parts.map(p => { const sz = p.lvl ? px * 0.66 : px; ctx.font = font('math', sz); return Object.assign({ sz, w: ctx.measureText(p.t).width }, p); });
 }
-function drawFormula(ctx, text, cx, base, maxW) {
-  const parts = parseFormula(text); let px = SIZE.formula, runs = formulaRuns(ctx, parts, px);
-  let w = runs.reduce((a, r) => a + r.w, 0);
-  if (w > maxW) { px *= maxW / w; runs = formulaRuns(ctx, parts, px); w = runs.reduce((a, r) => a + r.w, 0); }
-  let x = cx - w / 2;
-  for (const r of runs) { ctx.font = font('math', r.sz); ctx.fillText(r.t, x, base + (r.lvl > 0 ? -0.48 : r.lvl < 0 ? 0.2 : 0) * px); x += r.w; }
+const runsW = runs => runs.reduce((a, r) => a + r.w, 0);
+// Layered designs: formulaOf joins the parts with '  &  '. Each part gets its own line, all at one size so they match.
+// A part too long for its line at 26 px is split at the space nearest its middle (the second half is the same part).
+// bottom = the lowest baseline allowed (above the logo, or above the fold on the tag): shrink until it all fits.
+function drawFormula(ctx, text, cx, base, maxW, bottom) {
+  const MINW = 26, GAP = 0.5, LH = 1.35;
+  const lines = [];
+  String(text).split(/\s{2}&\s{2}/).map(t => t.trim()).filter(Boolean).forEach((t, k) => {
+    const full = runsW(formulaRuns(ctx, parseFormula(t), SIZE.formula));
+    const sp = [...t.matchAll(/ /g)].map(m => m.index);
+    if (full * MINW / SIZE.formula > maxW && sp.length) {
+      const m = sp.reduce((a, i) => Math.abs(i - t.length / 2) < Math.abs(a - t.length / 2) ? i : a);
+      lines.push({ t: t.slice(0, m), first: k > 0 }, { t: t.slice(m + 1), first: false });
+    } else lines.push({ t, first: k > 0 });
+  });
+  if (!lines.length) return;
+  let px = SIZE.formula;
+  for (const l of lines) { const w = runsW(formulaRuns(ctx, parseFormula(l.t), SIZE.formula)); if (w > maxW) px = Math.min(px, SIZE.formula * maxW / w); }
+  const height = p => lines.reduce((h, l, i) => h + (i ? p * LH + (l.first ? p * GAP : 0) : 0), 0);
+  if (bottom && base + height(px) > bottom) px *= (bottom - base) / height(px);
+  let y = base;
+  lines.forEach((l, i) => {
+    if (i) y += px * LH + (l.first ? px * GAP : 0);
+    const runs = formulaRuns(ctx, parseFormula(l.t), px); let x = cx - runsW(runs) / 2;
+    for (const r of runs) { ctx.font = font('math', r.sz); ctx.fillText(r.t, x, y + (r.lvl > 0 ? -0.48 : r.lvl < 0 ? 0.2 : 0) * px); x += r.w; }
+  });
 }
 
 // ---------- one card
@@ -5342,7 +5362,7 @@ function drawCard(ctx, f, name, formula) {
   ctx.fillStyle = C.name; ctx.fillText(name, cx - nw / 2, f.nameBase);
   ctx.fillRect(cx - nw / 2 - 2, f.underY, nw + 4, 3);
   // formula, italic
-  if (formula) { ctx.fillStyle = C.formula; drawFormula(ctx, formula, cx, f.formBase, maxW); }
+  if (formula) { ctx.fillStyle = C.formula; drawFormula(ctx, formula, cx, f.formBase, maxW, (f.fold ? H / 2 : f.foot.logo) - 40); }
   // footer: logo, JoshFry.art, HANDMADE IN / GRAND BAY-WESTFIELD, NB. On the tag it is turned upside down for the fold.
   if (f.fold) { ctx.translate(W, H); ctx.rotate(Math.PI); }
   const ft = f.foot;

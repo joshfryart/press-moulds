@@ -124,6 +124,16 @@ for (const k of ['tag', 'flat', 'sheet', 'sheet57']) {
     await p.click('#libCards .chip:text-is("Kraft sheet, 3 per 6.5 × 4.5")'); await p.waitForTimeout(300);
   }
 }
+// layered design card: one formula per line (3 parts, one long enough to wrap), on the kraft sheet and the tag
+{ const shots = await p.evaluate(() => ['sheet', 'tag'].map(k => {
+    const f = window.MouldCards.FORMATS[k], c = Object.assign(document.createElement('canvas'), { width: f.W, height: f.H });
+    const x = c.getContext('2d'); x.fillStyle = '#C9A57A'; x.fillRect(0, 0, f.W, f.H);
+    window.MouldCards.drawCard(x, f, 'Crosshatch layers', 'sin(a (x + y)) sin(a (x - y)) = 0  &  sin(2 (x + 0.6 sin(y))) sin(2 (y + 0.6 sin(x))) = 0  &  (sqrt((x + 1)^2 + y^2) - 1) (sqrt((x - 1)^2 + y^2) - 1) (sqrt(x^2 + y^2) - 2) = 0');
+    return c.toDataURL('image/png');
+  }));
+  const fs = await import('fs');
+  shots.forEach((u, i) => fs.writeFileSync(process.argv[3] + '/7d-layered-' + ['sheet', 'tag'][i] + '.png', Buffer.from(u.split(',')[1], 'base64')));
+  console.log('layered cards drawn'); }
 // Make: press 6 good + 1 reject, log a good insert print; then add a photo to the mould
 await p.click('#nav button[data-nav="make"]');
 await show('#makePress');
