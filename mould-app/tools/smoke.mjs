@@ -295,6 +295,19 @@ if (newt !== 15) errs.push('new pattern types not added once');
 const n40 = dbo.moulds.filter(m => m.group === 'New 40 picks').length;
 console.log('new 40 picks:', n40);
 if (n40 !== 10) errs.push('new 40 picks not added once');
+// his Crosshatch disc printed a Random rose on its card: one-time repair puts the crosshatch formula on its card
+const keepX = await p.evaluate(() => { const db = JSON.parse(localStorage.getItem('mould.db')), m = db.moulds.find(x => x.name === 'Crosshatch disc');
+  const keep = { text: m.text, state: m.state }; m.text = 'r = cos(7/4 theta)'; m.state = Object.assign({}, m.state, { text: m.text }); m.card = '';
+  localStorage.setItem('mould.db', JSON.stringify(db)); localStorage.removeItem('mould.cardfix1'); return keep; });
+await p.reload();
+await p.waitForFunction(() => document.querySelector('#busy')?.style.display === 'none' && document.querySelector('#stat')?.textContent.length > 0, null, { timeout: 120000 });
+const xc = await p.evaluate(() => { const m = window.MouldLib.db().moulds.find(x => x.name === 'Crosshatch disc'); return { card: m.card, prints: window.MouldUI.formulaOf(m) }; });
+console.log('crosshatch card repair:', JSON.stringify(xc));
+if (!/sin\(a \(x \+ y\)\)/.test(xc.prints || '')) errs.push('Crosshatch disc card still prints the wrong formula');
+await p.evaluate(k => { const db = JSON.parse(localStorage.getItem('mould.db')), m = db.moulds.find(x => x.name === 'Crosshatch disc'); m.text = k.text; m.state = k.state;
+  localStorage.setItem('mould.db', JSON.stringify(db)); }, keepX);
+await p.reload();
+await p.waitForFunction(() => document.querySelector('#busy')?.style.display === 'none' && document.querySelector('#stat')?.textContent.length > 0, null, { timeout: 120000 });
 await p.click('#nav button[data-nav="library"]'); await p.waitForTimeout(500);
 for (const n of ['Crosshatch disc', 'Kelvin wake', 'Bouncy spiral']) {
   await p.locator(`#libList .item:has-text("${n}") .chip:text-is("Open")`).click(); await p.waitForTimeout(9000);

@@ -63,6 +63,21 @@ const OLD = [
   if (n && !DB.groups.includes('Old designs')) DB.groups.push('Old designs');
   try { if (n) localStorage.setItem(KEY, JSON.stringify(DB)); localStorage.setItem('mould.seed', '1'); } catch (e) {}
 })();
+(function fixCrossCard() {  // Dec 20: his Crosshatch disc printed a Random rose (r = cos(7/4 theta)) on its card. Put the crosshatch formula on its card, once.
+  if (localStorage.getItem('mould.cardfix1') === '1') return;
+  const ns = x => String(x || '').replace(/\s/g, '').toLowerCase(), want = ns(OLD[0].st.text);
+  let n = 0;
+  for (const m of DB.moulds) {
+    if (ns(m.name) !== 'crosshatchdisc') continue;
+    const shows = UI.formulaOf ? UI.formulaOf(m) : (m.card || m.text || '');
+    if (ns(shows).includes(want)) continue;
+    const c = ns(m.card);
+    if (c && c !== ns(m.text) && c !== ns(m.state && m.state.text) && !c.includes('theta')) continue;   // a card formula he typed himself stays
+    m.card = OLD[0].st.text; m.updated = Date.now(); n++;
+  }
+  try { if (n) localStorage.setItem(KEY, JSON.stringify(DB)); localStorage.setItem('mould.cardfix1', '1'); } catch (e) {}
+  if (n) setTimeout(() => UI.toast('Crosshatch disc card now prints its crosshatch formula'), 1500);
+})();
 // ---------- new pattern types (Dec 20 sheet): added once as saved designs, never twice, never over his own
 const NEWT = [
   { name: "Chladni plate", notes: "From the Dec 20 sheet of new pattern types (number 1).",
