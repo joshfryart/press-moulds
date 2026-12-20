@@ -296,7 +296,8 @@ const n40 = dbo.moulds.filter(m => m.group === 'New 40 picks').length;
 console.log('new 40 picks:', n40);
 if (n40 !== 10) errs.push('new 40 picks not added once');
 // his Crosshatch disc printed a Random rose on its card: one-time repair puts the crosshatch formula on its card
-const keepX = await p.evaluate(() => { const db = JSON.parse(localStorage.getItem('mould.db')), m = db.moulds.find(x => x.name === 'Crosshatch disc');
+await p.waitForFunction(() => window.MouldLib && window.MouldLib.db().moulds.some(x => x.name === 'Crosshatch disc'), null, { timeout: 30000 });
+const keepX = await p.evaluate(() => { const db = JSON.parse(JSON.stringify(window.MouldLib.db())), m = db.moulds.find(x => x.name === 'Crosshatch disc');
   const keep = { text: m.text, state: m.state }; m.text = 'r = cos(7/4 theta)'; m.state = Object.assign({}, m.state, { text: m.text }); m.card = '';
   localStorage.setItem('mould.db', JSON.stringify(db)); localStorage.removeItem('mould.cardfix1'); return keep; });
 await p.reload();
