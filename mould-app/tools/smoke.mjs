@@ -330,7 +330,7 @@ await p.click('#nav button[data-nav="library"]'); await p.waitForTimeout(500);
 await p.locator('#libPlate').scrollIntoViewIfNeeded().catch(() => {});
 if (!(await p.locator('#plateGh').count())) errs.push('plate has no Send to GitHub');
 // Photo trace: a drawn picture (disc + ring) traced on the phone becomes the design
-{ await p.click('#nav button[data-nav="design"]'); await p.waitForTimeout(400);
+{ await p.click('#nav button[data-nav="design"]'); await p.click('#steps button[data-p="design"]'); await p.waitForTimeout(400);
   const pic = await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 320; c.height = 240; const g = c.getContext('2d');
     g.fillStyle = '#eee'; g.fillRect(0, 0, 320, 240); g.fillStyle = '#333'; g.beginPath(); g.arc(110, 120, 60, 0, 7); g.fill();
     g.strokeStyle = '#555'; g.lineWidth = 14; g.beginPath(); g.arc(230, 120, 45, 0, 7); g.stroke(); return c.toDataURL('image/png').split(',')[1]; });
