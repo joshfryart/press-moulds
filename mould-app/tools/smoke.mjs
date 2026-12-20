@@ -329,6 +329,28 @@ await p.screenshot({ path: process.argv[3] + '/31-github.png' });
 await p.click('#nav button[data-nav="library"]'); await p.waitForTimeout(500);
 await p.locator('#libPlate').scrollIntoViewIfNeeded().catch(() => {});
 if (!(await p.locator('#plateGh').count())) errs.push('plate has no Send to GitHub');
+// Photo trace: a drawn picture (disc + ring) traced on the phone becomes the design
+{ await p.click('#nav button[data-nav="design"]'); await p.waitForTimeout(400);
+  const pic = await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 320; c.height = 240; const g = c.getContext('2d');
+    g.fillStyle = '#eee'; g.fillRect(0, 0, 320, 240); g.fillStyle = '#333'; g.beginPath(); g.arc(110, 120, 60, 0, 7); g.fill();
+    g.strokeStyle = '#555'; g.lineWidth = 14; g.beginPath(); g.arc(230, 120, 45, 0, 7); g.stroke(); return c.toDataURL('image/png').split(',')[1]; });
+  await p.click('#traceCard summary');
+  const fc2 = p.waitForEvent('filechooser');
+  await p.click('#traceCard button:text-is("Pick or take a photo")');
+  await (await fc2).setFiles({ name: 'drawing.png', mimeType: 'image/png', buffer: Buffer.from(pic, 'base64') });
+  await p.waitForSelector('#traceView', { timeout: 10000 }).catch(() => errs.push('trace view did not show'));
+  await p.waitForTimeout(800);
+  const tn = await p.textContent('#traceN').catch(() => ''); console.log('trace:', tn);
+  await p.locator('#traceCard').screenshot({ path: process.argv[3] + '/32-trace.png' }).catch(() => {});
+  await p.click('#traceUse');
+  await p.waitForTimeout(500);
+  await p.waitForFunction(() => document.querySelector('#busy')?.style.display === 'none', null, { timeout: 120000 });
+  await p.waitForTimeout(1500);
+  const st = await p.evaluate(() => JSON.parse(localStorage.getItem('mould.v5b')));
+  const e = await p.textContent('#err'); console.log('trace used:', st.baked && st.baked.from, st.baked && st.baked.lines.length, '| err:', e);
+  if (!/^[1-9]\d* lines?$/.test(tn) || !st.baked || st.baked.from[0] !== 'Photo trace' || !st.baked.lines.length) errs.push('photo trace failed: ' + tn);
+  if ((await p.evaluate(() => JSON.stringify(localStorage))).includes('data:image/png')) errs.push('trace photo kept in storage');
+  await p.screenshot({ path: process.argv[3] + '/33-traced.png' }); }
 console.log("errors:", errs);
 if (errs.length || dl.length < 3) process.exit(1);
 await b.close();

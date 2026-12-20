@@ -780,6 +780,14 @@ function sendFiles(files, share) {          // files: [[name, mime, Uint8Array]]
   return (share === 'backup' ? A.saveBackup() : share ? A.share() : A.save()) || '';
 }
 window.MouldUI = {
+  slider,
+  useLines: (lines, name) => {        // a traced photo (or other ready lines) becomes the design, like a bake; Unbake/undo bring the old one back
+    commit();
+    S.baked = { id: Date.now().toString(36), lines, from: [name], undo: { layers: S.layers, mix_zoom: S.mix_zoom, rotate_deg: S.rotate_deg, baked: S.baked ? { id: S.baked.id, lines: S.baked.lines, depths: S.baked.depths, from: S.baked.from } : null } };
+    S.layers = []; S.mix_zoom = 100; S.rotate_deg = 0; layerSel = 0; padFinal = true;
+    toast(`${name}: ${lines.length} lines are now the design. Unbake or undo brings the old one back`);
+    buildParamUI(); buildShapeUI(); buildLayersUI(); schedule(); window.scrollTo({ top: 0, behavior: 'smooth' });
+  },
   renameClay: (a, b) => { if (S.clay === a) { S.clay = b; persist(); } },
   clayUI: () => { buildClayUI(); if (last) showInfo(); },
   ptype: st => ptypeOf(st), PTYPES,
