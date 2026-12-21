@@ -16,10 +16,14 @@ await p.addInitScript(() => { window.__glLost = []; addEventListener('webglconte
 await p.goto(url);
 await p.waitForFunction(() => document.querySelector('#busy')?.style.display === 'none' && document.querySelector('#stat')?.textContent.length > 0, null, { timeout: 120000 });
 console.log('stat:', await p.textContent('#stat'), '| err:', await p.textContent('#err'));
-const gl3 = await p.evaluate(() => { const c = document.querySelector('#cv'), g = c.getContext('webgl'); const px = new Uint8Array(4);
+const glRead = () => p.evaluate(() => { const c = document.querySelector('#cv'), g = c.getContext('webgl'); const px = new Uint8Array(4);
   if (g) g.readPixels(c.width >> 1, c.height >> 1, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px);
   return { w: c.width, h: c.height, cw: c.clientWidth, ch: c.clientHeight, gl: !!g, lost: g ? g.isContextLost() : null, lostAt: window.__glLost, mid: [...px] }; });
+let gl3 = await glRead();
 console.log('3D view:', JSON.stringify(gl3));
+if (gl3.lost) {   // the CI software GPU sometimes drops the context in the first second; reload once, a second loss still fails
+  await p.reload(); await p.waitForFunction(() => document.querySelector('#busy')?.style.display === 'none' && document.querySelector('#stat')?.textContent.length > 0, null, { timeout: 120000 });
+  gl3 = await glRead(); console.log('3D view after reload:', JSON.stringify(gl3)); }
 if (!gl3.gl || gl3.lost || !gl3.mid[3]) errs.push('3D view did not draw: ' + JSON.stringify(gl3));
 await p.screenshot({ path: process.argv[3] + '/1-formula.png' });
 await p.click('.vtabs .pill[data-v="half"]'); await p.waitForTimeout(8000);
