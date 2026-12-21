@@ -1,10 +1,10 @@
 Formula: (1 + sign(sin(x) sin(y))) sin(4 y) + (1 - sign(sin(x) sin(y))) sin(4 x) = 0
 Kind: implicit
 Sliders: none
-v6 pendant, art over the band. Raised 0.45 mm, size 92%, rotate 0 deg, moved 0/0 mm, line 0.9 mm
-Insert: 4.93 ml resin, 227508 triangles. Fit: overlap with bottom half/post 0 mm3 over the full 7.8 mm stroke.
-Pendant: 7 mm at the rim, sheet 6.71 mm. Cord hole 2.8 mm side to side: clay 1.65 mm over it, 1.65 mm under it, 3 mm above it. Clay (Polymer clay): 6.7 g (+15%).
-Warnings: Raised lines under 0.5 mm: may tear. Widen lines. Grooves under 0.5 mm: fragile face ridge. Widen lines.
+v6 pendant, art over the band. Raised 0.55 mm, size 92%, rotate 0 deg, moved 0/0 mm, line 0.9 mm
+Insert: 4.91 ml resin, 237162 triangles. Fit: overlap with bottom half/post 0 mm3 over the full 7.8 mm stroke.
+Pendant: 7 mm at the rim, sheet 6.75 mm. Cord hole 2.8 mm side to side: clay 1.65 mm over it, 1.65 mm under it, 3 mm above it. Clay (Polymer clay): 6.74 g (+15%).
+Warnings: Raised lines under 0.5 mm: may tear. Widen lines. Grooves under 0.5 mm: fragile face ridge. Widen lines. Release: 2 spots with thin, deep grooves the clay may not fill. Widen or raise them.
 
 Hand press v6: print and use
 - Print the insert back down, design up. No supports, 0.05 layers.
