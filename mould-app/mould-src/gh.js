@@ -17,7 +17,7 @@
   };
   async function send(files, name, step) {   // files: [[name, mime, Uint8Array]]
     const c = cfg();
-    if (!c.token) throw new Error('Set up GitHub first: Save step › GitHub settings.');
+    if (!c.token) throw new Error('Set up GitHub first: Settings (gear, top right) › GitHub settings.');
     if (!/^[\w.-]+\/[\w.-]+$/.test(c.repo)) throw new Error('Repo should look like owner/repo.');
     const api = async (p, body, method) => {
       let r;
@@ -84,7 +84,7 @@
   }
   const ready = () => !!cfg().token;
 
-  // settings card on the Save step
+  // settings card in Settings
   function card() {
     const host = $('#ghCard'); if (!host) return;
     const c = cfg();
@@ -105,7 +105,7 @@
     d.open = !c.token;   // no token yet: show the boxes straight away
     host.append(d);
   }
-  function sync() { const b = $('#ghFiles'); if (b) b.textContent = ready() ? 'Send to GitHub' : 'Send to GitHub (set up below)'; }
+  function sync() { const b = $('#ghFiles'); if (b) b.textContent = ready() ? 'GitHub' : 'GitHub: set up'; }
   window.MouldGH = { send, ready, card, sync, cfg: () => { const c = cfg(); return { repo: c.repo, folder: c.folder, token: !!c.token }; } };
   card(); sync();
 })();

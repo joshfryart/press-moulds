@@ -95,4 +95,7 @@ function render() {
   }
 }
 L.hooks.push(render);
+// from a mould's own page: one more of it on the plate, then show the plate (Make › Print)
+window.MouldPlate = { add: id => { pick[id] = Math.min(12, (pick[id] || 0) + 1); if (window.MouldNav) MouldNav.reveal('#libPlate'); render();
+  const c = $('#libPlate'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); UI.toast('Added to the print plate'); } };
 })();

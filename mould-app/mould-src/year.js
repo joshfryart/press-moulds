@@ -40,7 +40,7 @@ function renderColls() {
     const it = h('div', { class: 'item' }, h('div', { class: 'head' },
       h('div', { class: 't' }, h('div', {}, name), h('small', {}, sub)),
       h('span', { style: 'display:flex;gap:6px' },
-        key === ALL ? null : chip('Show', () => { $('#libFind').value = name; L.renderAll(); $('#libList').scrollIntoView({ behavior: 'smooth', block: 'start' }); }),
+        key === ALL ? null : chip('Show', () => { $('#libFind').value = name; if (window.MouldNav) MouldNav.page('library'); L.renderAll(); $('#libList').scrollIntoView({ behavior: 'smooth', block: 'start' }); }),
         chip(openBulk === key ? 'Close' : 'Listings', () => { openBulk = openBulk === key ? null : key; renderColls(); }, openBulk === key ? 'on' : ''))));
     if (openBulk === key) it.append(list.length ? bulkPanel(list, key === ALL ? 'everything in stock' : name) : hint('Nothing here yet.'));
     return it;

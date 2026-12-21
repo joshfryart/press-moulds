@@ -572,6 +572,10 @@ function showInfo() {
   rows.push([!rc.spots.length, 'Release', rc.spots.length ? [rc.ridges ? `${rc.ridges} red: thin, tall lines may stick or tear` : '', rc.grooves ? `${rc.grooves} blue: thin, deep grooves may not fill` : ''].filter(Boolean).join('. ') + '. Widen lines, lower the relief, or space lines out.' : 'no thin, deep spots for clay to stick in']);
   for (const m of warn) if (!/sheet|Steep|thread|cord hole|Release/.test(m)) rows.push([false, 'Check', m]);
   for (const m of (last.saveWarn || [])) rows.push([false, 'Saved file', m]);
+  const nBad = rows.filter(r => !r[0]).length, sum = $('#checksSum');
+  if (sum) { sum.innerHTML = nBad ? `<svg class="ic no"><use href="#i-alert"/></svg><span>${nBad} to check<small class="muted" style="display:block;font-weight:400">Tap to see what</small></span>`
+    : `<svg class="ic ok"><use href="#i-check"/></svg><span>Ready to print<small class="muted" style="display:block;font-weight:400">All ${rows.length + 1} checks pass</small></span>`;
+    const box = $('#checksBox'); if (box && nBad && !box.dataset.seen) { box.open = true; box.dataset.seen = '1'; } }
   $('#checks').innerHTML = rows.map(([ok, what, d]) => `<tr><td class="${ok ? 'ok' : 'no'}">${ok ? ICON_OK : ICON_NO}</td><td><b>${what}</b> ${d}</td></tr>`).join('') +
     `<tr><td class="ok">${ICON_OK}</td><td><b>Fit + thin lines</b> checked at print quality when saving</td></tr>`;
   const rm = $('#relMap');
@@ -650,7 +654,7 @@ function b64(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += 
 
 function deliver(share) {
   if (!spec || !ready) { toast(ready ? 'Fix the formula first' : 'Still setting up'); return; }
-  if (share === 'github' && !(window.MouldGH && MouldGH.ready())) { toast('Set up GitHub first, below'); const d = $('#ghCard details'); if (d) { d.open = true; d.scrollIntoView({ block: 'center' }); } return; }
+  if (share === 'github' && !(window.MouldGH && MouldGH.ready())) { toast('Set up GitHub first, in Settings'); reveal('#ghCard'); const d = $('#ghCard details'); if (d) { d.open = true; d.scrollIntoView({ block: 'center' }); } return; }
   const btns = [$('#saveFiles'), $('#shareFiles'), $('#ghFiles')]; btns.forEach(b => b.disabled = true);
   const step = m => { $('#saveMsg').textContent = m; };
   step('Building at print quality…');
@@ -823,27 +827,60 @@ window.MouldUI = {
 };
 
 // ---------- wiring
-const DESIGN = ['design', 'shape', 'save'];
-const areaOf = p => DESIGN.includes(p) ? 'design' : p;
+// Design steps Start / Mix / Shape / Finish; bottom nav Design / Moulds / Make / Shop; a mould's own page sits under Moulds; Settings opens from the gear
+const DESIGN = ['design', 'mix', 'shape', 'save'];
+const areaOf = p => DESIGN.includes(p) ? 'design' : p === 'mpage' ? 'library' : p;
+let backTo = 'design';
 function page(p) {
   const was = S.page;
+  if (!document.getElementById('p-' + p)) p = 'design';
+  if (p === 'settings' && was !== 'settings') backTo = was || 'design';
   S.page = p; persist();
   if (DESIGN.includes(p)) try { localStorage.setItem('mould.lastDesign', p); } catch (e) {}
-  document.body.dataset.area = areaOf(p);
+  document.body.dataset.area = areaOf(p); document.body.dataset.page = p;
   document.querySelectorAll('#steps button').forEach(b => { b.classList.toggle('on', b.dataset.p === p); b.setAttribute('aria-selected', b.dataset.p === p); });
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.nav === areaOf(p)));
   document.querySelectorAll('.page').forEach(s => s.classList.toggle('on', s.id === 'p-' + p));
-  if (was !== p && areaOf(was) !== areaOf(p)) window.scrollTo(0, 0);
-  if (!DESIGN.includes(p) && window.MouldLib) window.MouldLib.renderAll();
+  if (was !== p && (areaOf(was) !== areaOf(p) || !DESIGN.includes(p))) window.scrollTo(0, 0);
+  if (window.MouldLib) { if (!DESIGN.includes(p)) window.MouldLib.renderAll(); else if (p === 'save' && window.MouldLib.renderLibSave) window.MouldLib.renderLibSave(); }
 }
 document.querySelectorAll('#steps button').forEach(b => b.onclick = () => page(b.dataset.p));
 document.querySelectorAll('#nav button').forEach(b => b.onclick = () => {
   const a = b.dataset.nav;
   page(a === 'design' ? (DESIGN.includes(S.page) ? 'design' : (localStorage.getItem('mould.lastDesign') || 'design')) : a);
 });
-// Android Back: close the market screen, then go back to Design, then Formula; only then leave the app.
+$('#gear').onclick = () => page(S.page === 'settings' ? backTo : 'settings');
+$('#setBack').onclick = () => page(backTo);
+// tabs inside a page (Make: Print / Press / Cards, Shop: Today / Sales / Money / Stock); the last one picked stays
+function setTab(group, name) {
+  const bar = document.querySelector(`.tabs[data-tabs="${group}"]`); if (!bar) return;
+  const btns = [...bar.querySelectorAll('button')];
+  if (!btns.some(b => b.dataset.sub === name)) name = btns[0].dataset.sub;
+  btns.forEach(b => { const on = b.dataset.sub === name; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+  bar.closest('.page').querySelectorAll('[data-tab]').forEach(e => e.classList.toggle('tabhide', e.dataset.tab !== name));
+  try { localStorage.setItem('mould.tab.' + group, name); } catch (e) {}
+}
+document.querySelectorAll('.tabs[data-tabs]').forEach(bar => {
+  const g = bar.dataset.tabs;
+  bar.querySelectorAll('button').forEach(b => b.onclick = () => { setTab(g, b.dataset.sub); window.scrollTo(0, 0); });
+  setTab(g, localStorage.getItem('mould.tab.' + g) || '');
+});
+// show a card wherever it lives: its page, its tab, any folded section around it
+function reveal(sel) {
+  const el = typeof sel === 'string' ? document.querySelector(sel) : sel; if (!el) return null;
+  const pg = el.closest('.page'); if (pg && S.page !== pg.id.slice(2)) page(pg.id.slice(2));
+  for (let e = el; e && e !== document.body; e = e.parentElement) {
+    if (e.dataset && e.dataset.tab) { const bar = e.closest('.page').querySelector('.tabs[data-tabs]'); if (bar) setTab(bar.dataset.tabs, e.dataset.tab); }
+    if (e.tagName === 'DETAILS') e.open = true;
+  }
+  return el;
+}
+window.MouldNav = { reveal, setTab, page: p => page(p) };
+// Android Back: close the market screen, leave Settings or a mould's page, go back to Design, then Start; only then leave the app.
 window.MouldBack = () => {
   const mk = document.querySelector('#market .mhead .chip'); if (mk) { mk.click(); return true; }
+  if (S.page === 'settings') { page(backTo); return true; }
+  if (S.page === 'mpage') { page('library'); return true; }
   if (!DESIGN.includes(S.page)) { page(localStorage.getItem('mould.lastDesign') || 'design'); return true; }
   if (S.page !== 'design') { page('design'); return true; }
   return false;
@@ -856,11 +893,19 @@ function applyLook() {
   document.documentElement.dataset.look = dark ? 'dark' : 'light';
   try { if (A && A.setBars) A.setBars(dark); } catch (e) {}
 }
-$('#look').onclick = () => {
-  const order = ['auto', 'light', 'dark'], L = localStorage.getItem('mould.look') || 'auto', nx = order[(order.indexOf(L) + 1) % 3];
-  try { localStorage.setItem('mould.look', nx); } catch (e) {}
-  applyLook(); toast('Look: ' + LOOKS[nx]);
-};
+function buildLookUI() {
+  const host = $('#setLook'); if (!host) return; host.innerHTML = '';
+  const t = document.createElement('h2'); t.textContent = 'Look'; host.append(t);
+  const L = localStorage.getItem('mould.look') || 'auto', ch = document.createElement('div'); ch.className = 'chips';
+  for (const [k, name] of [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']]) {
+    const b = document.createElement('button'); b.className = 'chip' + (k === L ? ' on' : ''); b.textContent = name;
+    b.onclick = () => { try { localStorage.setItem('mould.look', k); } catch (e) {} applyLook(); buildLookUI(); toast('Look: ' + LOOKS[k]); };
+    ch.append(b);
+  }
+  const p = document.createElement('p'); p.className = 'hint'; p.textContent = 'Auto follows the phone: dark at night, light in the day.';
+  host.append(ch, p);
+}
+buildLookUI();
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyLook);
 window.MouldLook = applyLook;
 applyLook();
@@ -900,6 +945,13 @@ $('#redo').onclick = () => {
   hist.push(cur); restore(h);
 };
 $('#varsGo').onclick = () => renderVars();
+$('#fromEvolve').onclick = () => { renderVars(); setTimeout(() => $('#varsCard').scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); };
+$('#fromPhoto').onclick = () => {
+  const c = $('#traceCard'); c.classList.add('on');
+  const d = c.querySelector('details'); if (d) d.open = true;
+  const f = $('#traceFile'); if (f) f.click();
+  c.scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
 $('#saveFiles').onclick = () => deliver(false);
 $('#shareFiles').onclick = () => deliver(true);
 $('#ghFiles').onclick = () => deliver('github');
@@ -908,7 +960,7 @@ $('#eq').addEventListener('input', () => { dropBake(); S.text = $('#eq').value; 
 
 $('#eq').value = S.text;
 document.querySelectorAll('.vtabs .pill').forEach(x => x.classList.toggle('on', x.dataset.v === S.view));
-buildExamples(); buildClayUI(); buildFilesUI(); page(S.page === 'mould' ? 'shape' : (S.page || 'design')); reparse(); cur = snap(); undoBtns();
+buildExamples(); buildClayUI(); buildFilesUI(); page(S.page === 'mould' ? 'shape' : S.page === 'mpage' ? 'library' : (S.page || 'design')); reparse(); cur = snap(); undoBtns();
 
 // manifold (wasm) arrives from the module script at the end of the page
 busy(true, 'Setting up v6 parts…');

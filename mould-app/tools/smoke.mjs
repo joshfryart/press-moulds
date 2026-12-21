@@ -5,7 +5,12 @@ import { chromium } from 'playwright';
 const url = 'file://' + process.argv[2];
 const b = await chromium.launch({ channel: process.env.PW_CHANNEL || undefined, args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
 const p = await b.newPage({ acceptDownloads: true, viewport: { width: 412, height: 900 }, deviceScaleFactor: 2 });
-const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+const errs = [];
+// new layout: things live on tabs, the gear page and each mould's own page; show() brings a card into view the way the app does
+const show = async sel => { await p.evaluate(s => window.MouldNav.reveal(s), sel); await p.waitForTimeout(200); };
+const listView = async () => { await p.click('#nav button[data-nav="library"]'); await p.click('#libView .chip:text-is("List")'); await p.waitForTimeout(200); };
+const mouldPage = async tab => { await listView(); await p.locator('#libList .chip:text-is("Stock and sales")').first().click(); await p.waitForSelector('#mouldPage #mpTabs');
+  if (tab) await p.click(`#mpTabs button[data-sub="${tab}"]`); await p.waitForTimeout(200); }; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
 await p.addInitScript(() => { window.addEventListener('error', e => { window.__lastErr = String(e.message) + ' @' + (e.lineno || ''); }); if (!sessionStorage.getItem('seedtest')) { if (!localStorage.getItem('mould.seed')) localStorage.setItem('mould.seed', '1'); if (!localStorage.getItem('mould.seed3')) localStorage.setItem('mould.seed3', '1'); if (!localStorage.getItem('mould.seed4')) localStorage.setItem('mould.seed4', '1'); } });   // old designs are checked at the end
 await p.addInitScript(() => { window.__glLost = []; addEventListener('webglcontextlost', e => window.__glLost.push(performance.now() | 0), true); });
 await p.goto(url);
@@ -27,7 +32,7 @@ await p.click('#shapeCard .chip:text-is("Art over the band")'); await p.waitForT
 console.log('full art err:', await p.textContent('#err'), '| top:', await p.evaluate(() => JSON.parse(localStorage.getItem('mould.v5b')).top));
 await p.screenshot({ path: process.argv[3] + '/3-full-art.png' });
 // mix: add a second design in a circle, drag it on the layout pad, check it builds and is kept
-await p.click('#steps button[data-p="design"]'); await p.waitForTimeout(400);
+await p.click('#steps button[data-p="mix"]'); await p.waitForTimeout(400);
 await p.selectOption('#layersCard select', { label: 'Chip: Rose' }); await p.waitForTimeout(15000);
 await p.locator('#layersCard canvas').scrollIntoViewIfNeeded(); await p.waitForTimeout(300);
 const pad = await p.locator('#layersCard canvas').boundingBox();
@@ -66,27 +71,33 @@ for (const want of [/v6-insert\.stl$/, /^v6-bottom-half\.stl$/, /^v6-hole-rod\.s
   if (!dl.some(n => want.test(n))) errs.push('save: missing ' + want);
 if (dl.some(n => /guide|v6-post/.test(n))) errs.push('save: has a stamp guide or post it should not');
 await p.screenshot({ path: process.argv[3] + '/4-save.png' });
-// Moulds: keep this design; Shop: add 2 pieces, sell 1
-await p.click('#nav button[data-nav="library"]');
+// Keep in Moulds is on the Finish step now; then the Moulds grid; Shop: add 2 pieces, sell 1
 await p.fill('#libSave input[placeholder="Name"]', 'Test heart');
 await p.fill('#libSave input[placeholder="Group"]', 'Hearts');
 await p.click('#libSave button.big.alt');
-await p.waitForSelector('#libList .item');
+await p.click('#nav button[data-nav="library"]');
+await p.waitForSelector('#libList .gal button');
 await p.screenshot({ path: process.argv[3] + '/5-moulds.png' });
+await p.locator('#libList .gal button').first().click(); await p.waitForSelector('#mouldPage #mpTabs');
+await p.screenshot({ path: process.argv[3] + '/5b-mould-page.png' });
 await p.click('#nav button[data-nav="shop"]');
+await show('#shopStock');
 const more = p.locator('#shopStock .item .step').first().locator('button[aria-label="More"]');
 await more.click(); await more.click();
+await show('#shopSale');
 await p.click('#shopSale .chip:text-is("Record sale")');
 await p.waitForTimeout(500);
 const db = await p.evaluate(() => JSON.parse(localStorage.getItem('mould.db')));
 console.log('moulds:', db.moulds.map(m => `${m.name}/${m.group} stock ${m.stock}`), 'sales:', db.sales.length);
 await p.screenshot({ path: process.argv[3] + '/6-shop.png', fullPage: true });
 // Pendant cards: set a card formula, make the jewelry-tag and flat PDFs
-await p.click('#nav button[data-nav="library"]');
-await p.click('#libList .chip:text-is("Edit")');
-await p.fill('#libList textarea.cardf', 'z = e^{πik/12}(0.58 + 0.42 cos t + 0.15i sin t)');
-await p.click('#libList .chip:text-is("Save changes")');
+await mouldPage('edit');
+await p.screenshot({ path: process.argv[3] + '/6b-mould-edit.png', fullPage: true });
+await p.fill('#mouldPage textarea.cardf', 'z = e^{πik/12}(0.58 + 0.42 cos t + 0.15i sin t)');
+await p.click('#mouldPage .chip:text-is("Save changes")');
 await p.waitForTimeout(800);
+await p.click('#mouldPage .act:has-text("Card")'); await p.waitForTimeout(400);
+if (!(await p.locator('#libCards').isVisible())) errs.push('mould page Card did not open the cards');
 if ((await p.textContent('#libCards')).includes('[object')) errs.push('cards list shows [object]');
 await p.locator('#libCards').screenshot({ path: process.argv[3] + '/7-cards.png' });
 for (const k of ['tag', 'flat', 'sheet', 'sheet57']) {
@@ -115,16 +126,19 @@ for (const k of ['tag', 'flat', 'sheet', 'sheet57']) {
 }
 // Make: press 6 good + 1 reject, log a good insert print; then add a photo to the mould
 await p.click('#nav button[data-nav="make"]');
+await show('#makePress');
 const rej = p.locator('#makePress .step').nth(1).locator('button[aria-label="More"]'); await rej.click();
 await p.click('#makePress .chip:text-is("Stuck or tore")');
 await p.click('#makePress .chip:text-is("Add to stock")');
 { const t = await p.textContent('#makePress'); console.log('release notes:', /How moulds release/.test(t), /Sticks/.test(t), (t.match(/Random now skips \d+/) || [''])[0]);
   if (!/Random now skips 1 pattern style/.test(t)) errs.push('press release rating not used'); }
 await p.waitForTimeout(300);
+await show('#makePrint');
 await p.click('#makePrint .chip:text-is("Log print")');
 await p.waitForTimeout(500);
 await p.screenshot({ path: process.argv[3] + '/8-make.png', fullPage: true });
 // Bake timer: 7 mm polymer clay = 18 min; start, stop; add a clay type and see it on Design
+await show('#makeBake');
 { const bl = await p.locator('#makeBake p.hint').first().textContent();
   console.log('bake line:', bl);
   if (!/275°F for 18 min/.test(bl)) errs.push('bake line wrong: ' + bl);
@@ -145,24 +159,26 @@ await p.screenshot({ path: process.argv[3] + '/8-make.png', fullPage: true });
   const chips = await p.locator('#clayCard .chip').allTextContents(); console.log('design clay chips:', chips.join(', '));
   if (!chips.includes('Sculpey Souffle')) errs.push('new clay not on Design');
   await p.click('#nav button[data-nav="make"]'); }
-await p.click('#nav button[data-nav="library"]');
-await p.click('#libList .chip:text-is("Edit")');
+await mouldPage('stock');
 const fc = p.waitForEvent('filechooser');
-await p.click('#libList .chip:text-is("Add photo")');
+await p.click('#mouldPage .chip:text-is("Add photo")');
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGM4UWGDFTEMLQkAQfNfAVTFtrMAAAAASUVORK5CYII=', 'base64');
 await (await fc).setFiles({ name: 'pendant.png', mimeType: 'image/png', buffer: png });
-await p.waitForSelector('#libList .item img', { timeout: 10000 }).catch(() => errs.push('photo did not show'));
-await p.locator('#libList').screenshot({ path: process.argv[3] + '/9-photo.png' });
+await p.waitForSelector('#mouldPage .mphoto img:not(.sk)', { timeout: 10000 }).catch(() => errs.push('photo did not show'));
+await p.screenshot({ path: process.argv[3] + '/9-photo.png' });
 const db2 = await p.evaluate(() => JSON.parse(localStorage.getItem('mould.db')));
 const m2 = db2.moulds[0];
 console.log('make:', `stock ${m2.stock}, printed ${m2.inserts}, presses ${db2.presses.length}, prints ${db2.prints.length}, ml ${m2.ml}, clay ${m2.clay_g}`);
 if (m2.stock !== 7 || m2.inserts !== 1 || db2.presses.length !== 1 || db2.presses[0].bad !== 1 || db2.presses[0].release !== 'stuck' || db2.prints.length !== 1) errs.push('make page check failed');
 // Money: set costs, import a sales file twice (second time adds nothing)
-await p.click('#nav button[data-nav="shop"]');
+await show('#shopCosts');
+await p.screenshot({ path: process.argv[3] + '/9b-settings.png', fullPage: true });
 await p.click('#shopCosts summary');
 await p.locator('#shopCosts input').nth(0).fill('4'); await p.locator('#shopCosts input').nth(0).dispatchEvent('change');
 await p.locator('#shopCosts input').nth(2).fill('1.5'); await p.locator('#shopCosts input').nth(2).dispatchEvent('change');
 const csv = Buffer.from('Date,Item Name,Quantity,Received\n2026-12-10,Test heart,2,40.00\n"2026-12-11","Mystery, blue",1,CA$15.00\n');
+await p.click('#setBack');
+await show('#shopImport');
 for (const round of [1, 2]) {
   const fc2 = p.waitForEvent('filechooser');
   await p.click('#shopImport button:has-text("Pick a sales file")');
@@ -172,6 +188,7 @@ for (const round of [1, 2]) {
   else { console.log('import again:', await p.textContent('#shopImport .chip:has-text("Add ")')); await p.click('#shopImport .chip:text-is("Cancel")'); }
   await p.waitForTimeout(400);
 }
+await show('#shopMoney');
 await p.locator('#shopMoney').screenshot({ path: process.argv[3] + '/11-money.png' });
 const db3 = await p.evaluate(() => JSON.parse(localStorage.getItem('mould.db')));
 console.log('money:', db3.sales.map(s => `${s.qty}x${s.name} ${s.price} cost ${s.cost}`), 'stock', db3.moulds[0].stock, 'costs', JSON.stringify(db3.costs));
@@ -180,13 +197,13 @@ if (db3.costs.clayPrice !== 4 || db3.costs.cord !== 1.5) errs.push('costs not ke
 if (!(db3.sales.find(s => s.name === 'Mystery, blue') || {}).cost) errs.push('imported sale has no cost');
 if (/null/.test(await p.textContent('#shopMoney'))) errs.push('money card shows null');
 // Q4: price helper, collections, bulk listings, year summary + CSV
-await p.click('#nav button[data-nav="library"]');
-if (!(await p.locator('#libList .chip:text-is("Save changes")').count())) await p.click('#libList .chip:text-is("Edit")');
-const helper = await p.locator('#libList .hint:has-text("Price helper")').textContent().catch(() => '');
+await mouldPage('edit');
+const helper = await p.locator('#mouldPage .hint:has-text("Price helper")').first().textContent().catch(() => '');
 console.log('price helper:', helper);
 if (!/Price helper: \S+/.test(helper)) errs.push('no price helper');
-await p.locator('#libList input[placeholder="e.g. Spring, Wedding"]').fill('Spring, Wedding, Spring');
-await p.click('#libList .chip:text-is("Save changes")'); await p.waitForTimeout(400);
+await p.locator('#mouldPage input[placeholder="e.g. Spring, Wedding"]').fill('Spring, Wedding, Spring');
+await p.click('#mouldPage .chip:text-is("Save changes")'); await p.waitForTimeout(400);
+await show('#libColls');
 const colls = await p.evaluate(() => JSON.parse(localStorage.getItem('mould.db')).moulds[0].colls);
 console.log('collections:', colls);
 if (JSON.stringify(colls) !== '["Spring","Wedding"]') errs.push('collections not kept');
@@ -197,7 +214,7 @@ if (bulk.length < 20) errs.push('bulk listing empty');
 await p.locator('#libColls .item:has-text("Spring") .chip:text-is("Show")').click();
 if (await p.inputValue('#libFind') !== 'Spring') errs.push('collection Show did not filter');
 await p.fill('#libFind', ''); await p.dispatchEvent('#libFind', 'input');
-await p.click('#nav button[data-nav="shop"]');
+await show('#shopYear');
 const yr = await p.textContent('#shopYear');
 await p.locator('#shopYear').screenshot({ path: process.argv[3] + '/29-year.png' });
 if (!/2026/.test(yr) || /NaN|null|undefined/.test(yr) || !/By type/.test(yr)) errs.push('year card wrong: ' + yr.slice(0, 200));
@@ -209,7 +226,7 @@ if (!dl.slice(dly).some(f => /mould-maker-year-\d{4}\.csv/.test(f))) errs.push('
 await p.click('#nav button[data-nav="design"]'); await p.click('#steps button[data-p="design"]');
 const pv = () => p.evaluate(() => { const s = JSON.parse(localStorage.getItem('mould.v5b')); return JSON.stringify([s.text, s.params, s.domain, s.layers, s.mix_zoom]); });
 const before = await pv();
-await p.click('#varsGo'); await p.waitForSelector('#vars .vtile');
+await p.click('#fromEvolve'); await p.waitForSelector('#vars .vtile');
 const nv = await p.locator('#vars .vtile').count();
 await p.locator('#vars').screenshot({ path: process.argv[3] + '/12-variations.png' });
 await p.locator('#vars .vtile').first().click(); await p.waitForTimeout(500);
@@ -224,6 +241,7 @@ await p.waitForSelector('#libList .gal button');
 const gal = await p.locator('#libList .gal img').count();
 await p.locator('#libList').screenshot({ path: process.argv[3] + '/13-gallery.png' });
 await p.click('#libView .chip:text-is("List")');
+await show('#libPlate');
 const plus = p.locator('#libPlate .step').first().locator('button[aria-label="More"]');
 await plus.click(); await plus.click();
 const before3 = dl.length;
@@ -237,7 +255,7 @@ const db4 = await p.evaluate(() => JSON.parse(localStorage.getItem('mould.db')))
 console.log('gallery tiles with pictures:', gal, '| plate:', plateMsg, dl.slice(before3), '| prints', db4.prints.length, 'inserts', db4.moulds[0].inserts);
 if (!gal || !dl.slice(before3).some(n => /^plate-.*\.stl$/.test(n)) || db4.prints.length !== db3.prints.length + 2 || db4.moulds[0].inserts !== 3) errs.push('gallery or plate failed');
 // Week 4: market screen, cards for all stock, listing text
-await p.click('#nav button[data-nav="shop"]');
+await show('#shopMarket');
 await p.click('#shopMarket button.big');
 await p.waitForSelector('#market .mtile');
 await p.locator('#market .mtile').first().click(); await p.locator('#market .mtile').first().click();
@@ -249,12 +267,13 @@ const db6 = await p.evaluate(() => JSON.parse(localStorage.getItem('mould.db')))
 await p.click('#market .chip:text-is("Close")');
 console.log('market: sold', db5.sales.length - db4.sales.length, 'stock', db5.moulds[0].stock, 'market sales', db5.sales.filter(s => s.where === 'Market').length, '| after undo sales', db6.sales.length, 'stock', db6.moulds[0].stock);
 if (db5.sales.length !== db4.sales.length + 1 || db5.moulds[0].stock !== db4.moulds[0].stock - 2 || db6.sales.length !== db4.sales.length || db6.moulds[0].stock !== db4.moulds[0].stock) errs.push('market failed');
-await p.click('#nav button[data-nav="library"]');
+await show('#libCards');
 const before4 = dl.length;
 await p.click('#libCards button.big.alt'); await p.waitForTimeout(4000);
-await p.locator('#libList .chip:text-is("Listing")').first().click();
-const listing = await p.inputValue('#libList textarea.listing');
-await p.locator('#libList textarea.listing').screenshot({ path: process.argv[3] + '/16-listing.png' });
+await mouldPage();
+await p.click('#mouldPage .act:has-text("Listing")');
+const listing = await p.inputValue('#mpListing textarea.listing');
+await p.locator('#mpListing textarea.listing').screenshot({ path: process.argv[3] + '/16-listing.png' });
 console.log('cards all stock:', dl.slice(before4), '| listing:', JSON.stringify(listing));
 if (!dl.slice(before4).some(n => /^cards-all-stock-.*\.pdf$/.test(n)) || !/Test heart: handmade clay pendant/.test(listing) || !/Size: about/.test(listing)) errs.push('cards or listing failed');
 if (db.moulds.length !== 1 || db.moulds[0].stock !== 1 || db.sales.length !== 1 || db.moulds[0].group !== 'Hearts') errs.push('library/shop check failed');
@@ -276,7 +295,7 @@ await p.evaluate(() => { const db = JSON.parse(localStorage.getItem('mould.db'))
 await p.waitForTimeout(800);
 await p.reload();
 await p.waitForFunction(() => document.querySelector('#busy')?.style.display === 'none' && document.querySelector('#stat')?.textContent.length > 0, null, { timeout: 120000 });
-await p.click('#nav button[data-nav="library"]'); await p.waitForTimeout(500);
+await listView(); await p.waitForTimeout(300);
 console.log('after reload:', await p.evaluate(() => ({ db: JSON.parse(localStorage.getItem('mould.db')).moulds.map(m => m.name), shown: [...document.querySelectorAll('section')].filter(x => getComputedStyle(x).display !== 'none').map(x => x.id), items: [...document.querySelectorAll('#libList .item')].map(x => x.textContent.slice(0, 40)), err: window.__lastErr || null })));
 const oldItem = p.locator('#libList .item:has-text("Old earrings")');
 const badge = await oldItem.locator('.badge').first().textContent().catch(() => '');
@@ -321,7 +340,7 @@ await p.evaluate(k => { const db = JSON.parse(localStorage.getItem('mould.db')),
   db.moulds = db.moulds.filter(x => x.name !== 'Crosshatch disc (old copy)'); localStorage.setItem('mould.db', JSON.stringify(db)); }, keepX);
 await p.reload();
 await p.waitForFunction(() => document.querySelector('#busy')?.style.display === 'none' && document.querySelector('#stat')?.textContent.length > 0, null, { timeout: 120000 });
-await p.click('#nav button[data-nav="library"]'); await p.waitForTimeout(500);
+await listView(); await p.waitForTimeout(300);
 for (const n of ['Crosshatch disc', 'Kelvin wake', 'Bouncy spiral']) {
   await p.locator(`#libList .item:has-text("${n}") .chip:text-is("Open")`).click(); await p.waitForTimeout(9000);
   const e = await p.textContent('#err'), st3 = await p.evaluate(() => JSON.parse(localStorage.getItem('mould.v5b')));
@@ -344,10 +363,15 @@ await p.evaluate(() => {
 });
 await p.click('#nav button[data-nav="design"]'); await p.waitForTimeout(500);
 await p.click('#steps button[data-p="save"]'); await p.fill('#dname', 'Bouncy spiral');
-// setup through the screen: the GitHub card shows open with a token box while no token is saved
-if (!(await p.locator('#ghToken').isVisible())) errs.push('github: no token box on the Save step');
+// no token yet: GitHub on Finish says set up and sends you to Settings, where the card is open with a token box
+if ((await p.textContent('#ghFiles')).trim() !== 'GitHub: set up') errs.push('github: button does not say set up');
+await p.click('#ghFiles'); await p.waitForTimeout(300);
+if (await p.evaluate(() => document.body.dataset.page) !== 'settings') errs.push('github: set up did not open Settings');
+if (!(await p.locator('#ghToken').isVisible())) errs.push('github: no token box in Settings');
 await p.fill('#ghToken', 'test-token'); await p.click('#ghCard button:text-is("Save GitHub settings")'); await p.waitForTimeout(300);
-if ((await p.textContent('#ghFiles')).trim() !== 'Send to GitHub') errs.push('github: button still asks for setup');
+await p.click('#setBack'); await p.waitForTimeout(300);
+if (await p.evaluate(() => document.body.dataset.page) !== 'save') errs.push('github: settings Back did not return to Finish');
+if ((await p.textContent('#ghFiles')).trim() !== 'GitHub') errs.push('github: button still asks for setup');
 await p.click('#ghFiles'); await p.waitForFunction(() => /Sent|Not sent|Could not/.test(document.querySelector('#saveMsg').textContent), null, { timeout: 240000 });
 const ghMsg = await p.textContent('#saveMsg'), gh = await p.evaluate(() => window.__gh);
 console.log('github:', ghMsg, gh.map(c => c[0] + ' ' + c[1]).join(' | '));
@@ -360,17 +384,15 @@ if (!ghTree.length || !ghTree.every(x => x.startsWith('prints/Bouncy-spiral/') &
 if (!gh.every(c => c[3] === 'Bearer test-token')) errs.push('github: token not sent');
 if ((await p.evaluate(() => localStorage.getItem('mould.db'))).includes('test-token')) errs.push('github token in the mould DB');
 await p.screenshot({ path: process.argv[3] + '/31-github.png' });
-await p.click('#nav button[data-nav="library"]'); await p.waitForTimeout(500);
-await p.locator('#libPlate').scrollIntoViewIfNeeded().catch(() => {});
+await show('#libPlate');
 if (!(await p.locator('#plateGh').count())) errs.push('plate has no Send to GitHub');
 // Photo trace: a drawn picture (disc + ring) traced on the phone becomes the design
 { await p.click('#nav button[data-nav="design"]'); await p.click('#steps button[data-p="design"]'); await p.waitForTimeout(400);
   const pic = await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 320; c.height = 240; const g = c.getContext('2d');
     g.fillStyle = '#eee'; g.fillRect(0, 0, 320, 240); g.fillStyle = '#333'; g.beginPath(); g.arc(110, 120, 60, 0, 7); g.fill();
     g.strokeStyle = '#555'; g.lineWidth = 14; g.beginPath(); g.arc(230, 120, 45, 0, 7); g.stroke(); return c.toDataURL('image/png').split(',')[1]; });
-  await p.click('#traceCard summary');
   const fc2 = p.waitForEvent('filechooser');
-  await p.click('#traceCard button:text-is("Pick or take a photo")');
+  await p.click('#fromPhoto');
   await (await fc2).setFiles({ name: 'drawing.png', mimeType: 'image/png', buffer: Buffer.from(pic, 'base64') });
   await p.waitForSelector('#traceView', { timeout: 10000 }).catch(() => errs.push('trace view did not show'));
   await p.waitForTimeout(800);

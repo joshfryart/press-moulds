@@ -277,11 +277,11 @@ function groupList() {
 }
 
 // ---------- Moulds page
-const openEd = new Set(), openLst = new Set();
 function renderLibSave() {
   const host = $('#libSave'); host.replaceChildren();
   const cur = byId(DB.cur);
-  host.append(h('h2', {}, 'Keep this design'));
+  host.append(h('h2', {}, 'Keep in Moulds'));
+  if (!cur) host.append(h('p', { class: 'hint', style: 'margin:-6px 0 4px' }, 'Saves the design, so it gets its own page with stock, sales and cards.'));
   if (cur) host.append(h('p', { class: 'hint' }, 'Open now: ', h('b', {}, cur.name), ` (${cur.group})`),
     h('button', { class: 'big', onclick: () => {
       const st = UI.state(); cur.state = st; cur.text = st.text; measure(cur); cur.updated = Date.now(); save(); renderAll(); UI.toast('Updated ' + cur.name);
@@ -304,14 +304,11 @@ function mouldItem(m) {
     m.state && UI.ptype(m.state).old ? h('span', { class: 'badge' }, UI.ptype(m.state).name + ' (old)') : null,
     h('span', { class: 'badge' + (m.stock ? '' : ' low') }, m.stock + ' in stock'), h('span', { class: 'badge' }, m.inserts + (m.inserts === 1 ? ' mould' : ' moulds')));
   const item = h('div', { class: 'item' },
-    h('div', { class: 'head' }, thumb(m), h('div', { class: 't' }, h('div', {}, m.name, m.id === DB.cur ? ' •' : ''), h('small', {}, m.text || '(no equation)')), badges),
+    h('div', { class: 'head', style: 'cursor:pointer', onclick: () => showMould(m) }, thumb(m), h('div', { class: 't' }, h('div', {}, m.name, m.id === DB.cur ? ' •' : ''), h('small', {}, m.text || '(no equation)')), badges),
     h('div', { class: 'btns', style: 'margin-top:8px' },
       chip('Open', () => openMould(m)),
-      chip('Card', () => window.MouldCards && window.MouldCards.pick(m.id)),
-      chip(openEd.has(m.id) ? 'Close' : 'Edit', () => { openEd.has(m.id) ? openEd.delete(m.id) : openEd.add(m.id); renderList(); }),
-      window.MouldMarket ? chip(openLst.has(m.id) ? 'Close listing' : 'Listing', () => { openLst.has(m.id) ? openLst.delete(m.id) : openLst.add(m.id); renderList(); }) : null));
-  if (openEd.has(m.id)) item.append(editor(m));
-  if (openLst.has(m.id) && window.MouldMarket) item.append(window.MouldMarket.listingPanel(m));
+      chip('Stock and sales', () => showMould(m, 'stock')),
+      chip('Edit', () => showMould(m, 'edit'))));
   return item;
 }
 function editor(m) {
@@ -321,7 +318,7 @@ function editor(m) {
   const clay = h('input', { type: 'number', inputMode: 'decimal', step: '0.1', min: '0', value: m.clay_g ? Math.round(m.clay_g * 10) / 10 : '' });
   const MM = window.MouldMoney, costLine = h('p', { class: 'hint' });
   const showCost = () => {
-    if (!MM || !MM.anyCosts()) { costLine.textContent = 'Fill in Costs on the Shop page to see what each one costs to make.'; return; }
+    if (!MM || !MM.anyCosts()) { costLine.textContent = 'Fill in Costs in Settings (gear, top right) to see what each one costs to make.'; return; }
     const c = MM.costOf(Object.assign({}, m, { clay_g: parseFloat(clay.value) || 0 })), p = parseFloat(price.value) || 0;
     costLine.textContent = `Costs about ${money(c)} to make` + (p ? `, so about ${money(p - c)} profit each before fees.` : '.');
     const pf = MM.priceFor && MM.priceFor(Object.assign({}, m, { clay_g: parseFloat(clay.value) || 0 }));
@@ -335,60 +332,131 @@ function editor(m) {
   const notes = h('textarea', { value: m.notes || '', style: 'font-family:Bric,sans-serif' });
   const own = UI.formulaOf ? UI.formulaOf(Object.assign({}, m, { card: '' })) : (m.text || '');
   const card = h('textarea', { class: 'cardf', value: m.card || '', placeholder: own ? 'Blank prints: ' + own : 'No formula known for this design (traced or mixed): type the one to print', spellcheck: false, autocapitalize: 'off', style: 'min-height:54px' });
-  let stock = m.stock, inserts = m.inserts;
   return h('div', { class: 'ed' },
     h('div', { class: 'two' }, field('Name', name), field('Group', grp)),
     field('Equation', eq),
     field('Card formula (printed on the pendant card; ^{ } raises, blank uses the design\'s own formula)', card),
-    h('div', { class: 'two' }, field('Pieces in stock', stepper(() => stock, v => { stock = v; })), field('Printed moulds', stepper(() => inserts, v => { inserts = v; }))),
     h('div', { class: 'two' }, field('Price each', price), field('Clay per piece (g)', clay)), costLine, sugg,
     field('Collections (a mould can be in several; comma between)', colls),
     field('Notes', notes),
-    h('div', { class: 'btns' }, chip(PH.get(m.id) ? 'Change photo' : 'Add photo', () => askPhoto(m)),
-      PH.get(m.id) ? twoTap('Remove photo', () => { PH.del(m.id); m.updated = Date.now(); save(); renderAll(); UI.toast('Photo removed'); }) : null),
+    PH.get(m.id) ? h('div', { class: 'btns' }, twoTap('Remove photo', () => { PH.del(m.id); m.updated = Date.now(); save(); renderAll(); UI.toast('Photo removed'); })) : null,
     h('div', { class: 'btns' },
       chip('Save changes', () => {
         const n = name.value.trim(); if (!n) { UI.toast('Name cannot be empty'); return; }
         m.name = n; m.group = grp.value.trim() || NOGROUP; m.text = eq.value.trim(); m.state = Object.assign({}, m.state, { text: m.text });
-        m.stock = stock; m.inserts = inserts; m.price = parseFloat(price.value) || 0; m.clay_g = parseFloat(clay.value) || 0; m.notes = notes.value; m.card = card.value.trim(); m.updated = Date.now();
+        m.price = parseFloat(price.value) || 0; m.clay_g = parseFloat(clay.value) || 0; m.notes = notes.value; m.card = card.value.trim(); m.updated = Date.now();
         m.colls = colls.value.split(',').map(x => x.trim()).filter((x, i, a) => x && a.indexOf(x) === i);
-        openEd.delete(m.id); save(); renderAll(); UI.toast('Saved ' + m.name);
+        save(); renderAll(); UI.toast('Saved ' + m.name);
       }, 'on'),
       twoTap('Delete', () => {
-        DB.moulds = DB.moulds.filter(x => x !== m); if (DB.cur === m.id) DB.cur = null; openEd.delete(m.id); PH.del(m.id);
-        save(); renderAll(); UI.toast('Deleted ' + m.name);
+        DB.moulds = DB.moulds.filter(x => x !== m); if (DB.cur === m.id) DB.cur = null; PH.del(m.id);
+        save(); UI.toast('Deleted ' + m.name); if (mpId === m.id) { mpId = null; UI.page('library'); } else renderAll();
       })));
 }
 function openMould(m) {
   const st = Object.assign({}, m.state, { text: m.text || (m.state && m.state.text) || '' });
   DB.cur = m.id; save(); UI.setName(m.name); UI.apply(st); UI.toast('Opened ' + m.name);
 }
-let libView = localStorage.getItem('mould.libview') === 'gallery' ? 'gallery' : 'list';
+let libView = localStorage.getItem('mould.libview') === 'list' ? 'list' : 'gallery';
+let fGroup = '', fStock = '';
+const lowAt = () => { const MM = window.MouldMoney; const v = MM && MM.costs ? +MM.costs().low : NaN; return isFinite(v) ? v : 2; };
+const stockBadge = m => h('span', { class: 'badge' + (!m.stock ? ' low' : m.stock <= lowAt() ? ' amber' : '') }, m.stock + ' in stock');
+const sketchOf = m => UI.sketch ? UI.sketch(Object.assign({}, m.state, { text: m.text || (m.state && m.state.text) || '' })) : '';
 function galleryTile(m) {
-  const pic = PH.get(m.id) || (UI.sketch ? UI.sketch(Object.assign({}, m.state, { text: m.text || (m.state && m.state.text) || '' })) : '');
-  return h('button', { onclick: () => openMould(m), title: 'Open ' + m.name },
-    pic ? h('img', { src: pic, alt: '' }) : h('div', { style: 'aspect-ratio:1;display:grid;place-items:center' }, '?'),
-    h('span', {}, m.name), h('small', { style: 'font-weight:400;opacity:.75' }, m.stock + ' in stock'));
+  const pic = PH.get(m.id) || sketchOf(m);
+  return h('button', { onclick: () => showMould(m), title: m.name },
+    pic ? h('img', { src: pic, alt: '' }) : h('div', { class: 'noimg' }, '?'),
+    h('span', { class: 'nm' }, m.name, m.id === DB.cur ? ' •' : ''), stockBadge(m));
+}
+function shown(m, q) {
+  if (fGroup && m.group !== fGroup) return false;
+  if (fStock === 'in' && !(m.stock > 0)) return false;
+  if (fStock === 'low' && m.stock > lowAt()) return false;
+  if (fStock === 'nophoto' && PH.get(m.id)) return false;
+  return !q || (m.name + ' ' + m.text + ' ' + m.notes + ' ' + m.group + ' ' + (m.colls || []).join(' ')).toLowerCase().includes(q);
 }
 function renderList() {
   const host = $('#libList'), q = ($('#libFind').value || '').trim().toLowerCase();
   host.replaceChildren();
-  const vh = $('#libView'); vh.replaceChildren(...[['list', 'List'], ['gallery', 'Gallery']].map(([k, t]) =>
+  const cnt = $('#libCount'); if (cnt) { const pcs = DB.moulds.reduce((a, m) => a + m.stock, 0); cnt.textContent = `${DB.moulds.length} design${DB.moulds.length === 1 ? '' : 's'} · ${pcs} in stock`; }
+  const used = groups().filter(g => DB.moulds.some(m => m.group === g));
+  if (fGroup && !used.includes(fGroup)) fGroup = '';
+  const gh = $('#libGrp'); if (gh) gh.replaceChildren(...[['', 'All'], ...used.map(g => [g, g])].map(([k, t]) => chip(t, () => { fGroup = k; renderList(); }, fGroup === k ? 'on' : '')));
+  const fh = $('#libFilt'); if (fh) fh.replaceChildren(...[['in', 'In stock'], ['low', 'Low stock'], ['nophoto', 'No photo']].map(([k, t]) => chip(t, () => { fStock = fStock === k ? '' : k; renderList(); }, fStock === k ? 'on' : '')));
+  const vh = $('#libView'); vh.replaceChildren(...[['gallery', 'Gallery'], ['list', 'List']].map(([k, t]) =>
     chip(t, () => { libView = k; localStorage.setItem('mould.libview', k); renderList(); }, libView === k ? 'on' : '')));
-  if (!DB.moulds.length) { host.append(h('div', { class: 'card' }, h('p', { class: 'hint' }, 'No moulds yet. Make a design, then save it above.'))); return; }
+  if (!DB.moulds.length) { host.append(h('div', { class: 'card' }, h('p', { class: 'hint' }, 'No moulds yet. Make a design, then keep it on the Finish step (or tap +).'))); return; }
+  const all = DB.moulds.filter(m => shown(m, q));
+  if (!all.length) { host.append(h('div', { class: 'card' }, h('p', { class: 'hint' }, 'No mould fits. Tap All, or clear the search.'))); return; }
   if (libView === 'gallery') {
-    const list = DB.moulds.filter(m => !q || (m.name + ' ' + m.text + ' ' + m.notes + ' ' + m.group + ' ' + (m.colls || []).join(' ')).toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name));
-    host.append(h('div', { class: 'card' }, h('p', { class: 'hint', style: 'margin-top:0' }, 'Tap one to open its design.'), h('div', { class: 'gal' }, list.map(galleryTile))));
+    host.append(h('div', { class: 'gal', style: 'margin:12px 0 90px' }, all.sort((a, b) => a.name.localeCompare(b.name)).map(galleryTile)));
     return;
   }
   for (const g of groups()) {
-    const list = DB.moulds.filter(m => m.group === g && (!q || (m.name + ' ' + m.text + ' ' + m.notes + ' ' + (m.colls || []).join(' ')).toLowerCase().includes(q)))
-      .sort((a, b) => a.name.localeCompare(b.name));
+    const list = all.filter(m => m.group === g).sort((a, b) => a.name.localeCompare(b.name));
     if (!list.length) continue;
     const pcs = list.reduce((s, m) => s + m.stock, 0);
     host.append(h('div', { class: 'card' }, h('details', { class: 'grp', open: true },
       h('summary', {}, g, h('small', {}, `${list.length} mould${list.length === 1 ? '' : 's'} · ${pcs} piece${pcs === 1 ? '' : 's'}`)), list.map(mouldItem))));
   }
+}
+$('#libAdd').onclick = () => { UI.page('save'); const c = $('#libSave'); if (c) setTimeout(() => c.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); };
+
+// ---------- a mould's own page: picture, Open / Card / Plate / Listing, then Stock, Money and Edit
+let mpId = null, mpTab = 'stock', mpListing = false, saleFor = null;
+const ico = id => { const w = document.createElement('span'); w.innerHTML = `<svg class="ic"><use href="#i-${id}"/></svg>`; return w.firstChild; };
+function showMould(m, tab) {
+  if (mpId !== m.id) mpListing = false;
+  mpId = m.id; if (tab) mpTab = tab;
+  if (window.MouldNav) MouldNav.page('mpage'); else renderMouldPage();
+  window.scrollTo(0, 0);
+}
+function renderMouldPage() {
+  const host = $('#mouldPage'); if (!host) return;
+  const m = byId(mpId);
+  if (!m) { host.replaceChildren(h('div', { class: 'phead' }, chip('Back', () => UI.page('library')), h('h2', {}, 'Moulds'))); return; }
+  const MM = window.MouldMoney, photo = PH.get(m.id), pic = photo || sketchOf(m);
+  const act = (label, icon, fn, on) => h('button', { class: 'act' + (on ? ' on' : ''), onclick: fn }, ico(icon), label);
+  const tabs = h('div', { class: 'seg', id: 'mpTabs', role: 'tablist', style: 'margin-bottom:4px' }, [['stock', 'Stock'], ['money', 'Money'], ['edit', 'Edit']].map(([k, t]) =>
+    h('button', { class: mpTab === k ? 'on' : '', role: 'tab', 'data-sub': k, onclick: () => { mpTab = k; renderMouldPage(); } }, t)));
+  const body = h('div', { class: 'card', id: 'mpBody' });
+  host.replaceChildren(
+    h('div', { class: 'phead' }, h('button', { class: 'chip', id: 'mpBack', onclick: () => UI.page('library') }, ico('back'), 'Moulds'), h('h2', {}, m.name)),
+    h('div', { class: 'mphoto' }, pic ? h('img', { src: pic, alt: '', class: photo ? '' : 'sk' }) : h('div', { class: 'noimg' }, '?'),
+      chip(photo ? 'Change photo' : 'Add photo', () => askPhoto(m))),
+    h('p', { class: 'mpsub' }, (m.text || '(no equation)') + ' · ' + m.group),
+    h('div', { class: 'acts' },
+      act('Open', 'design', () => openMould(m)),
+      act('Card', 'card', () => { if (window.MouldNav) MouldNav.reveal('#libCards'); if (window.MouldCards) window.MouldCards.pick(m.id); }),
+      act('Plate', 'printer', () => window.MouldPlate && window.MouldPlate.add(m.id)),
+      act('Listing', 'tag', () => { mpListing = !mpListing; renderMouldPage(); }, mpListing)),
+    mpListing && window.MouldMarket ? h('div', { class: 'card', id: 'mpListing' }, h('h2', {}, 'Listing text'), window.MouldMarket.listingPanel(m)) : null,
+    tabs, body);
+  const sales = DB.sales.filter(s => s.mouldId === m.id).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+  const soldN = sales.reduce((a, s) => a + s.qty, 0), soldT = sales.reduce((a, s) => a + s.qty * s.price, 0);
+  if (mpTab === 'stock') {
+    const made = DB.presses.filter(p => p.mouldId === m.id), good = made.reduce((a, p) => a + p.good, 0), bad = made.reduce((a, p) => a + p.bad, 0);
+    const set = k => v => { m[k] = v; m.updated = Date.now(); save(); };
+    body.append(h('div', { class: 'two' }, field('Pieces in stock', stepper(() => m.stock, set('stock'))), field('Printed moulds', stepper(() => m.inserts, set('inserts')))),
+      h('p', { class: 'hint' }, `Pressed ${good}` + (bad ? `, ${bad} reject${bad === 1 ? '' : 's'}` : '') + ` · Sold ${soldN}` + (made.length && made[made.length - 1].release ? ` · Last press: ${({ clean: 'Clean', some: 'Some sticking', stuck: 'Stuck or tore' })[made[made.length - 1].release] || ''}` : '')),
+      h('div', { class: 'item', style: 'margin-top:8px' }, h('div', { class: 'head' }, h('div', { class: 't' }, h('div', {}, 'Record a sale'), h('small', { style: 'font-family:Bric,sans-serif' }, 'Takes it off stock')),
+        h('button', { class: 'chip on', onclick: () => { saleFor = m.id; editSale = null; if (window.MouldNav) MouldNav.reveal('#shopSale'); renderSale(); } }, 'Sold one'))));
+  } else if (mpTab === 'money') {
+    const cost = MM && MM.anyCosts() ? MM.costOf(m) : null, price = +m.price || 0;
+    body.append(h('div', { class: 'big3' },
+      h('div', {}, h('b', {}, price ? money(price) : '–'), h('span', {}, 'price each')),
+      h('div', {}, h('b', {}, cost == null ? '–' : money(cost)), h('span', {}, 'to make')),
+      h('div', {}, h('b', { style: 'color:var(--primary)' }, cost == null || !price ? '–' : money(price - cost)), h('span', {}, 'profit each'))));
+    if (cost == null) body.append(h('p', { class: 'hint' }, 'Fill in Costs in Settings (gear, top right) to see cost and profit.'));
+    const pf = MM && MM.priceFor && MM.priceFor(m);
+    if (pf) body.append(h('p', { class: 'hint' }, `Price helper: ${money(pf.price)} leaves about ${pf.want}% profit` + (pf.fee ? ` after a ${pf.fee}% fee. ` : '. '),
+      chip('Use ' + money(pf.price), () => { m.price = pf.price; m.updated = Date.now(); save(); renderMouldPage(); UI.toast('Price set to ' + money(pf.price)); })));
+    body.append(h('div', { class: 'lbl', style: 'margin-top:14px' }, `Sold ${soldN}, ${money(soldT)} in all`),
+      ...(sales.length ? sales.slice(0, 20).map(s => h('div', { class: 'item' }, h('div', { class: 'head' },
+        h('div', { class: 't' }, h('div', {}, `${s.qty} × ${s.date}`), h('small', { style: 'font-family:Bric,sans-serif' }, s.where + (s.note ? ' · ' + s.note : ''))),
+        h('span', { class: 'badge' }, money(s.qty * s.price))))) : [h('p', { class: 'hint' }, 'No sales yet.')]),
+      h('p', { class: 'hint' }, 'Change the price or clay weight under Edit.'));
+  } else body.append(editor(m));
 }
 function renderGroups() {
   const host = $('#libGroups'); host.replaceChildren(h('h2', {}, 'Groups'));
@@ -457,13 +525,14 @@ let editSale = null;
 function renderTotals() {
   const month = today().slice(0, 7), mine = DB.sales.filter(s => s.date.startsWith(month));
   const sum = L => L.reduce((a, s) => a + s.qty * s.price, 0), qty = L => L.reduce((a, s) => a + s.qty, 0);
-  $('#shopTotals').replaceChildren(h('h2', {}, 'Shop'), h('div', { class: 'big3' },
+  $('#shopTotals').replaceChildren(h('h2', {}, 'At a glance'), h('div', { class: 'big3' },
     h('div', {}, h('b', {}, DB.moulds.reduce((a, m) => a + m.stock, 0)), h('span', {}, 'pieces in stock')),
     h('div', {}, h('b', {}, qty(mine)), h('span', {}, 'sold this month, ' + money(sum(mine)))),
     h('div', {}, h('b', {}, money(sum(DB.sales))), h('span', {}, `all time, ${qty(DB.sales)} pieces`))));
 }
 function renderSale() {
-  const host = $('#shopSale'), s = editSale || { mouldId: DB.moulds[0] ? DB.moulds[0].id : '', qty: 1, price: '', date: today(), where: 'Ko-fi', note: '' };
+  if (saleFor && !byId(saleFor)) saleFor = null;
+  const host = $('#shopSale'), s = editSale || { mouldId: saleFor || (DB.moulds[0] ? DB.moulds[0].id : ''), qty: 1, price: '', date: today(), where: 'Ko-fi', note: '' };
   host.replaceChildren(h('h2', {}, editSale ? 'Change sale' : 'Record a sale'));
   const sel = h('select', {}, DB.moulds.slice().sort((a, b) => a.name.localeCompare(b.name)).map(m => h('option', { value: m.id }, `${m.name} (${m.stock} in stock)`)), h('option', { value: '' }, 'Other (not in Moulds)'));
   sel.value = s.mouldId || '';
@@ -485,7 +554,7 @@ function renderSale() {
       if (editSale) { const o = byId(editSale.mouldId); if (o) o.stock += editSale.qty; DB.sales = DB.sales.map(x => x.id === rec.id ? rec : x); }
       else DB.sales.push(rec);
       if (m) m.stock = Math.max(0, m.stock - qty);
-      const was = !!editSale; editSale = null; save(); renderAll();
+      const was = !!editSale; editSale = null; saleFor = null; save(); renderAll();
       UI.toast((was ? 'Changed sale: ' : 'Sold ') + `${qty} × ${name}` + (m ? `. ${m.stock} left.` : ''));
     }, 'on'), editSale ? chip('Cancel', () => { editSale = null; renderSale(); }) : null)));
   fillPrice();
@@ -523,7 +592,7 @@ function renderLog() {
         (window.MouldMoney && window.MouldMoney.anyCosts() ? ` · ${money(window.MouldMoney.saleProfit(s))} profit` : ''))),
       h('span', { class: 'badge' }, money(s.qty * s.price))),
       h('div', { class: 'btns', style: 'margin-top:6px' },
-        chip('Change', () => { editSale = Object.assign({}, s); renderSale(); $('#shopSale').scrollIntoView({ behavior: 'smooth' }); }),
+        chip('Change', () => { editSale = Object.assign({}, s); if (window.MouldNav) MouldNav.reveal('#shopSale'); renderSale(); $('#shopSale').scrollIntoView({ behavior: 'smooth' }); }),
         twoTap('Delete', () => {
           const m = byId(s.mouldId); if (m) m.stock += s.qty;
           DB.sales = DB.sales.filter(x => x.id !== s.id); save(); renderAll(); UI.toast('Deleted sale. Stock put back.');
@@ -533,11 +602,11 @@ function renderLog() {
 
 const hooks = [];                       // other pages (make.js, …) add their render functions here
 function renderAll() {
-  renderLibSave(); renderList(); if (window.MouldCards) window.MouldCards.render(); renderGroups(); renderBackup(); renderTotals(); renderSale(); renderStock(); renderParts(); renderLog();
+  renderLibSave(); renderList(); renderMouldPage(); if (window.MouldCards) window.MouldCards.render(); renderGroups(); renderBackup(); renderTotals(); renderSale(); renderStock(); renderParts(); renderLog();
   for (const f of hooks) { try { f(); } catch (e) { console.error(e); } }
 }
 $('#libFind').addEventListener('input', renderList);
-window.MouldLib = { db: () => DB, save, renderAll, hooks, photos: PH, askPhoto, thumb, measure,
+window.MouldLib = { db: () => DB, save, renderAll, renderLibSave, showMould, hooks, photos: PH, askPhoto, thumb, measure,
   kit: { h, chip, twoTap, stepper, field, byId, today, uid, money, groups, NOGROUP, WHERE } };
 renderAll();
 PH.ready.then(() => { renderAll(); if (!localStorage.getItem('mould.autolast') || localStorage.getItem('mould.autolast').slice(0, 10) !== new Date().toISOString().slice(0, 10)) autoSoon(); });

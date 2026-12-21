@@ -49,7 +49,7 @@ function renderMoney() {
   const DB = L.db(), host = $('#shopMoney'); if (!host) return;
   const c = costs(), set = anyCosts(), month = today().slice(0, 7);
   host.replaceChildren(h('h2', {}, 'Money'));
-  if (!set) host.append(hint('Fill in Costs below to see profit. Until then this shows sales only.'));
+  if (!set) host.append(hint('Fill in Costs in Settings (gear, top right) to see profit. Until then this shows sales only.'));
   const months = {};
   for (const s of DB.sales) {
     const k = s.date.slice(0, 7), o = months[k] || (months[k] = { n: 0, sales: 0, profit: 0, resin: 0 });
