@@ -429,7 +429,7 @@ if (!(await p.locator('#plateGh').count())) errs.push('plate has no Send to GitH
   await p.waitForFunction(() => document.querySelector('#busy')?.style.display === 'none', null, { timeout: 120000 }); await p.waitForTimeout(2500);
   const est = await p.evaluate(() => JSON.parse(localStorage.getItem('mould.v5b'))), ee = await p.textContent('#err');
   console.log('earring:', est.ptype, est.ear, '| stat:', await p.textContent('#stat'), '| err:', ee);
-  if (est.ptype !== 'earring' || est.ear !== 'Cat') errs.push('earring not kept: ' + est.ptype + ' ' + est.ear);
+  if (est.ptype !== 'ear6' || est.ear !== 'Cat') errs.push('earring not kept: ' + est.ptype + ' ' + est.ear);
   if (/fail|error|Abort/i.test(ee)) errs.push('earring preview failed: ' + ee);
   await p.screenshot({ path: process.argv[3] + '/34-earring.png' });
   await p.click('#steps button[data-p="save"]'); await p.waitForTimeout(300);
@@ -437,7 +437,7 @@ if (!(await p.locator('#plateGh').count())) errs.push('plate has no Send to GitH
   await p.click('#saveFiles'); await p.waitForFunction(() => /Downloaded|Could not/.test(document.querySelector('#saveMsg').textContent), null, { timeout: 240000 });
   await p.waitForTimeout(1500);
   const edl = dl.slice(n0); console.log('earring save:', await p.textContent('#saveMsg'), edl);
-  if (!edl.some(n => /-Cat-earring-insert\.stl$/.test(n))) errs.push('earring: no insert file');
+  if (!edl.some(n => /-cat-earring-insert\.stl$/i.test(n))) errs.push('earring: no insert file');
   if (edl.some(n => /v6-insert|hole-rod|back-bed|logo-stamp|edge-wand/.test(n))) errs.push('earring: pendant parts saved');
   await p.screenshot({ path: process.argv[3] + '/35-earring-save.png' });
   await p.click('#nav button[data-nav="library"]'); await p.waitForTimeout(300);

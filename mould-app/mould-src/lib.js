@@ -360,7 +360,7 @@ function openMould(m) {
 }
 let libView = localStorage.getItem('mould.libview') === 'list' ? 'list' : 'gallery';
 let fGroup = '', fStock = '', fType = '';
-const isEarM = m => !!(m.state && UI.ptype(m.state).pair);
+const isEarM = m => { const t = m.state && UI.ptype(m.state); return !!(t && t.pair && !t.old); };
 const lowAt = () => { const MM = window.MouldMoney; const v = MM && MM.costs ? +MM.costs().low : NaN; return isFinite(v) ? v : 2; };
 const stockBadge = m => h('span', { class: 'badge' + (!m.stock ? ' low' : m.stock <= lowAt() ? ' amber' : '') }, m.stock + ' in stock');
 const sketchOf = m => UI.sketch ? UI.sketch(Object.assign({}, m.state, { text: m.text || (m.state && m.state.text) || '' })) : '';

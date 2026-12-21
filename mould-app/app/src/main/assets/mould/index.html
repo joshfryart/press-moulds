@@ -2876,7 +2876,7 @@ if (!['piece', 'insert', 'half'].includes(S.view)) S.view = 'piece';
 // v6: pendant (one outline) or earring (Dec 21 2026: 16 x 23 mm shapes, one per press). Older saved settings (other types,
 // outlines, hole sizes, the old v5b earrings with no ear shape) open as a v6 pendant
 const earOk = n => { const e = (P5.earShapes() || []).find(x => x.name === n); return !!e && !e.soon; };
-const isEar = st => !!st && st.ptype === 'earring' && earOk(st.ear);
+const isEar = st => !!st && st.ptype === 'ear6' && earOk(st.ear);
 function settle() { if (!isEar(S)) { S.ptype = 'pendant'; if (!earOk(S.ear)) S.ear = 'Arch'; } S.shape = 'V6'; if (!['band', 'full'].includes(S.top)) S.top = 'band'; }
 settle();
 const persist = () => { try { localStorage.setItem('mould.v5b', JSON.stringify(S)); } catch (e) {} };
@@ -3719,7 +3719,7 @@ function ptypeSeg() {
 }
 document.querySelectorAll('#ptypeSeg button').forEach(b => b.onclick = () => {
   const want = b.dataset.t === 'earring'; if (want === isEar(S)) return;
-  commit(); S.ptype = want ? 'earring' : 'pendant'; settle();
+  commit(); S.ptype = want ? 'ear6' : 'pendant'; settle();
   if (want && S.amp_mm > P5.EAR.A_MAX) S.amp_mm = P5.EAR.A_MAX;
   if (last && last.b) P5.free(last.b.face); last = null; ptypeSeg(); buildShapeUI(); buildFilesUI(); schedule();
   toast(want ? `Earring: ${S.ear}. Pick the shape on the Shape step` : 'Pendant');
@@ -4279,7 +4279,7 @@ function openMould(m) {
 }
 let libView = localStorage.getItem('mould.libview') === 'list' ? 'list' : 'gallery';
 let fGroup = '', fStock = '', fType = '';
-const isEarM = m => !!(m.state && UI.ptype(m.state).pair);
+const isEarM = m => { const t = m.state && UI.ptype(m.state); return !!(t && t.pair && !t.old); };
 const lowAt = () => { const MM = window.MouldMoney; const v = MM && MM.costs ? +MM.costs().low : NaN; return isFinite(v) ? v : 2; };
 const stockBadge = m => h('span', { class: 'badge' + (!m.stock ? ' low' : m.stock <= lowAt() ? ' amber' : '') }, m.stock + ' in stock');
 const sketchOf = m => UI.sketch ? UI.sketch(Object.assign({}, m.state, { text: m.text || (m.state && m.state.text) || '' })) : '';
