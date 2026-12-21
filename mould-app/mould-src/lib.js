@@ -301,6 +301,7 @@ function measure(m) {                  // resin and clay of the open design, kep
 const thumb = (m, size = 52) => { const u = PH.get(m.id); return u ? h('img', { src: u, alt: '', style: `width:${size}px;height:${size}px;object-fit:cover;border-radius:12px;flex:none` }) : null; };
 function mouldItem(m) {
   const badges = h('span', { style: 'display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end' },
+    isEarM(m) ? h('span', { class: 'badge' }, 'Earring') : null,
     m.state && UI.ptype(m.state).old ? h('span', { class: 'badge' }, UI.ptype(m.state).name + ' (old)') : null,
     h('span', { class: 'badge' + (m.stock ? '' : ' low') }, m.stock + ' in stock'), h('span', { class: 'badge' }, m.inserts + (m.inserts === 1 ? ' mould' : ' moulds')));
   const item = h('div', { class: 'item' },
@@ -358,7 +359,8 @@ function openMould(m) {
   DB.cur = m.id; save(); UI.setName(m.name); UI.apply(st); UI.toast('Opened ' + m.name);
 }
 let libView = localStorage.getItem('mould.libview') === 'list' ? 'list' : 'gallery';
-let fGroup = '', fStock = '';
+let fGroup = '', fStock = '', fType = '';
+const isEarM = m => !!(m.state && UI.ptype(m.state).pair);
 const lowAt = () => { const MM = window.MouldMoney; const v = MM && MM.costs ? +MM.costs().low : NaN; return isFinite(v) ? v : 2; };
 const stockBadge = m => h('span', { class: 'badge' + (!m.stock ? ' low' : m.stock <= lowAt() ? ' amber' : '') }, m.stock + ' in stock');
 const sketchOf = m => UI.sketch ? UI.sketch(Object.assign({}, m.state, { text: m.text || (m.state && m.state.text) || '' })) : '';
@@ -370,6 +372,8 @@ function galleryTile(m) {
 }
 function shown(m, q) {
   if (fGroup && m.group !== fGroup) return false;
+  if (fType === 'pendant' && isEarM(m)) return false;
+  if (fType === 'earring' && !isEarM(m)) return false;
   if (fStock === 'in' && !(m.stock > 0)) return false;
   if (fStock === 'low' && m.stock > lowAt()) return false;
   if (fStock === 'nophoto' && PH.get(m.id)) return false;
@@ -381,6 +385,7 @@ function renderList() {
   const cnt = $('#libCount'); if (cnt) { const pcs = DB.moulds.reduce((a, m) => a + m.stock, 0); cnt.textContent = `${DB.moulds.length} design${DB.moulds.length === 1 ? '' : 's'} · ${pcs} in stock`; }
   const used = groups().filter(g => DB.moulds.some(m => m.group === g));
   if (fGroup && !used.includes(fGroup)) fGroup = '';
+  const th = $('#libType'); if (th) th.replaceChildren(...[['', 'All'], ['pendant', 'Pendants'], ['earring', 'Earrings']].map(([k, t]) => chip(t, () => { fType = k; renderList(); }, fType === k ? 'on' : '')));
   const gh = $('#libGrp'); if (gh) gh.replaceChildren(...[['', 'All'], ...used.map(g => [g, g])].map(([k, t]) => chip(t, () => { fGroup = k; renderList(); }, fGroup === k ? 'on' : '')));
   const fh = $('#libFilt'); if (fh) fh.replaceChildren(...[['in', 'In stock'], ['low', 'Low stock'], ['nophoto', 'No photo']].map(([k, t]) => chip(t, () => { fStock = fStock === k ? '' : k; renderList(); }, fStock === k ? 'on' : '')));
   const vh = $('#libView'); vh.replaceChildren(...[['gallery', 'Gallery'], ['list', 'List']].map(([k, t]) =>

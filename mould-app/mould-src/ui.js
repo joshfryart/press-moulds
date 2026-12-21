@@ -38,12 +38,16 @@ const COL = { insert: [1, 0.79, 0.16], half: [0.62, 0.58, 0.95], post: [0.37, 0.
 
 const DEF = { text: EXAMPLES[0][1], params: Object.assign({}, EXAMPLES[0][2]), domain: {}, page: 'design', view: 'piece',
   ptype: 'pendant', shape: 'V6', top: 'band', style: 'raised', amp_mm: 0.6, line_mm: 0.8, fill_pct: 92, rotate_deg: 0, mirror: false, off_x: 0, off_y: 0,
-  extra: 15, clay: 'Polymer clay', inc_half: true, inc_post: false, inc_bed: false, inc_stamp: false, inc_rod: true, inc_wand: false, stamp_mm: 10, stamp_shape: 'round', layers: [], mix_zoom: 100, baked: null, depth1: 'high' };
+  ear: 'Arch', extra: 15, clay: 'Polymer clay', inc_half: true, inc_post: false, inc_bed: false, inc_stamp: false, inc_rod: true, inc_wand: false, stamp_mm: 10, stamp_shape: 'round', layers: [], mix_zoom: 100, baked: null, depth1: 'high' };
 let S;
 try { S = Object.assign({}, DEF, JSON.parse(localStorage.getItem('mould.v5b') || '{}')); } catch (e) { S = Object.assign({}, DEF); }
 if (!['piece', 'insert', 'half'].includes(S.view)) S.view = 'piece';
-// v6: one pendant, one outline. Older saved settings (other types, outlines, hole sizes) open as a v6 pendant
-S.ptype = 'pendant'; S.shape = 'V6'; if (!['band', 'full'].includes(S.top)) S.top = 'band';
+// v6: pendant (one outline) or earring (Dec 21 2026: 16 x 23 mm shapes, one per press). Older saved settings (other types,
+// outlines, hole sizes, the old v5b earrings with no ear shape) open as a v6 pendant
+const earOk = n => { const e = (P5.earShapes() || []).find(x => x.name === n); return !!e && !e.soon; };
+const isEar = st => !!st && st.ptype === 'earring' && earOk(st.ear);
+function settle() { if (!isEar(S)) { S.ptype = 'pendant'; if (!earOk(S.ear)) S.ear = 'Arch'; } S.shape = 'V6'; if (!['band', 'full'].includes(S.top)) S.top = 'band'; }
+settle();
 const persist = () => { try { localStorage.setItem('mould.v5b', JSON.stringify(S)); } catch (e) {} };
 let spec = null, last = null, ready = false;
 const viewer = new GLV.Viewer($('#cv'));
@@ -100,8 +104,39 @@ function buildParamUI() {
   }
 }
 
+// earring shape picker: one tile per outline (grey = needs a wider insert top first, not ready)
+function earTile(e, on) {
+  const b = document.createElement('button'); b.className = 'etile' + (on ? ' on' : ''); b.disabled = !!e.soon;
+  const cv = document.createElement('canvas'), dp = devicePixelRatio || 1; cv.width = 40 * dp; cv.height = 52 * dp;
+  const g = cv.getContext('2d'), [x0, y0, x1, y1] = earBox(e), k = Math.min(36 / (x1 - x0), 48 / (y1 - y0)) * dp, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const X = x => cv.width / 2 + (x - cx) * k, Y = y => cv.height / 2 - (y - cy) * k;
+  g.beginPath(); e.pts.forEach(([x, y], i) => i ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y))); g.closePath();
+  g.fillStyle = e.soon ? '#E2D9C9' : '#C9A57E'; g.fill(); g.lineWidth = dp; g.strokeStyle = e.soon ? '#B8AD9C' : '#8A6A48'; g.stroke();
+  g.beginPath(); g.arc(X(e.hole[0]), Y(e.hole[1]), Math.max(1.5 * dp, P5.EAR.R * k), 0, 7); g.fillStyle = '#FBF8F2'; g.fill(); g.stroke();
+  b.append(cv, Object.assign(document.createElement('small'), { textContent: e.name + (e.soon ? ' · soon' : '') }));
+  b.setAttribute('aria-label', e.name + (e.soon ? ', not ready yet' : ''));
+  return b;
+}
+function buildEarShapeUI(host) {
+  const h0 = document.createElement('div'); h0.className = 'lbl'; h0.textContent = 'Earring shape'; host.appendChild(h0);
+  const grid = document.createElement('div'); grid.className = 'egrid';
+  for (const e of P5.earShapes()) {
+    const b = earTile(e, e.name === S.ear);
+    if (!e.soon) b.onclick = () => { if (S.ear === e.name) return; S.ear = e.name; buildShapeUI(); buildFilesUI(); schedule(); };
+    grid.appendChild(b);
+  }
+  host.appendChild(grid);
+  const th = document.createElement('p'); th.className = 'hint';
+  th.textContent = `16 × 23 mm, ${fmt(P5.EAR.T, 1)} mm thick, ${fmt(2 * P5.EAR.R, 1)} mm hook hole. Grey shapes come later: they need a wider insert top first.`;
+  host.appendChild(th);
+  const h2 = document.createElement('div'); h2.className = 'lbl'; h2.textContent = 'Pattern'; host.appendChild(h2);
+  chips(host, [['raised', 'Raised'], ['carved', 'Carved']], 'style', schedule);
+  if (S.amp_mm > P5.EAR.A_MAX) S.amp_mm = P5.EAR.A_MAX;
+  slider(host, 'amp_mm', 'Relief', 0.2, P5.EAR.A_MAX, 0.05, 'mm', schedule);
+}
 function buildShapeUI() {
   const host = $('#shapeCard'); host.innerHTML = '';
+  if (isEar(S)) { buildEarShapeUI(host); patternSliders(host); return; }
   const h0 = document.createElement('div'); h0.className = 'lbl'; h0.textContent = 'Top of the pendant'; host.appendChild(h0);
   chips(host, [['band', 'Plain band'], ['full', 'Art over the band']], 'top', () => { buildShapeUI(); schedule(); });
   const th = document.createElement('p'); th.className = 'hint';
@@ -111,6 +146,9 @@ function buildShapeUI() {
   const h2 = document.createElement('div'); h2.className = 'lbl'; h2.textContent = 'Pattern'; host.appendChild(h2);
   chips(host, [['raised', 'Raised'], ['carved', 'Carved']], 'style', schedule);
   slider(host, 'amp_mm', 'Relief', 0.2, 0.8, 0.05, 'mm', schedule);
+  patternSliders(host);
+}
+function patternSliders(host) {
   slider(host, 'fill_pct', 'Size', 40, 130, 1, '%', schedule);
   if (spec && spec.kind !== 'surface') slider(host, 'line_mm', 'Line width', 0.4, 2.5, 0.05, 'mm', schedule);
   slider(host, 'rotate_deg', 'Rotate', -180, 180, 1, '°', schedule);
@@ -135,6 +173,12 @@ function buildClayUI() {
 }
 function buildFilesUI() {
   const host = $('#filesCard'); host.innerHTML = '';
+  if (isEar(S)) {
+    const p = document.createElement('p'); p.className = 'hint'; p.style.margin = '0'; p.textContent = 'Earring insert is always saved: the design face and the hook pin.'; host.appendChild(p);
+    toggle(host, 'inc_half', S.ear + ' bottom half', `the knife in the shape of ${S.ear}. Print it once and use it for every ${S.ear} design`, persist);
+    toggle(host, 'inc_post', 'Post', 'the one you have fits: no need to print it again', persist);
+    return;
+  }
   const p = document.createElement('p'); p.className = 'hint'; p.style.margin = '0'; p.textContent = 'Insert is always saved.'; host.appendChild(p);
   toggle(host, 'inc_half', 'v6 bottom half', 'twists onto your handle, with the 2 guide holes for the rod. Same for every v6 design', persist);
   toggle(host, 'inc_post', 'Post', 'the one you have fits: no need to print it again', persist);
@@ -438,15 +482,23 @@ function layerPad(Ly) {
 // v6 makes pendants only. Moulds and sales saved before v6 keep their type: these names label them in the shop and lists
 const PTYPES = {
   pendant: { name: 'Pendant', many: 'pendants', one: 'pendant', cord: true },
+  ear6: { name: 'Earrings', many: 'earrings', one: 'pair', pair: true },
   earring: { name: 'Earrings', many: 'earrings', one: 'pair', pair: true, old: true },
   charm: { name: 'Charm', many: 'charms', one: 'charm', old: true },
   magnet: { name: 'Magnet', many: 'fridge magnets', one: 'fridge magnet', nobail: true, tool: 'magnet', nofind: true, old: true },
   ornament: { name: 'Ornament', many: 'ornaments', one: 'ornament', cord: true, old: true },
   button: { name: 'Button', many: 'buttons', one: 'button', nobail: true, tool: 'button', nofind: true, old: true },
 };
-const ptypeOf = st => PTYPES[st && st.ptype] || PTYPES.pendant;
-const curKey = 'V6';
+const ptypeOf = st => isEar(st) ? PTYPES.ear6 : PTYPES[st && st.ptype] || PTYPES.pendant;
+const curKey = () => isEar(S) ? 'EAR:' + S.ear : 'V6';
+const sharedNow = () => isEar(S) ? P5.earDie(S.ear) : P5.shared('V6');
+const earOf = st => P5.earShapes().find(x => x.name === st.ear);
+function earBox(e) { let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (const [x, y] of e.pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } return [x0, y0, x1, y1]; }
+const buildFor = (st, smp, px, fit) => isEar(st) ? P5.earBuild(smp, optsFor(st, px), fit) : P5.build(smp, optsFor(st, px), fit);
 function optsFor(st, px) {
+  if (isEar(st)) { const b = earBox(earOf(st));
+    return { ear: st.ear, style: st.style, amp_mm: Math.min(st.amp_mm, P5.EAR.A_MAX), line_mm: st.line_mm, fill_pct: st.fill_pct, rotate_deg: MIX.own(st) ? 0 : st.rotate_deg, mirror: st.mirror,
+      off_x: st.off_x, off_y: st.off_y, px, art_r: P5.EAR.ART_R, art_cx: (b[0] + b[2]) / 2, art_cy: (b[1] + b[3]) / 2 }; }
   return Object.assign({ style: st.style, amp_mm: st.amp_mm, line_mm: st.line_mm, fill_pct: st.fill_pct, rotate_deg: MIX.own(st) ? 0 : st.rotate_deg, mirror: st.mirror,
     off_x: st.off_x, off_y: st.off_y, px }, P5.v6Opts(st.top));
 }
@@ -478,13 +530,13 @@ function schedule() { clearTimeout(histT); histT = setTimeout(commit, 700); if (
 const halfCache = {};
 function preview() {
   if (!spec || !ready) { if (!ready) busy(true, 'Setting up v6 parts…'); return; }
-  const fresh = !halfCache['blank' + curKey];
-  if (fresh) busy(true, 'Setting up v6 parts…');
+  const fresh = !halfCache['blank' + curKey()];
+  if (fresh) busy(true, isEar(S) ? 'Setting up earring parts…' : 'Setting up v6 parts…');
   setTimeout(() => {
     try {
       const smp = sampleNow(1500);
-      const b = P5.build(smp, popt(0.15), false);
-      halfCache['blank' + curKey] = true;
+      const b = buildFor(S, smp, 0.15, false);
+      halfCache['blank' + curKey()] = true;
       if (last && last.b && last.b.face !== b.face) P5.free(last.b.face);   // free the old preview's engine memory
       last = { b, smp }; crashes = 0;
       $('#err').textContent = smp.warnings.join('; ');
@@ -520,10 +572,10 @@ function pieceOf(f) {          // clay pendant: top surface H (+ DZ)
   return GLV.pieceMesh({ H: Hp, nx: g.nx, ny: g.ny, px: g.px });
 }
 function halfView(b) {         // bottom half cut in half, insert seated, post screwed in
-  const key = 'half' + curKey;
+  const key = 'half' + curKey();
   return P5.scoped(() => {
     if (!halfCache[key]) {
-      const sp = P5.shared(curKey), M = P5.M.Manifold, keep = M.cube([60, 80, 60]).translate([0, -40, -10]);
+      const sp = sharedNow(), M = P5.M.Manifold, keep = M.cube([60, 80, 60]).translate([0, -40, -10]);
       halfCache[key] = { die: P5.meshOf(sp.die.intersect(keep)), post: P5.meshOf(sp.post.intersect(keep)) };
     }
     const h = halfCache[key];
@@ -537,7 +589,7 @@ function show() {
   if (S.view === 'insert') { try { viewer.set(P5.scoped(() => P5.meshOf(P5.flip(b.face, P5.ZB))), COL.insert); } catch (e) { engineFail(e); return; } }
   else if (S.view === 'half') {
     const go = () => { const fresh = viewer.mode !== 'half'; viewer.set(halfView(b)); if (fresh) { viewer.mode = 'half'; viewer.yaw = -1.25; viewer.pitch = 1.25; viewer.draw(); } };
-    if (!halfCache['half' + curKey]) { busy(true, 'Building bottom half…'); setTimeout(() => { try { go(); } catch (e) { engineFail(e); } busy(false); }, 40); }
+    if (!halfCache['half' + curKey()]) { busy(true, 'Building bottom half…'); setTimeout(() => { try { go(); } catch (e) { engineFail(e); } busy(false); }, 40); }
     else try { go(); } catch (e) { engineFail(e); }
     showInfo(); return;
   } else viewer.set(pieceOf(b.field), COL.piece);
@@ -560,7 +612,13 @@ function showInfo() {
   const [w, h] = sizeOf(field);
   $('#stat').innerHTML = `<span><b>${fmt(w, 1)}×${fmt(h, 1)}</b> mm</span><span><b>${fmt(cl.g, 1)}</b> g clay</span><span><b>${fmt(info.ml, 1)}</b> ml resin</span>` +
     (warn.length ? `<span class="no"><svg class="ic" style="width:16px;height:16px;vertical-align:-3px"><use href="#i-alert"/></svg> ${warn.length} to check</span>` : '');
-  const rows = [
+  const rows = isEar(S) ? [
+    [true, 'Press', `v6 handle, ${S.ear} bottom half (the knife is the earring shape)`],
+    [true, 'Earring', `${S.ear}, ${fmt(w, 1)} × ${fmt(h, 1)} mm, ${fmt(info.rim, 1)} mm thick`],
+    [info.hookWall >= P5.EAR.WALL_MIN, 'Hook hole', `${fmt(2 * P5.EAR.R, 1)} mm, made by the pin on the insert. Clay ${fmt(info.hookWall, 2)} mm round it`],
+    [info.minClay >= 3, 'Thinnest clay', fmt(info.minClay, 2) + ' mm'],
+    [info.slope <= 70, 'Steepest wall', fmt(info.slope, 0) + '°'],
+  ] : [
     [true, 'Press', 'v6, twist-on bottom half'],
     [true, 'Pendant', `${fmt(w, 1)} × ${fmt(h, 1)} mm, ${fmt(info.rim, 1)} mm thick, ${S.top === 'full' ? 'art over the band' : 'plain band'}`],
     [info.wallTop >= 1.4, 'Cord hole', `${fmt(2 * P5.V6.HR, 1)} mm, side to side. Clay ${fmt(info.wallTop, 2)} mm over it, ${fmt(info.wallBack, 2)} under, ${fmt(info.clayAbove, 1)} above`],
@@ -582,7 +640,7 @@ function showInfo() {
   if (rm) { rm.replaceChildren(); if (rc.spots.length && field) {
     const fi = finalImage(field, rc), cv = document.createElement('canvas'), W = 640; cv.width = cv.height = W; cv.style.cssText = 'width:100%;max-width:320px;display:block;margin:8px auto 0;border-radius:12px;background:var(--stage)';
     const g = cv.getContext('2d'), mm = W / 36; g.drawImage(fi.cv, W / 2 + fi.x0 * mm, W / 2 - (fi.y1 - 1.5) * mm, fi.w * mm, fi.h * mm); rm.append(cv); } }
-  $('#clay').innerHTML = `<b>${fmt(cl.g, 2)} g</b> clay · one <b>${fmt(cl.d, 1)} mm</b> ball, or roll a ${fmt(info.sheet, 1)} mm sheet`;
+  $('#clay').innerHTML = `<b>${fmt(cl.g, 2)} g</b> clay${isEar(S) ? ' per earring' : ''} · one <b>${fmt(cl.d, 1)} mm</b> ball, or roll a ${fmt(info.sheet, 1)} mm sheet`;
 }
 
 // ---------- files
@@ -617,7 +675,43 @@ const WAND_USE = `Edge wand (use it after the pendant is out)
 - Paddle end (thin round tip): smooths backs and edges, and lifts a soft pendant off the tile.
 - Print lying flat, flat side down.`;
 const stl = m => C.stl(P5.tidy(P5.meshOf(m)));
+const EAR_USE = `Earring press (v6 handle): print and use
+- One earring per press. The bottom half is the knife, in the earring's shape: print it once per shape and use it for every design in that shape.
+- Print the bottom half neck down, the insert back down (design and hook pin up). No supports, 0.05 layers.
+- Flush the blind thread hole in the back of the insert with IPA before curing.
+- The insert goes into the bottom half's knife from below. It must drop in and fall out by its own weight.
+- Hold it up, put the post in from the top, screw it in with a coin (clockwise), snug.
+- Twist the bottom half onto the handle (2 lugs). Same handle and post as the pendant.
+- Clay: roll a 4 mm sheet. Cornstarch on the insert and the knife.
+- Press the handle down hard, right to the tile. The pin on the insert makes the hook hole.
+- Push the post head: the insert slides down and pushes the earring out. Make two for a pair.
+- New design: unscrew the post, swap the insert.`;
+function makeEarFiles(step) {
+  const smp = sampleNow(4000);
+  step('Building insert…');
+  const b = P5.earBuild(smp, popt(0.05), true);
+  if (b.info.overlap > 1e-3) throw new Error('insert hits the bottom half or post');
+  if (b.info.bodies !== 1) throw new Error('insert is not one piece');
+  if (last) { last.saveWarn = b.warn.filter(m => /Release/.test(m)); showInfo(); }
+  const base = (($('#dname').value || '').trim().replace(/[^A-Za-z0-9 _-]/g, '').replace(/\s+/g, '-') || 'earring') + '-' + stamp();
+  const files = [[base + '-' + S.ear.toLowerCase() + '-earring-insert.stl', 'model/stl', stl(P5.flip(b.face, P5.ZB))]];
+  if (S.inc_half || S.inc_post) {
+    step('Building bottom half…');
+    const sp = P5.earDie(S.ear);
+    if (S.inc_half) files.push([S.ear.toLowerCase() + '-earring-bottom-half.stl', 'model/stl', stl(P5.flip(sp.die, P5.ZDT))]);
+    if (S.inc_post) files.push(['v6-post.stl', 'model/stl', stl(P5.flip(sp.post, P5.ZDT + P5.STROKE + P5.HEAD_T))]);
+  }
+  const cl = clayOf(b.info), i = b.info;
+  const notes = [`Formula: ${S.text}`, `Kind: ${spec.kind}`, `Sliders: ${spec.params.map(p => p + ' = ' + fmt(S.params[p], 3)).join(', ') || 'none'}`,
+    `${S.ear} earring, 16 x 23 mm, ${fmt(i.rim, 1)} mm thick. ${S.style === 'carved' ? 'Carved' : 'Raised'} ${Math.min(S.amp_mm, P5.EAR.A_MAX)} mm, size ${S.fill_pct}%, rotate ${S.rotate_deg} deg, moved ${S.off_x}/${S.off_y} mm${S.mirror ? ', mirrored' : ''}${spec.kind !== 'surface' ? ', line ' + S.line_mm + ' mm' : ''}`,
+    `Insert: ${fmt(i.ml, 2)} ml resin, ${b.face.numTri()} triangles. Fit: overlap with bottom half/post ${fmt(i.overlap, 4)} mm3 over the full ${P5.STROKE} mm stroke.`,
+    `Hook hole ${fmt(2 * P5.EAR.R, 1)} mm, clay ${fmt(i.hookWall, 2)} mm round it. Thinnest clay ${fmt(i.minClay, 2)} mm. Clay (${S.clay}): ${fmt(cl.g, 2)} g per earring (+${S.extra}%).`,
+    ...(b.warn.length ? ['Warnings: ' + b.warn.join(' ')] : []), '', EAR_USE, '', 'Made with Mould Maker, v6 earring press.'].join('\n');
+  files.push([base + '-notes.txt', 'text/plain', new TextEncoder().encode(notes + '\n')]);
+  return files;
+}
 function makeFiles(step) {
+  if (isEar(S)) return makeEarFiles(step);
   const smp = sampleNow(4000);
   step('Building insert…');
   const b = P5.build(smp, popt(0.05), true);
@@ -628,7 +722,7 @@ function makeFiles(step) {
   const files = [[base + '-v6-insert.stl', 'model/stl', stl(P5.flip(b.face, P5.ZB))]];
   if (S.inc_half || S.inc_post) {
     step('Building bottom half…');
-    const sp = P5.shared(curKey);
+    const sp = P5.shared('V6');
     if (S.inc_half) files.push(['v6-bottom-half.stl', 'model/stl', stl(P5.flip(sp.die, P5.ZDT))]);
     if (S.inc_post) files.push(['v6-post.stl', 'model/stl', stl(P5.flip(sp.post, P5.ZDT + P5.STROKE + P5.HEAD_T))]);
   }
@@ -756,9 +850,9 @@ function insertFor0(st0) {
   const st = Object.assign({}, DEF, st0), sp = C.parse(st.text);
   if (!['band', 'full'].includes(st.top)) st.top = 'band';
   const smp = MIX.sample(st, 4000);
-  const b = P5.build(smp, optsFor(st, 0.05), true);
+  const b = buildFor(st, smp, 0.05, true);
   if (b.info.overlap > 1e-3) throw new Error('insert hits the bottom half or post');
-  return { mesh: P5.tidy(P5.meshOf(P5.flip(b.face, P5.ZB))), ml: b.info.ml, shape: 'V6' };
+  return { mesh: P5.tidy(P5.meshOf(P5.flip(b.face, P5.ZB))), ml: b.info.ml, shape: isEar(st) ? 'EAR:' + st.ear : 'V6' };
 }
 // lay inserts out in rows on the build plate (w x h mm), gap mm apart; returns one mesh, centred on the plate
 function plate(meshes, w, h, gap) {   // tries the inserts as they are, then turned sideways (90°), and keeps the way that fits
@@ -785,6 +879,21 @@ function plate(meshes, w, h, gap) {   // tries the inserts as they are, then tur
   });
   return { pos, idx, size: [W, Ht], sideways: !!rot };
 }
+
+// ---------- Pendant / Earring switch (Start step)
+function ptypeSeg() {
+  const ear = isEar(S);
+  document.querySelectorAll('#ptypeSeg button').forEach(b => b.classList.toggle('on', (b.dataset.t === 'earring') === ear));
+  const pv = document.querySelector('.vtabs .pill[data-v="piece"]'); if (pv) pv.textContent = ear ? 'Earring' : 'Pendant';
+}
+document.querySelectorAll('#ptypeSeg button').forEach(b => b.onclick = () => {
+  const want = b.dataset.t === 'earring'; if (want === isEar(S)) return;
+  commit(); S.ptype = want ? 'earring' : 'pendant'; settle();
+  if (want && S.amp_mm > P5.EAR.A_MAX) S.amp_mm = P5.EAR.A_MAX;
+  if (last && last.b) P5.free(last.b.face); last = null; ptypeSeg(); buildShapeUI(); buildFilesUI(); schedule();
+  toast(want ? `Earring: ${S.ear}. Pick the shape on the Shape step` : 'Pendant');
+});
+ptypeSeg();
 
 // ---------- hooks for lib.js (mould library, stock and sales)
 function sendFiles(files, share) {          // files: [[name, mime, Uint8Array]]; share: false saves, true shares, 'backup' = Backups folder
@@ -815,7 +924,8 @@ window.MouldUI = {
     for (const k of Object.keys(DEF)) if (k in st && k !== 'page' && k !== 'view') S[k] = JSON.parse(JSON.stringify(st[k]));
     if (!Array.isArray(st.layers)) S.layers = []; layerSel = 0;
     const was = ptypeOf(st);
-    S.ptype = 'pendant'; S.shape = 'V6'; if (!['band', 'full'].includes(S.top)) S.top = 'band';
+    if (!isEar(st)) S.ptype = 'pendant';
+    settle(); ptypeSeg();
     if (was.old) toast(`Old ${was.name.toLowerCase()} design: opened as a v6 pendant`);
     $("#eq").value = S.text; buildShapeUI(); buildFilesUI(); buildExamples(); reparse(); page("design");
   },
@@ -934,7 +1044,7 @@ function restore(snapTxt) {
   const st = JSON.parse(snapTxt);
   for (const k of Object.keys(DEF)) if (k in st) S[k] = st[k];
   if (!Array.isArray(st.layers)) S.layers = []; if (layerSel > S.layers.length) layerSel = 0;
-  S.ptype = 'pendant'; S.shape = 'V6'; $('#eq').value = S.text; buildFilesUI(); buildExamples(); reparse(); clearTimeout(histT); cur = snap(); undoBtns();
+  settle(); ptypeSeg(); $('#eq').value = S.text; buildShapeUI(); buildFilesUI(); buildExamples(); reparse(); clearTimeout(histT); cur = snap(); undoBtns();
 }
 $('#undo').onclick = () => {
   commit(); const h = hist.pop(); if (!h) { toast('Nothing to go back to'); return; }

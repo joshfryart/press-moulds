@@ -855,7 +855,92 @@ async function reset(factory, wasmBinary) {
   return init(factory, wasmBinary);
 }
 const dead = e => !!e && (e instanceof WebAssembly.RuntimeError || /Aborted\(|memory access out of bounds|unreachable|Cannot enlarge memory|out of memory/i.test(String(e.message || e)));
+
+// ---------------------------------------------------------------- v6 earring (Dec 21 2026): one earring per press
+// 16 x 23 mm outlines (earshapes.js, window.EAR_SHAPES), 4 mm thick, 1.6 mm hook hole made by a pin on the insert.
+// Same handle, post, stroke and insert thread as the v6 pendant. The bottom half is the knife, so each shape has its own.
+// The face is flat at z = EAR.T; the design is cut into it (clay top H <= T), fading out EAR.MARGIN in from the edge
+// and leaving a flat ring round the hook pin.
+const EAR = { T: 4.0, MARGIN: 0.9, FADE: 0.4, HOLE_CLR: 1.9, R: 0.8, ART_R: 15.5, A_MAX: 0.5, WALL_MIN: 1.6 };
+const earList = () => (G.EAR_SHAPES || []);
+const earShape = name => earList().find(e => e.name === name) || null;
+const earKey = name => 'EAR:' + name;
+const earPoly = name => outlines[earKey(name)] || (outlines[earKey(name)] = persist(() => poly(earShape(name).pts).simplify(0.002)));
+function earDie(name) {                 // knife in the earring's shape, twists onto the v5b handle. No pin, no guide holes
+  const k = earKey(name);
+  if (!cache[k]) persist(() => scoped(() => { const d = die(earPoly(name), false); cache[k] = { die: d }; return d; }, d => [d]));
+  if (!cache.post) cache.post = persist(() => scoped(post, p => [p]));
+  return { die: cache[k].die, post: cache.post };
+}
+function earBlank(name) {               // insert without its face: slides in the knife, thread hole in the back
+  const k = earKey(name) + '|blank';
+  if (blanks[k]) return blanks[k];
+  return persist(() => scoped(() => {
+    const p = earPoly(name), F0 = buf(p, BORE_OFF - CLR_FACE), zlip = EAR.T - CH;
+    let s = ext(F0, EAR.T, ZB).subtract(erodeCut(F0, [[zlip + LAND, 0], [zlip + LAND + RELIEF, RELIEF], [ZB + 0.01, RELIEF]])).intersect(env(ZB, RC0));
+    const rmin = THR_R - THR_D + CLR_THR, rcrest = rmin + 0.15, zt = ZB - THR_HOLE, zend = zt - (rcrest - THR_TIP_R), rmaj = THR_R + CLR_THR;
+    let th = U([thread(rmin, rmaj, zt, THR_HOLE + 0.2), cyl(rcrest, zend, ZB + 0.2)])
+      .intersect(rev([[0, zend], [THR_TIP_R, zend], [rmaj + 1, zend + rmaj + 1 - THR_TIP_R], [rmaj + 1, ZB + 1], [0, ZB + 1]]));
+    th = th.add(rev([[0, ZB - (rmaj + 0.2 - rcrest) - 0.01], [rcrest, ZB - (rmaj + 0.2 - rcrest)], [rmaj + 0.2, ZB], [rmaj + 0.2, ZB + 1], [0, ZB + 1]]));
+    const e = earShape(name), R = EAR.R;
+    const pin = rev([[0, 0.1], [R - 0.2, 0.1], [R, 0.3], [R, EAR.T - 0.4], [R + 0.4, EAR.T], [R + 0.4, EAR.T + 0.2], [0, EAR.T + 0.2]], 48).translate([e.hole[0], e.hole[1], 0]);
+    return (blanks[k] = { s: s.subtract(th), pin, zend });
+  }, r => [r.s, r.pin]));
+}
+function earField(smp, opt) {
+  const e = earShape(opt.ear); if (!e) throw new Error('unknown earring shape: ' + opt.ear);
+  const px = opt.px, g = grid(px), { N, nx, ny, X, Y } = g, P = e.pts, hole = e.hole, T = EAR.T;
+  const inM = rasterIn(P, X, Y, N), outM = new Uint8Array(N); for (let k = 0; k < N; k++) outM[k] = !inM[k];
+  const dA = edtIdx(outM, nx, ny).D, dr = new Float64Array(N);
+  for (let k = 0; k < N; k++) dr[k] = inM[k] ? dA[k] * px - px / 2 : -1;
+  const w = new Float64Array(N), inside = new Uint8Array(N);
+  for (let k = 0; k < N; k++) {
+    const dh = Math.hypot(X[k] - hole[0], Y[k] - hole[1]);
+    const a = Math.min(Math.max((dr[k] - EAR.MARGIN) / EAR.FADE, 0), 1), b = Math.min(Math.max((dh - EAR.HOLE_CLR) / EAR.FADE, 0), 1);
+    w[k] = a * b; inside[k] = w[k] > 0;
+  }
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (const [x, y] of P) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  const amp = Math.min(Math.max(+opt.amp_mm || 0.5, 0.1), EAR.A_MAX);
+  const rel = relief(smp, g, Object.assign({}, opt, { art_r: EAR.ART_R, art_cx: (x0 + x1) / 2, art_cy: (y0 + y1) / 2 }), inside);
+  let H = new Float64Array(N); for (let k = 0; k < N; k++) H[k] = T - amp * w[k] * (1 - rel[k]);
+  H = gauss(H, nx, ny, 0.09 / px);
+  const M = new Uint8Array(N), H2 = new Float64Array(N);
+  for (let k = 0; k < N; k++) { if (!inside[k]) H[k] = T; M[k] = inM[k]; H2[k] = inM[k] ? H[k] : 0; }
+  return { g, H, H2, M, Hx: H, dr, opt, dz: 0, ear: e, amp };
+}
+function earBuild(smp, opt, withFit) { return scoped(() => earBuild0(smp, opt, withFit), r => [r.face]); }
+function earBuild0(smp, opt, withFit) {
+  opt = Object.assign({}, DEF, opt);
+  const f = earField(smp, opt), { g, H, M: Mk, dr } = f, { N, nx, ny, px } = g, T = EAR.T, e = f.ear;
+  const bl = earBlank(opt.ear);
+  const Z = new Float32Array(N); for (let k = 0; k < N; k++) Z[k] = H[k];
+  let hf = heightfieldSolid(Z, g, T + 0.6).intersect(ext(buf(earPoly(opt.ear), -0.5), T - 2, T + 0.6));
+  if (opt.px < 0.1) hf = hf.simplify(0.004);
+  const face = clean(bl.s.add(hf).add(bl.pin));
+  // checks
+  let clay = 0, sH = 0, sM = 0, minH = Infinity, slope = 0;
+  for (let r = 0; r < ny; r++) for (let c = 0; c < nx; c++) {
+    const k = r * nx + c; if (!Mk[k]) continue;
+    clay += H[k]; sH += H[k]; sM++; minH = Math.min(minH, H[k]);
+    if (dr[k] > EAR.MARGIN && c > 0 && c < nx - 1 && r > 0 && r < ny - 1) slope = Math.max(slope, Math.hypot((H[k + 1] - H[k - 1]) / (2 * px), (H[k + nx] - H[k - nx]) / (2 * px)));
+  }
+  const hk_ = Math.round((e.hole[1] + g.cy) / px) * nx + Math.round((e.hole[0] + g.cx) / px);
+  const info = { ear: e.name, rim: T, meanT: sH / sM, sheet: T, minClay: minH,
+    slope: Math.atan(slope) * 180 / Math.PI, hookWall: dr[hk_] - EAR.R, ml: face.volume() / 1000, bodies: face.decompose().length };
+  info.clay_cm3 = Math.max(0, clay * px * px - Math.PI * EAR.R * EAR.R * T) / 1000;
+  const bb = face.boundingBox(); info.bbox = [bb.min[0], bb.min[1], bb.min[2], bb.max[0], bb.max[1], bb.max[2]];
+  const warn = [];
+  if (info.slope > 70) warn.push(`Steep walls ${info.slope.toFixed(0)}°: clay may stick. Lower relief or widen lines.`);
+  if (info.hookWall < EAR.WALL_MIN) warn.push(`Only ${info.hookWall.toFixed(1)} mm of clay round the hook hole.`);
+  const drm = new Float64Array(N); for (let k = 0; k < N; k++) drm[k] = dr[k] > EAR.MARGIN ? 10 : 0;
+  const rc = releaseCheck({ g, H, dr: drm }); info.release = rc;
+  if (rc.ridges) warn.push(`Release: ${rc.ridges} spot${rc.ridges > 1 ? 's' : ''} where thin, tall lines may stick or tear. Widen those lines or lower them.`);
+  if (rc.grooves) warn.push(`Release: ${rc.grooves} spot${rc.grooves > 1 ? 's' : ''} with thin, deep grooves the clay may not fill. Widen or raise them.`);
+  if (withFit) { const sp = earDie(opt.ear); info.overlap = fitCheck(face, sp.die, sp.post); if (info.overlap > 1e-3) warn.push('Insert hits the bottom half or post: do not print.'); }
+  return { face, info, warn, field: f };
+}
 G.V5B = { V6, v6Opts, holeRod, isV6, init, reset, dead, scoped, free, tidy, fitOutline, sized, symmetric, noBail, backBed: (f, o) => { setHole(f.opt.hole_mm); return backBed(f, outline(f.opt.shape), o); }, setHole, hole: () => HOLE, pin: () => ({ x: PIN[0], y: PIN[1], r: PIN_R }), wand, logoStamp, setDisc: d => { DISC.xy = d.xy; }, build, shared, flip, meshOf, outlineCS, SHAPES: Object.keys(SHAPES), DEF,
   ZB, ZDT, STROKE, HEAD_T, T_RIM, DZ, FIELD, RIM_H, A_MAX,
+  EAR, earShapes: () => earList(), earBuild, earDie,
   get M() { return M; } };
 })(typeof window !== 'undefined' ? window : globalThis);

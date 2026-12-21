@@ -69,6 +69,13 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; }
 .seg button.on { background: var(--pc); color: var(--on-pc); }
 .seg button .ic { width: 18px; height: 18px; display: none; } .seg button.on .ic { display: inline; }
 .seg.n4 { grid-template-columns: repeat(4, 1fr); }
+.seg.n2 { grid-template-columns: repeat(2, 1fr); margin: 0 0 12px; }
+.egrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 6px; margin: 4px 0 10px; }
+.etile { border: 1px solid var(--outline); border-radius: 10px; background: var(--surface); color: var(--ink); padding: 4px 2px 3px; display: grid; justify-items: center; gap: 1px; min-height: 44px; }
+.etile canvas { width: 40px; height: 52px; }
+.etile small { font-size: 10px; line-height: 1.2; }
+.etile.on { background: var(--pc); border: 2px solid var(--primary); color: var(--on-pc); }
+.etile:disabled { background: var(--surface-2); color: var(--muted); opacity: .7; }
 .seg.n4 button { padding: 0 2px; }
 .tabs { margin: 4px 0 4px; background: var(--surface); }
 .tabhide { display: none !important; }
@@ -298,6 +305,7 @@ body:has(#market) .nav { display: none; }
 </div>
 
 <section class="page on" id="p-design">
+  <div class="seg n2" id="ptypeSeg" role="tablist"><button data-t="pendant" role="tab"><svg class="ic"><use href="#i-check"/></svg>Pendant</button><button data-t="earring" role="tab"><svg class="ic"><use href="#i-check"/></svg>Earring</button></div>
   <div class="card">
     <textarea id="eq" spellcheck="false" autocapitalize="off" autocomplete="off" rows="2" aria-label="Formula"></textarea>
     <div class="eqbar"><span class="kind" id="kind">polar</span><div class="sp"></div><span class="muted">Other letters become sliders</span></div>
@@ -350,6 +358,7 @@ body:has(#market) .nav { display: none; }
 <section class="page" id="p-library">
   <div class="phead"><h2>Moulds</h2><span class="muted" id="libCount"></span></div>
   <div class="card slim"><input id="libFind" class="field" style="margin:10px 0 8px" placeholder="Find a mould">
+    <div class="chips" id="libType" style="margin-bottom:8px"></div>
     <div class="chips scroll" id="libGrp" style="margin:0 -16px 8px"></div>
     <div class="chips" id="libFilt" style="margin-bottom:8px"></div>
     <div class="chips" id="libView" style="margin-bottom:10px"></div></div>

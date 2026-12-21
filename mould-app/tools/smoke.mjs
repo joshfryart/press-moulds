@@ -417,6 +417,40 @@ if (!(await p.locator('#plateGh').count())) errs.push('plate has no Send to GitH
   if (!/^[1-9]\d* lines?$/.test(tn) || !st.baked || st.baked.from[0] !== 'Photo trace' || !st.baked.lines.length) errs.push('photo trace failed: ' + tn);
   if ((await p.evaluate(() => JSON.stringify(localStorage))).includes('data:image/png')) errs.push('trace photo kept in storage');
   await p.screenshot({ path: process.argv[3] + '/33-traced.png' }); }
+// Earring section: switch to Earring, pick Cat, build the insert, save its files, then back to Pendant
+{ await p.click('#nav button[data-nav="design"]'); await p.click('#steps button[data-p="design"]'); await p.waitForTimeout(300);
+  await p.click('#ptypeSeg button[data-t="earring"]'); await p.waitForTimeout(1500);
+  await p.waitForFunction(() => document.querySelector('#busy')?.style.display === 'none', null, { timeout: 120000 });
+  await p.click('#steps button[data-p="shape"]'); await p.waitForTimeout(300);
+  const tiles = await p.locator('#shapeCard .etile').count(), soon = await p.locator('#shapeCard .etile:disabled').count();
+  console.log('earring tiles:', tiles, 'soon:', soon);
+  if (tiles !== 23 || soon !== 4) errs.push('earring shape grid wrong: ' + tiles + '/' + soon);
+  await p.click('#shapeCard .etile[aria-label="Cat"]'); await p.waitForTimeout(1500);
+  await p.waitForFunction(() => document.querySelector('#busy')?.style.display === 'none', null, { timeout: 120000 }); await p.waitForTimeout(2500);
+  const est = await p.evaluate(() => JSON.parse(localStorage.getItem('mould.v5b'))), ee = await p.textContent('#err');
+  console.log('earring:', est.ptype, est.ear, '| stat:', await p.textContent('#stat'), '| err:', ee);
+  if (est.ptype !== 'earring' || est.ear !== 'Cat') errs.push('earring not kept: ' + est.ptype + ' ' + est.ear);
+  if (/fail|error|Abort/i.test(ee)) errs.push('earring preview failed: ' + ee);
+  await p.screenshot({ path: process.argv[3] + '/34-earring.png' });
+  await p.click('#steps button[data-p="save"]'); await p.waitForTimeout(300);
+  const n0 = dl.length; await p.evaluate(() => { document.querySelector('#saveMsg').textContent = ''; });
+  await p.click('#saveFiles'); await p.waitForFunction(() => /Downloaded|Could not/.test(document.querySelector('#saveMsg').textContent), null, { timeout: 240000 });
+  await p.waitForTimeout(1500);
+  const edl = dl.slice(n0); console.log('earring save:', await p.textContent('#saveMsg'), edl);
+  if (!edl.some(n => /-Cat-earring-insert\.stl$/.test(n))) errs.push('earring: no insert file');
+  if (edl.some(n => /v6-insert|hole-rod|back-bed|logo-stamp|edge-wand/.test(n))) errs.push('earring: pendant parts saved');
+  await p.screenshot({ path: process.argv[3] + '/35-earring-save.png' });
+  await p.click('#nav button[data-nav="library"]'); await p.waitForTimeout(300);
+  if (await p.locator('#libType .chip').count() !== 3) errs.push('moulds: no Pendants / Earrings filter');
+  await p.click('#libType .chip:text-is("Earrings")'); await p.waitForTimeout(300);
+  await p.screenshot({ path: process.argv[3] + '/36-moulds-earrings.png' });
+  await p.click('#libType .chip:text-is("All")');
+  await p.click('#nav button[data-nav="design"]'); await p.click('#steps button[data-p="design"]');
+  await p.click('#ptypeSeg button[data-t="pendant"]'); await p.waitForTimeout(1500);
+  await p.waitForFunction(() => document.querySelector('#busy')?.style.display === 'none', null, { timeout: 120000 }); await p.waitForTimeout(2500);
+  const pe = await p.textContent('#err'), pst = await p.evaluate(() => JSON.parse(localStorage.getItem('mould.v5b')).ptype);
+  console.log('back to pendant:', pst, '| err:', pe);
+  if (pst !== 'pendant' || /fail|error|Abort/i.test(pe)) errs.push('switch back to pendant failed: ' + pe); }
 console.log("errors:", errs);
 if (errs.length || dl.length < 3) process.exit(1);
 await b.close();
