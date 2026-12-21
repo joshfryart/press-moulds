@@ -1,0 +1,5 @@
+Bulge-grid-20261221-0916-back-bed.stl was too big for this folder, so it is zipped here:
+https://github.com/joshfryart/press-moulds/releases/download/prints/Bulge-grid-Bulge-grid-20261221-0916-back-bed.zip
+
+All big print files: https://github.com/joshfryart/press-moulds/releases/tag/prints
+(on the repo page, Releases › Mould Maker prints)
