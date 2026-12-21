@@ -88,8 +88,8 @@ function drawFormula(ctx, text, cx, base, maxW, bottom) {
   String(text).split(/\s{2}&\s{2}/).map(t => t.trim()).filter(Boolean).forEach((t, k) => {
     const full = runsW(formulaRuns(ctx, parseFormula(t), SIZE.formula));
     let sp = [...t.matchAll(/ /g)].map(m => m.index);
-    const tidy = sp.filter(i => t[i - 1] === ')' || t[i + 1] === '(' || t[i + 1] === '=');   // break between whole pieces when it can
-    if (tidy.length) sp = tidy;
+    // break between whole pieces when it can: ') (' first, then before '=' or '(', then any space
+    for (const ok of [i => t[i - 1] === ')' && t[i + 1] === '(', i => t[i + 1] === '=' || t[i + 1] === '(']) { const g = sp.filter(ok); if (g.length) { sp = g; break; } }
     if (full * MINW / SIZE.formula > maxW && sp.length) {
       const m = sp.reduce((a, i) => Math.abs(i - t.length / 2) < Math.abs(a - t.length / 2) ? i : a);
       lines.push({ t: t.slice(0, m), first: k > 0 }, { t: t.slice(m + 1), first: false });
