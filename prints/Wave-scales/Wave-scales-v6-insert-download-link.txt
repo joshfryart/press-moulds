@@ -1,0 +1,5 @@
+Wave-scales-20261221-0918-v6-insert.stl was too big for this folder, so it is zipped here:
+https://github.com/joshfryart/press-moulds/releases/download/prints/Wave-scales-Wave-scales-20261221-0918-v6-insert.zip
+
+All big print files: https://github.com/joshfryart/press-moulds/releases/tag/prints
+(on the repo page, Releases › Mould Maker prints)
