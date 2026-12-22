@@ -25,7 +25,11 @@ let view = { tilt: 0, zoom: 1, off: [0, 0] };   // the user's own lean, size and
 let detail = 1;       // 1 = round 7's detail; 1.4 More, 1.8 Most (fine lines from the photo's light)
 let drag = null;      // an eye being dragged: { k: 'L' | 'R', c: the crop when it started }
 let faceSay = '';     // what the face finder found
-let job = 0, busy = false, result = null, session = null, tool = null;
+let subject = 'person';  // 'person' or 'pet': a pet keeps the whole head and ears, no face oval, light fur raised
+let edge = 'plain';      // 'plain' or 'border': border = a low ledge inside the rim, the face a little smaller, its bottom fading out
+let look = null;         // slider values 0..100 { lines, edges, marks, pupils }; null = the auto values for the subject
+let base = null;         // the slow part of a portrait (depth, close-ups, relief, found lines); sliders only redo the fast part
+let job = 0, busy = false, result = null, session = null, tool = null, lookT = 0;
 let stepTxt = '';
 
 // ---------- the depth tool: two files, downloaded once (the app keeps them; checked by SHA-256)
@@ -73,7 +77,7 @@ function load(file) {
   im.onload = () => {
     const k = Math.min(1, MAXPX / Math.max(im.naturalWidth, im.naturalHeight)), w = Math.max(16, Math.round(im.naturalWidth * k)), h = Math.max(16, Math.round(im.naturalHeight * k));
     const cv = el('canvas'); cv.width = w; cv.height = h; const c = cv.getContext('2d'); c.drawImage(im, 0, 0, w, h); URL.revokeObjectURL(url);
-    photo = { cv, w, h, data: c.getImageData(0, 0, w, h).data }; result = null;
+    photo = { cv, w, h, data: c.getImageData(0, 0, w, h).data }; result = null; base = null;
     findFace(); render();
   };
   im.onerror = () => { URL.revokeObjectURL(url); UI.toast('Could not open that photo'); };
@@ -127,7 +131,7 @@ function drawGuide() {
     c.strokeText(k, x, y - r - 8 * W / 280); c.fillStyle = '#fff'; c.fillText(k, x, y - r - 8 * W / 280);
   }
 }
-function changed() { recrop(); result = null; drawGuide(); showResult(); syncSliders(); }
+function changed() { recrop(); result = null; base = null; drawGuide(); showResult(); syncSliders(); const k = $('#portraitLook'); if (k) k.replaceChildren(); }
 function syncSliders() { const a = $('#portraitSize'), b = $('#portraitTilt'), t = $('#portraitTiltN');
   if (a) a.value = Math.round(100 / view.zoom); if (b) b.value = Math.round(view.tilt * 180 / Math.PI); if (t) t.textContent = tiltWords(); }
 const tiltWords = () => { const d = Math.round(view.tilt * 180 / Math.PI); return d ? Math.abs(d) + '° ' + (d > 0 ? 'right' : 'left') : 'level'; };
@@ -170,18 +174,18 @@ async function make() {
     const oh = Math.max(230, Math.min(720, Math.round(crop.h))), cr = P.cropRGBA(photo.data, photo.w, photo.h, crop, oh);
     const inp = P.inputs(cr.rgba, cr.w, cr.h), notes = P.photoNotes(inp.grey, P.NX, P.NY, crop.h / P.CROP.H);
     const s = await depthTool(say);
-    say('Reading the depth of the face'); await pause();
-    const ort = G.ort, out = await s.run({ [s.inputNames[0]]: new ort.Tensor('float32', inp.x, [1, 3, P.DSIZE, P.DSIZE]) });
-    const dep = out[s.outputNames[0]].data;
-    const words = { depth: 'Shaping the face', detail: 'Adding the fine detail', solve: 'Building the relief', shape: 'Keeping the slopes pressable', finish: 'Rounding the face', smooth: 'Smoothing the last bits' };
-    const step = async w => { say(words[w] || 'Working'); await pause(); };
-    const sc = await P.sculpt(dep, inp.grey, step, { detail }), H = await P.finish(sc.H, step);
+    const ort = G.ort, run = async x => { const out = await s.run({ [s.inputNames[0]]: new ort.Tensor('float32', x, [1, 3, P.DSIZE, P.DSIZE]) }); return out[s.outputNames[0]].data; };
+    const g = p => { const q = P.toCrop(crop, p); return { x: q.u * P.NX, y: q.v * P.NY }; };
+    const words = { read: 'Reading the depth of the face', depth: 'Shaping the face', detail: 'Adding the fine detail', solve: 'Building the relief', shape: 'Keeping the slopes pressable',
+      finish: 'Rounding the face', smooth: 'Smoothing the last bits', find: 'Finding the lines, nostrils and outlines' };
+    const near = { eyeL: 'the left eye', eyeR: 'the right eye', nose: 'the nose and mouth' };
+    const step = async (w, n) => { say(w === 'close' ? 'Looking closer at ' + (near[n] || 'the face') : words[w] || 'Working'); await pause(); };
+    const b = await P.prepare(cr.rgba, cr.w, cr.h, { L: g(eyes.L), R: g(eyes.R) }, run, { detail, pet: subject === 'pet', say: step });
     if (my !== job) return;
-    const T = C.template({ ptype: 'pendant', top: 'full' }, P5), d = new C.Doc(T, AMP);
-    d.L.name = 'Portrait'; d.L.p.set(P.toLayer(H, T)); d.L.a.fill(1); d.touch();
-    const share = P.subjectShare(sc.mask);
-    if (share < 0.5) notes.push('The depth tool saw little of a person in the oval. A photo with plain space behind the person works best.');
-    result = { d, art: C.toArt(d, 'portrait' + Date.now()), notes };
+    const share = P.subjectShare(b.mask);
+    if (share < 0.5) notes.push(subject === 'pet' ? 'The depth tool saw little of the animal in the shape. A photo with plain space behind works best.'
+      : 'The depth tool saw little of a person in the oval. A photo with plain space behind the person works best.');
+    base = b; base.notes = notes; build();
     say('');
   } catch (e) {
     if (my !== job) return;
@@ -189,20 +193,43 @@ async function make() {
     result = null; G.__portraitErr = String(e && e.message || e);
   } finally { if (my === job) { busy = false; render(); } }
 }
+// the fast part: the slider values on top of the slow part, then the clay picture
+const LOOKS = [['lines', 'Lines', 'Mouth, lid and nostril lines'], ['edges', 'Outlines', 'Jaw, lip and ear outlines'], ['marks', 'Light fur', 'Light patches of fur raised'], ['pupils', 'Pupils', 'Pupil bowls with a shine bead']];
+const autoLook = () => { const a = P.LOOK[subject]; return { lines: Math.round(a.lines * 100), edges: Math.round(a.edges * 100), marks: Math.round(a.marks * 100), pupils: Math.round(a.pupils * 100) }; };
+function build() {
+  if (!base) return; const v = look || autoLook(), f = { edge };
+  for (const [k] of LOOKS) f[k] = v[k] / 100;
+  const r = P.features(base, f), T = C.template({ ptype: 'pendant', top: 'full' }, P5), d = new C.Doc(T, AMP);
+  d.L.name = 'Portrait'; d.L.p.set(P.toLayer(r.H, T)); d.L.a.fill(1); d.touch();
+  result = { d, art: C.toArt(d, 'portrait' + Date.now()), notes: base.notes };
+}
+function lookChanged() { clearTimeout(lookT); lookT = setTimeout(() => { build(); showResult(); }, 140); }
+function renderLook() {
+  const box = $('#portraitLook'); if (!box) return; box.replaceChildren();
+  if (!base || busy) return;
+  box.append(el('p', 'hint', 'Found by themselves. Slide to change; 0 turns one off.'));
+  const v = look || autoLook();
+  for (const [k, label, aria] of LOOKS) { if (k === 'marks' && subject !== 'pet') continue;
+    const row = el('div', 'orow'), sl = el('input'); sl.type = 'range'; sl.min = 0; sl.max = 100; sl.step = 1; sl.value = v[k]; sl.id = 'portraitLook_' + k; sl.setAttribute('aria-label', aria);
+    sl.oninput = () => { look = Object.assign({}, look || autoLook(), { [k]: +sl.value }); lookChanged(); };
+    const lb = el('label', '', label); lb.style.minWidth = '64px'; row.append(lb, sl); row.style.cssText = 'display:flex;gap:10px;align-items:center;margin:6px 0'; sl.style.flex = '1'; box.append(row); }
+  const rs = el('div', 'chips'); rs.style.cssText = 'display:flex;gap:6px;justify-content:center;margin:2px 0 8px';
+  const b = el('button', 'chip', 'Back to auto'); b.id = 'portraitAuto'; b.onclick = () => { look = null; build(); renderLook(); showResult(); }; rs.append(b); box.append(rs);
+}
 function showResult() {
   const box = $('#portraitResult'); if (!box) return; box.replaceChildren();
   if (!result) return;
   const { d } = result, cv = el('canvas'); cv.width = d.w; cv.height = d.h; cv.id = 'portraitShade';
   cv.style.cssText = 'width:100%;max-width:280px;display:block;margin:10px auto 4px;';
   const c = cv.getContext('2d'), img = c.createImageData(d.w, d.h); d.flat([0, 0, d.w, d.h]); C.shade(d, img, [0, 0, d.w, d.h], { tint: false }); c.putImageData(img, 0, 0);
-  box.append(cv, el('p', 'hint ctr', 'Clay look, lit from the top left. Face 1.6 mm high from the plain back.'));
+  box.append(cv, el('p', 'hint ctr', 'Clay look, lit from the top left. ' + (subject === 'pet' ? 'Head' : 'Face') + ' 1.6 mm high from the plain back. Print with 0.02 mm layers for the fine lines.'));
   for (const n of result.notes) box.append(el('p', 'hint warn', n));
   const use = el('button', 'big', 'Use this portrait'); use.id = 'portraitUse';
   use.onclick = () => { UI.useArt(result.art, { amp: AMP }); close(); UI.toast('The portrait is the design now. Undo brings the old one back'); };
   const again = el('button', 'big ghost', 'Change the crop'); again.onclick = () => { result = null; render(); $('#portraitView').scrollIntoView({ behavior: 'smooth', block: 'center' }); };
   box.append(use, again);
 }
-function close() { job++; busy = false; drag = null; photo = null; crop = null; result = null; const c = $('#portraitCard'); if (c) c.classList.remove('on'); render(); }
+function close() { job++; busy = false; drag = null; photo = null; crop = null; result = null; base = null; const c = $('#portraitCard'); if (c) c.classList.remove('on'); render(); }
 
 // ---------- screen
 function render() {
@@ -216,7 +243,7 @@ function render() {
   inp.onchange = () => { load(inp.files && inp.files[0]); inp.value = ''; };
   const pick = el('button', photo ? 'big ghost' : 'big', photo ? 'Pick another photo' : 'Take or pick a photo'); pick.id = 'portraitPick'; pick.onclick = () => inp.click(); pick.disabled = busy;
   host.append(inp);
-  if (!photo) { host.append(el('p', 'hint', 'Best: one person looking at the camera, face lit evenly, plain space behind.'), pick); return; }
+  if (!photo) { host.append(el('p', 'hint', 'Best: one face looking at the camera, lit evenly, plain space behind. A person or a pet.'), pick); return; }
   const cv = el('canvas'); cv.id = 'portraitView'; const dpr = Math.min(2, G.devicePixelRatio || 1); cv.width = GW * dpr; cv.height = GH * dpr;
   cv.style.cssText = `width:100%;max-width:${GW}px;aspect-ratio:${GW}/${GH};display:block;margin:10px auto 4px;border-radius:14px;`;
   cv.setAttribute('aria-label', 'The photo under the pendant shape. Drag the L and R dots onto the eyes, drag the photo to move it, pinch to size.');
@@ -242,14 +269,19 @@ function render() {
   const dr = el('div', 'chips'); dr.style.cssText = 'display:flex;gap:6px;justify-content:center;align-items:center;flex-wrap:wrap;margin:2px 0 8px';
   dr.append(el('span', 'hint', 'Detail'));
   for (const [t, v] of [['Smooth', 1], ['More', 1.4], ['Most', 1.8]]) { const b = el('button', 'chip' + (detail === v ? ' on' : ''), t); b.disabled = busy; b.dataset.detail = v;
-    b.setAttribute('aria-pressed', detail === v ? 'true' : 'false'); b.onclick = () => { detail = v; result = null; render(); }; dr.append(b); }
+    b.setAttribute('aria-pressed', detail === v ? 'true' : 'false'); b.onclick = () => { detail = v; result = null; base = null; render(); }; dr.append(b); }
   host.append(dr);
+  const pick2 = (label, opts, cur, set, idp) => { const r = el('div', 'chips'); r.style.cssText = dr.style.cssText; r.append(el('span', 'hint', label));
+    for (const [t, v] of opts) { const b = el('button', 'chip' + (cur === v ? ' on' : ''), t); b.disabled = busy; b.id = idp + v; b.setAttribute('aria-pressed', cur === v ? 'true' : 'false'); b.onclick = () => set(v); r.append(b); }
+    host.append(r); };
+  pick2('Who', [['A person', 'person'], ['A pet', 'pet']], subject, v => { if (v === subject) return; subject = v; look = null; result = null; base = null; render(); }, 'portraitWho_');
+  pick2('Edge', [['Plain', 'plain'], ['Border', 'border']], edge, v => { if (v === edge) return; edge = v; if (base) build(); render(); }, 'portraitEdge_');
   const go = el('button', 'big', busy ? 'Working…' : result ? 'Make it again' : 'Make portrait'); go.id = 'portraitGo'; go.disabled = busy; go.onclick = make;
   const step = el('p', 'hint ctr'); step.id = 'portraitStep'; step.textContent = busy ? stepTxt : '';
   step.setAttribute('aria-live', 'polite');
-  const res = el('div'); res.id = 'portraitResult';
-  host.append(go, step, res, pick);
-  drawGuide(); showResult();
+  const res = el('div'); res.id = 'portraitResult'; const lk = el('div'); lk.id = 'portraitLook';
+  host.append(go, step, res, lk, pick);
+  drawGuide(); showResult(); renderLook();
 }
 function openPortrait() {
   const c = $('#portraitCard'); c.classList.add('on'); $('#photoPick').classList.remove('on'); render();
@@ -267,7 +299,7 @@ function renderPick() {
   const host = $('#photoPick'); if (!host) return; host.replaceChildren();
   host.append(el('h2', '', 'What is in the photo?'));
   const g = el('div', 'pick2');
-  const a = el('button', 'opt'); a.id = 'pickPerson'; a.append(el('b', '', 'A person'), el('small', '', 'Raised portrait, like a coin')); a.onclick = openPortrait;
+  const a = el('button', 'opt'); a.id = 'pickPerson'; a.append(el('b', '', 'A person or a pet'), el('small', '', 'Raised portrait, like a coin')); a.onclick = openPortrait;
   const b = el('button', 'opt'); b.id = 'pickLines'; b.append(el('b', '', 'Lines from a drawing'), el('small', '', 'Trace outlines or bands')); b.onclick = openTrace;
   g.append(a, b); host.append(g);
   host.append(el('p', 'hint', 'The photo stays on this phone. Never saved, never sent.'));
@@ -277,5 +309,5 @@ const tile = $('#fromPhoto');
 if (tile) tile.onclick = () => {
   const p = $('#photoPick'); p.classList.add('on'); p.scrollIntoView({ behavior: 'smooth', block: 'start' });
 };
-G.MouldPortrait = { open: openPortrait, state: () => ({ photo: !!photo, crop, busy, result: !!result, err: G.__portraitErr || '' }) };
+G.MouldPortrait = { open: openPortrait, state: () => ({ photo: !!photo, crop, busy, result: !!result, subject, edge, look: look || autoLook(), err: G.__portraitErr || '' }) };
 })(typeof window !== 'undefined' ? window : globalThis);

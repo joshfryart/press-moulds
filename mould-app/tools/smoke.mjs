@@ -507,6 +507,16 @@ if (!(await p.locator('#plateGh').count())) errs.push('plate has no Send to GitH
   console.log('portrait made:', ok, ((Date.now() - t0) / 1000).toFixed(1) + ' s', perr ? '| err: ' + perr : '');
   if (!ok || perr) errs.push('portrait failed: ' + (perr || 'no result'));
   await p.locator('#portraitCard').screenshot({ path: process.argv[3] + '/36-portrait-result.png' }).catch(() => {});
+  if (ok) {   // the found details have sliders; a slider or the border redoes only the fast part
+    const sl = await p.evaluate(() => [...document.querySelectorAll('#portraitLook input[type=range]')].map(e => e.id + '=' + e.value).join(' '));
+    console.log('portrait sliders:', sl); if (!/portraitLook_lines=\d+/.test(sl) || !/portraitLook_pupils/.test(sl)) errs.push('portrait sliders missing: ' + sl);
+    const t1 = Date.now(); await p.evaluate(() => { const t = document.querySelector('#portraitLook_lines'); t.value = '90'; t.dispatchEvent(new Event('input', { bubbles: true })); });
+    await p.click('#portraitEdge_border'); await p.waitForTimeout(600);
+    const st2 = await p.evaluate(() => JSON.stringify(window.MouldPortrait.state()));
+    console.log('portrait look:', ((Date.now() - t1) / 1000).toFixed(1) + ' s', st2.slice(0, 200));
+    const S2 = JSON.parse(st2); if (!S2.result || S2.edge !== 'border' || S2.look.lines !== 90) errs.push('portrait slider/border: ' + st2.slice(0, 200));
+    await p.locator('#portraitCard').screenshot({ path: process.argv[3] + '/36b-portrait-border.png' }).catch(() => {});
+  }
   if (ok) { await p.click('#portraitUse'); await p.waitForTimeout(500);
     await p.waitForFunction(() => document.querySelector('#busy')?.style.display === 'none', null, { timeout: 120000 }).catch(() => {}); await p.waitForTimeout(1500);
     const st = await p.evaluate(() => JSON.parse(localStorage.getItem('mould.v5b')));

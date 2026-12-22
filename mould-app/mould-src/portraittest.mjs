@@ -55,6 +55,26 @@ if (hi < 0.95) fail('layer top ' + hi);
 const d = new C.Doc(T, 0.8); d.L.p.set(L); d.L.a.fill(1); d.touch();
 const art = C.toArt(d, 'portrait-test');
 if (!art || art.on.ptype !== 'pendant' || art.on.top !== 'full') fail('art');
+// Tank's steps: close-ups, unstretch, found lines, pupils, border; a fake depth tool that gives the same dome for any box
+{ const runs = [], says = [], run = async xx => { runs.push(xx.length); return dep; };
+  const g2 = p => { const q = P.toCrop({ x: -10, y: -10, w: W + 20, h: (W + 20) * 32 / 28, a: 0 }, p); return { x: q.u * NX, y: q.v * NY }; };
+  const e2 = { L: g2({ x: 82, y: 100 }), R: g2({ x: 128, y: 100 }) };
+  for (const pet of [false, true]) { runs.length = 0; says.length = 0;
+    const b = await P.prepare(cr.rgba, cr.w, cr.h, e2, run, { pet, say: async (w, n) => { says.push(n ? w + ':' + n : w); } });
+    if (runs.length !== 4 || runs.some(n => n !== 3 * DSIZE * DSIZE)) fail('model runs ' + runs);
+    if (!says.includes('read') || !says.includes('close:eyeL') || !says.includes('close:nose') || says[says.length - 1] !== 'find') fail('steps ' + says);
+    for (const k of ['lines', 'edges']) if (!b[k] || b[k].length !== NX * NY) fail('found ' + k);
+    if (!b.lines.some(v => v > 0.1)) fail('no lines found (mouth bar)');
+    for (const f of [{}, { lines: 0, edges: 0, marks: 0, pupils: 0 }, { lines: 1, edges: 1, marks: 1, pupils: 1, edge: 'border' }]) {
+      const r = P.features(b, f); let top = 0;
+      for (let k = 0; k < r.H.length; k++) { if (!(r.H[k] >= 0)) fail('bad height ' + JSON.stringify(f)); if (!ins[k] && r.H[k]) fail('outside ' + JSON.stringify(f)); top = Math.max(top, r.H[k]); }
+      if (top > 1.8 + 1e-9 || top < 0.5) fail('top ' + top + ' ' + JSON.stringify(f));
+      if (f.lines === 1 && r.eyes.length !== 2) fail('pupils'); }
+    // sliders are fast: the slow part is kept
+    const t1 = Date.now(); for (let i = 0; i < 3; i++) P.features(b, { lines: i / 3 }); const per = (Date.now() - t1) / 3; if (per > 4000) fail('slider too slow ' + per);
+    const Hb = P.features(b, { edge: 'border' }).H, Hp = P.features(b, { edge: 'plain' }).H;
+    let ring = 0; for (let k = 0; k < Hb.length; k++) if (ins[k] && Hb[k] > Hp[k] + 0.3) ring++; if (ring < 1000) fail('border ring ' + ring); }
+}
 // photo notes
 if (P.photoNotes(new Float32Array(100).fill(0.05), 10, 10).length < 1) fail('dark photo note');
 if (P.photoNotes(Float32Array.from({ length: 100 }, (_, i) => i % 2 ? 0.2 : 0.8), 10, 10, 60).length) fail('good photo gave a note');

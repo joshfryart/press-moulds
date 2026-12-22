@@ -168,8 +168,8 @@ function fwd(D, nx, ny) { const gx = new Float64Array(nx * ny), gy = new Float64
 // dep: depth model output (518 x 518, larger = nearer); grey: photo on the grid (0..1). say(text) reports the step.
 async function sculpt(dep, grey, say = () => {}, o = {}) {
   const det = o.detail || 1;   // 1 = round 7; more lifts the fine lines from the photo's light and smooths less
-  const nx = NX, ny = NY, N = nx * ny, ins = inside(), th = 0.42, top = TOP;
-  await say('depth'); const d = resize(dep, DSIZE, DSIZE, nx, ny, false);
+  const nx = NX, ny = NY, N = nx * ny, ins = inside(), th = o.th || 0.42, top = TOP;
+  await say('depth'); const d = o.depGrid || resize(dep, DSIZE, DSIZE, nx, ny, false);   // depGrid: depth already on the grid (close-ups fused, stretch taken out)
   let lo = Infinity, hi = -Infinity; for (const v of d) { if (v < lo) lo = v; if (v > hi) hi = v; }
   if (!(hi > lo)) throw new Error('flat depth');
   const dn = Float64Array.from(d, v => (v - lo) / (hi - lo));
@@ -226,6 +226,179 @@ async function finish(H0, say = () => {}) {
   return H;
 }
 
+
+// ---------------------------------------------------------------- Tank's steps (Dec 22): close-ups, stretch, pupils, light fur, border
+// eyes: {L, R} in grid cells (L on the left). d = eye gap in cells.
+const smooth3 = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+function eyeGap(e) { return Math.max(8, Math.hypot(e.R.x - e.L.x, e.R.y - e.L.y)); }
+// close-up boxes on the grid: each eye, the nose, the mouth (square cells, clipped to the grid)
+function tileBoxes(e) {
+  const d = eyeGap(e), mx = (e.L.x + e.R.x) / 2, my = (e.L.y + e.R.y) / 2, out = [];
+  const add = (name, cx, cy, sz) => { sz = Math.round(Math.min(sz, NX, NY)); let x0 = Math.round(cx - sz / 2), y0 = Math.round(cy - sz / 2);
+    x0 = clamp(x0, 0, NX - sz); y0 = clamp(y0, 0, NY - sz); if (sz >= 48) out.push({ name, x0, y0, sz }); };
+  add('eyeL', e.L.x, e.L.y, 0.8 * d); add('eyeR', e.R.x, e.R.y, 0.8 * d);
+  add('nose', mx, my + 0.8 * d, 1.1 * d);
+  return out;
+}
+// the model's input for one box of the crop picture (rgba cw x ch maps onto the grid)
+function tileInput(rgba, cw, ch, b) {
+  const kx = cw / NX, ky = ch / NY, x0 = Math.floor(b.x0 * kx), y0 = Math.floor(b.y0 * ky), w = Math.max(8, Math.round(b.sz * kx)), h = Math.max(8, Math.round(b.sz * ky));
+  const sub = new Uint8ClampedArray(w * h * 4);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const sx = clamp(x0 + i, 0, cw - 1), sy = clamp(y0 + j, 0, ch - 1), q = (sy * cw + sx) * 4, o = (j * w + i) * 4;
+    sub[o] = rgba[q]; sub[o + 1] = rgba[q + 1]; sub[o + 2] = rgba[q + 2]; sub[o + 3] = 255; }
+  return inputs(sub, w, h).x;
+}
+// blend the close-ups' slopes into the whole picture's depth (each close-up fitted to the whole first), low tones kept from the whole
+function fuseTiles(base, tiles) {
+  const nx = NX, ny = NY, N = nx * ny; let [gx, gy] = fwd(base, nx, ny); const bs = gauss(base, nx, ny, 3);
+  let lo = Infinity, hi = -Infinity; for (const v of base) { if (v < lo) lo = v; if (v > hi) hi = v; }
+  for (const t of tiles) {
+    const { x0, y0, sz } = t, d = resize(t.dep, DSIZE, DSIZE, sz, sz, false), ds = gauss(Float64Array.from(d), sz, sz, 3);
+    let n = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;           // least squares a*tile + b = whole, on the nearer half (the face, not the wall)
+    for (let j = 0; j < sz; j++) for (let i = 0; i < sz; i++) { const r = bs[(y0 + j) * nx + x0 + i]; if (r < lo + 0.45 * (hi - lo)) continue; const v = ds[j * sz + i]; n++; sx += v; sy += r; sxx += v * v; sxy += v * r; }
+    if (n < sz * sz * 0.2) continue;
+    const den = n * sxx - sx * sx; if (!(den > 1e-9)) continue; const a = (n * sxy - sx * sy) / den; if (!(a > 0)) continue;
+    const fw = sz * 0.15;
+    for (let j = 0; j < sz; j++) for (let i = 0; i < sz; i++) {
+      const w = smooth3(Math.min(i, j, sz - 1 - i, sz - 1 - j) / fw), k = (y0 + j) * nx + x0 + i, q = j * sz + i;
+      const tx = i < sz - 1 ? (d[q + 1] - d[q]) * a : 0, ty = j < sz - 1 ? (d[q + sz] - d[q]) * a : 0;
+      gx[k] = gx[k] * (1 - w) + tx * w; gy[k] = gy[k] * (1 - w) + ty * w;
+    }
+  }
+  const G = poisson(gx, gy, nx, ny), df = new Float64Array(N); for (let k = 0; k < N; k++) df[k] = base[k] - G[k];
+  const low = gauss(df, nx, ny, 40); for (let k = 0; k < N; k++) G[k] += low[k];
+  return G;
+}
+// take out the close-up stretch: things near the lens (nose) shrink, things further back (ears) grow. Eyes stay put.
+// D: depth on the grid (larger = nearer); arrays to move with it. Returns the moved arrays (D first).
+function unstretch(D, e, arrs, P = 0.75) {
+  const nx = NX, ny = NY, N = nx * ny; let lo = Infinity, hi = -Infinity; for (const v of D) { if (v < lo) lo = v; if (v > hi) hi = v; }
+  const dn = Float64Array.from(D, v => (v - lo) / (hi - lo || 1)), c = 5;
+  const ez = (e.L && e.R) ? (dn[clamp(Math.round(e.L.y), 0, ny - 1) * nx + clamp(Math.round(e.L.x), 0, nx - 1)] + dn[clamp(Math.round(e.R.y), 0, ny - 1) * nx + clamp(Math.round(e.R.x), 0, nx - 1)]) / 2 : 0.7;
+  const s0 = Math.pow((1 + c) / (ez + c), P), sm = gauss(Float64Array.from(dn, v => Math.pow((1 + c) / (v + c), P) / s0), nx, ny, 6);
+  const smo = gauss(dn, nx, ny, 8); let best = -1, cx = nx / 2, cy = ny / 2;      // centre: the nearest point (nose)
+  for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { const v = smo[y * nx + x]; if (v > best) { best = v; cx = x; cy = y; } }
+  const sx = new Float64Array(N), sy = new Float64Array(N);
+  const samp = (A, x, y) => { x = clamp(x, 0, nx - 1.001); y = clamp(y, 0, ny - 1.001); const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, k = j * nx + i;
+    return (A[k] * (1 - u) + A[k + 1] * u) * (1 - v) + (A[k + nx] * (1 - u) + A[k + nx + 1] * u) * v; };
+  for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { const k = y * nx + x, X = x - cx, Y = y - cy; let px = x, py = y;
+    for (let it = 0; it < 40; it++) { const s = samp(sm, px, py); px = 0.6 * px + 0.4 * (cx + X / s); py = 0.6 * py + 0.4 * (cy + Y / s); }
+    sx[k] = px; sy[k] = py; }
+  return arrs.map(A => { const O = new Float64Array(N); for (let k = 0; k < N; k++) O[k] = samp(A, sx[k], sy[k]); return O; });
+}
+// whole head look for pets: no face oval or dome, the head as the depth tool sees it, highest point TOP
+async function finishWhole(H0, say = () => {}) {
+  const nx = NX, ny = NY, N = nx * ny, ins = inside(); let H = Float64Array.from(H0, (v, k) => v * ins[k]);
+  await say('finish'); H = slopeFix(H, nx, ny);
+  const iv = []; for (let k = 0; k < N; k++) if (ins[k] && H[k] > 0) iv.push(H[k]);
+  const p = (iv.length ? pctl(iv, 99.7) : 1) || 1; for (let k = 0; k < N; k++) H[k] = clamp(H[k] / p * TOP, 0, TOP);
+  await say('smooth'); H = slopeFix(H, nx, ny); for (let k = 0; k < N; k++) H[k] *= ins[k];
+  const op = opening(H, nx, ny, 5); for (let k = 0; k < N; k++) H[k] = Math.min(H[k], op[k] + 0.04);
+  const cl = closing(H, nx, ny, 5); for (let k = 0; k < N; k++) H[k] = Math.max(H[k], cl[k] - 0.04) * ins[k];
+  return H;
+}
+// light fur raised (pets): the light patches stand 0.2 mm proud with a soft edge, inside the subject only
+function lightPatches(H, grey, mask, up = 0.2) {
+  const nx = NX, ny = NY, N = nx * ny, g = gauss(Float64Array.from(grey), nx, ny, 2), vals = [];
+  for (let k = 0; k < N; k++) if (mask[k] > 0.5) vals.push(g[k]);
+  if (vals.length < 500) return H;
+  const hist = new Float64Array(64); for (const v of vals) hist[clamp(Math.floor(v * 64), 0, 63)]++;   // Otsu split of the subject's tones
+  let tot = vals.length, sum = 0; for (let i = 0; i < 64; i++) sum += i * hist[i];
+  let wB = 0, sB = 0, best = -1, th = 32; for (let i = 0; i < 64; i++) { wB += hist[i]; if (!wB) continue; const wF = tot - wB; if (!wF) break; sB += i * hist[i];
+    const mB = sB / wB, mF = (sum - sB) / wF, b = wB * wF * (mB - mF) ** 2; if (b > best) { best = b; th = i; } }
+  const t = (th + 0.5) / 64, W = new Float64Array(N); for (let k = 0; k < N; k++) W[k] = smooth3((g[k] - t) / 0.08) * clamp(mask[k] * 2 - 0.5, 0, 1);
+  const Ws = gauss(W, nx, ny, 3), O = new Float64Array(N); for (let k = 0; k < N; k++) O[k] = H[k] > 0 ? H[k] + up * Ws[k] : H[k];
+  return O;
+}
+// pupils: a bowl with its deepest point low, and a small bead for the glint (top left, where the light comes from)
+function pupils(H, grey, e, o = {}) {
+  const nx = NX, ny = NY, N = nx * ny, d = eyeGap(e), O = Float64Array.from(H), g = gauss(Float64Array.from(grey), nx, ny, 1), found = [];
+  for (const p of [e.L, e.R]) {
+    const R0 = Math.round(0.3 * d), cx = Math.round(p.x), cy = Math.round(p.y); let mean = 0, n = 0, mn = 1, mx2 = cx, my2 = cy;
+    for (let y = cy - R0; y <= cy + R0; y++) for (let x = cx - R0; x <= cx + R0; x++) { if (x < 0 || y < 0 || x >= nx || y >= ny) continue; const v = g[y * nx + x]; mean += v; n++;
+      if ((x - cx) ** 2 + (y - cy) ** 2 < (0.12 * d) ** 2 && v < mn) { mn = v; mx2 = x; my2 = y; } }
+    mean /= n || 1; const cut = mn + 0.5 * (mean - mn); let area = 0, ax = 0, ay = 0;     // the dark spot round the darkest point near the dot
+    for (let y = cy - R0; y <= cy + R0; y++) for (let x = cx - R0; x <= cx + R0; x++) { if (x < 0 || y < 0 || x >= nx || y >= ny) continue;
+      if ((x - mx2) ** 2 + (y - my2) ** 2 < (0.22 * d) ** 2 && g[y * nx + x] < cut) { area++; ax += x; ay += y; } }
+    const r = clamp(Math.sqrt(area / Math.PI), (o.rmin || 0.06) * d, (o.rmax || 0.16) * d), ux = area ? ax / area : mx2, uy = area ? ay / area : my2;
+    const deep = o.deep ?? 0.22, bead = o.bead ?? 0.07;
+    for (let y = Math.floor(uy - r - 2); y <= uy + r + 2; y++) for (let x = Math.floor(ux - r - 2); x <= ux + r + 2; x++) {
+      if (x < 0 || y < 0 || x >= nx || y >= ny) continue; const k = y * nx + x; if (!(H[k] > 0)) continue;
+      const q = Math.hypot(x - ux, (y - uy - 0.25 * r) / 1.15) / r, w = smooth3(1 - q);                   // deepest point a quarter down
+      const gl = Math.hypot(x - (ux - 0.3 * r), y - (uy - 0.35 * r)) / (0.22 * r);
+      O[k] = Math.max(0, O[k] - deep * w + bead * Math.max(0, 1 - gl * gl));
+    }
+    found.push({ x: ux, y: uy, r });
+  }
+  return { H: O, found };
+}
+// slim border like Tank's: the face shrinks a little and fades out just inside a flat topped rim with a crisp inner fall
+function border(H, o = {}) {
+  const nx = NX, ny = NY, N = nx * ny, k0 = o.scale || 0.93, cx = nx / 2, cy = ny / 2 + (o.down || 0) / PX, O = new Float64Array(N);
+  const top = o.top ?? 0.6, flat = o.flat ?? 1.6, fall = o.fall ?? 0.5, gap = o.gap ?? 0, fade = o.fade ?? 1.4;
+  const samp = (x, y) => { x = clamp(x, 0, nx - 1.001); y = clamp(y, 0, ny - 1.001); const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, k = j * nx + i;
+    return (H[k] * (1 - u) + H[k + 1] * u) * (1 - v) + (H[k + nx] * (1 - u) + H[k + nx + 1] * u) * v; };
+  for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { const k = y * nx + x, dd = -outlineSD((x - NX / 2 + 0.5) * PX, (NY / 2 - y - 0.5) * PX + 2);
+    if (dd <= 0) continue; const f = samp(cx + (x - cx) / k0, cy + (y - cy) / k0);
+    const rim = dd < flat ? top : top * Math.cos(clamp((dd - flat) / fall, 0, 1) * Math.PI / 2) ** 2, clear = clamp((dd - flat - fall - gap) / fade, 0, 1);
+    O[k] = Math.max(f * smooth3(clear), rim); }
+  return O;
+}
+// dark lines in the photo (mouth line, lid lines, the crease under a lip, nostril edges): Hessian ridge strength, 0..1
+function darkLines(grey, mask) {
+  const nx = NX, ny = NY, N = nx * ny, R = new Float64Array(N);
+  for (const sg of [1.2, 2.4, 4]) { const g = gauss(Float64Array.from(grey), nx, ny, sg), s2 = sg * sg;
+    for (let y = 1; y < ny - 1; y++) for (let x = 1; x < nx - 1; x++) { const k = y * nx + x;
+      const xx = g[k - 1] - 2 * g[k] + g[k + 1], yy = g[k - nx] - 2 * g[k] + g[k + nx], xy = (g[k + nx + 1] - g[k + nx - 1] - g[k - nx + 1] + g[k - nx - 1]) / 4;
+      const tr = (xx + yy) / 2, l1 = tr + Math.sqrt(((xx - yy) / 2) ** 2 + xy * xy), v = s2 * l1; if (v > R[k]) R[k] = v; } }
+  const vals = []; for (let k = 0; k < N; k++) if (mask[k] > 0.5) vals.push(R[k]);
+  const p = (vals.length ? pctl(vals, 99.3) : 1) || 1, O = new Float64Array(N);
+  for (let k = 0; k < N; k++) { const v = clamp(R[k] / p, 0, 1.3); O[k] = v < 0.15 ? 0 : Math.pow((v - 0.15) / 0.85, 1.2) * clamp(mask[k] * 2 - 0.6, 0, 1); }
+  return gauss(O, nx, ny, 0.8);
+}
+// dark holes near the nose (nostrils), a bowl for each, sized from the eye gap
+function darkHoles(grey, mask, e) {
+  const nx = NX, ny = NY, N = nx * ny, d = eyeGap(e), s = Math.max(2, 0.05 * d), g = Float64Array.from(grey), a = gauss(g, nx, ny, s), b = gauss(g, nx, ny, s * 2.2), O = new Float64Array(N);
+  const mx = (e.L.x + e.R.x) / 2, my = (e.L.y + e.R.y) / 2, vals = [];
+  for (let k = 0; k < N; k++) { const x = k % nx, y = (k / nx) | 0, inNose = Math.abs(x - mx) < 0.6 * d && y > my + 0.35 * d && y < my + 1.35 * d; O[k] = inNose && mask[k] > 0.5 ? Math.max(0, b[k] - a[k]) : 0; if (O[k] > 0) vals.push(O[k]); }
+  const p = (vals.length ? pctl(vals, 99.5) : 1) || 1; for (let k = 0; k < N; k++) O[k] = smooth3((O[k] / p - 0.35) / 0.5);
+  return gauss(O, nx, ny, 1);
+}
+// outlines where the depth jumps (jaw over chest, lip over chin, ear over cheek): the jump made crisper
+function depthEdges(D, mask) {
+  const nx = NX, ny = NY, N = nx * ny, a = gauss(D, nx, ny, 1.5), b = gauss(D, nx, ny, 6), E = new Float64Array(N), vals = [];
+  for (let k = 0; k < N; k++) { E[k] = (a[k] - b[k]) * clamp(mask[k] * 2 - 0.6, 0, 1); vals.push(Math.abs(E[k])); }
+  const p = pctl(vals, 99.5) || 1; for (let k = 0; k < N; k++) E[k] = clamp(E[k] / p, -1, 1);
+  return E;
+}
+// slow part, once per photo: depth (whole, then close-ups), stretch out, the base relief. rgba: the crop picture (cw x ch);
+// eyes in grid cells; run(x) -> depth (518 x 518); o: { detail, pet, tiles, unstretch, say }
+async function prepare(rgba, cw, ch, e, run, o = {}) {
+  const say = o.say || (() => {}), inp = inputs(rgba, cw, ch);
+  await say('read'); const dep = await run(inp.x);
+  let D = Float64Array.from(resize(dep, DSIZE, DSIZE, NX, NY, false)), grey = Float64Array.from(inp.grey), used = [];
+  if (o.tiles !== false && e) { const tiles = [];
+    for (const b of tileBoxes(e)) { await say('close', b.name); tiles.push(Object.assign({ dep: await run(tileInput(rgba, cw, ch, b)) }, b)); used.push(b.name); }
+    if (tiles.length) D = fuseTiles(D, tiles); }
+  if (o.unstretch !== false && e) [D, grey] = unstretch(D, e, [D, grey]);
+  const sc = await sculpt(null, grey, say, { detail: o.detail || 1, depGrid: D, th: o.pet ? 0.25 : 0.42 });
+  const H = o.pet ? await finishWhole(sc.H, say) : await finish(sc.H, say);
+  await say('find');
+  const lines = darkLines(grey, sc.mask), holes = e ? darkHoles(grey, sc.mask, e) : null, edges = depthEdges(D, sc.mask);
+  return { H, D, mask: sc.mask, grey, e, pet: !!o.pet, tiles: used, lines, holes, edges };
+}
+// fast part, again on every slider move. f: { lines, edges, marks, pupils } 0..1 each, edge: 'border' or 'plain'
+const LOOK = { person: { lines: 0.35, edges: 0.15, marks: 0, pupils: 0.5 }, pet: { lines: 0.6, edges: 0.5, marks: 0.6, pupils: 1 } };
+function features(b, f = {}) {
+  const nx = NX, ny = NY, N = nx * ny, F = Object.assign({}, b.pet ? LOOK.pet : LOOK.person, f); let H = Float64Array.from(b.H), found = null;
+  for (let k = 0; k < N; k++) if (H[k] > 0) H[k] = Math.max(0.02, H[k] - 0.28 * F.lines * b.lines[k] - (b.holes ? 0.45 * F.lines * b.holes[k] : 0) + 0.3 * F.edges * b.edges[k]);
+  if (F.marks > 0) H = lightPatches(H, b.grey, b.mask, 0.3 * F.marks);
+  if (F.pupils > 0 && b.e) { const p = pupils(H, b.grey, b.e, b.pet ? { deep: 0.24 * F.pupils, bead: 0.08 * F.pupils } : { rmax: 0.11, deep: 0.2 * F.pupils, bead: 0.06 * F.pupils }); H = p.H; found = p.found; }
+  if (f.edge === 'border') H = border(H, f.borderOpt || {});
+  H = slopeFix(H, nx, ny, 55, 30); const ins = inside(); for (let k = 0; k < N; k++) H[k] = clamp(H[k], 0, TOP) * ins[k];
+  return { H, eyes: found };
+}
+async function makeHeight(rgba, cw, ch, e, run, o = {}) { const b = await prepare(rgba, cw, ch, e, run, o); return Object.assign(features(b, o), { base: b, D: b.D, mask: b.mask }); }
 // ---------------------------------------------------------------- checks on the photo and on the result
 // stats of the crop: light, contrast, sharpness. Words for anything that will make a poor portrait.
 function photoNotes(grey, nx, ny, eyesPx) {
@@ -277,5 +450,5 @@ function toLayer(H, T) {
   return P;
 }
 
-G.MouldPortraitCore = { cropRGBA, NX, NY, PX, TOP, DSIZE, CROP, cropFor, eyesOf, cropEyes, toCrop, toPhoto, inside, resize, inputs, gauss, bilateral, slopeFix, poisson, sculpt, finish, photoNotes, subjectShare, toLayer, pctl, opening, closing };
+G.MouldPortraitCore = { cropRGBA, NX, NY, PX, TOP, DSIZE, CROP, cropFor, eyesOf, cropEyes, toCrop, toPhoto, inside, resize, inputs, gauss, bilateral, slopeFix, poisson, sculpt, finish, photoNotes, subjectShare, toLayer, pctl, opening, closing, tileBoxes, tileInput, fuseTiles, unstretch, finishWhole, lightPatches, pupils, border, makeHeight, prepare, features, darkLines, darkHoles, depthEdges, LOOK };
 })(typeof window !== 'undefined' ? window : globalThis);
