@@ -356,6 +356,29 @@ function stripeLines(H, b, amt) {   // the blaze's two edges: traced row by row 
       O[k] = Math.max(0.02, O[k] - 0.16 * amt * p.s * eye * Math.exp(-(((x - p.x) / 1.9) ** 2))); } }
   return O;
 }
+function otsu(vals) { let lo = Infinity, hi = -Infinity; for (const v of vals) { if (v < lo) lo = v; if (v > hi) hi = v; } const B = 64, hist = new Float64Array(B), w = (hi - lo) || 1;
+  for (const v of vals) hist[Math.min(B - 1, Math.floor((v - lo) / w * B))]++; let tot = vals.length, sum = 0; for (let i = 0; i < B; i++) sum += i * hist[i];
+  let wB = 0, sB = 0, best = -1, th = B / 2; for (let i = 0; i < B; i++) { wB += hist[i]; if (!wB) continue; const wF = tot - wB; if (!wF) break; sB += i * hist[i]; const v = wB * wF * (sB / wB - (sum - sB) / wF) ** 2; if (v > best) { best = v; th = i; } }
+  return lo + (th + 1) / B * w; }
+// the nose leather: the dark patch below the eyes, given a fine pebbled skin like a real dog's nose
+function noseSkin(H, b, amt) {
+  const nx = NX, ny = NY, N = nx * ny, e = b.e; if (!e || !b.grey) return H;
+  const d = eyeGap(e), mx = (e.L.x + e.R.x) / 2, my = (e.L.y + e.R.y) / 2;
+  const M = b.nose || (b.nose = (() => {
+    const g = gauss(b.grey, nx, ny, 1.5), x0 = Math.max(1, Math.round(mx - 0.4 * d)), x1 = Math.min(nx - 2, Math.round(mx + 0.4 * d)), y0 = Math.max(1, Math.round(my + 0.3 * d)), y1 = Math.min(ny - 2, Math.round(my + 1.2 * d));
+    let mn = 9, sx = 0, sy = 0; const vals = [];
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const v = g[y * nx + x]; vals.push(v); if (v < mn) { mn = v; sx = x; sy = y; } }
+    if (vals.length < 100) return null; const t = otsu(vals), M0 = new Float64Array(N), st = [sy * nx + sx]; M0[st[0]] = 1;
+    while (st.length) { const k = st.pop(), x = k % nx, y = (k - x) / nx; for (const q of [k - 1, k + 1, k - nx, k + nx]) { const qx = q % nx, qy = (q - qx) / nx;
+      if (qx < x0 || qx > x1 || qy < y0 || qy > y1 || M0[q] || g[q] > t || ((qx - mx) / (0.3 * d)) ** 2 + ((qy - sy + 0.05 * d) / (0.2 * d)) ** 2 > 1) continue; M0[q] = 1; st.push(q); } }
+    let n = 0; for (let k = 0; k < N; k++) n += M0[k]; if (n < 0.02 * d * d) return null;
+    const Mg = gauss(M0, nx, ny, 3); for (let k = 0; k < N; k++) Mg[k] = smooth3((Mg[k] - 0.5) / 0.4); return Mg; })());
+  if (!M) return H;
+  const P0 = new Float64Array(N); for (let k = 0; k < N; k++) { let h = (k * 2654435761) >>> 0; h ^= h >>> 15; h = Math.imul(h, 2246822519) >>> 0; h ^= h >>> 13; P0[k] = (h & 1023) / 1023 - 0.5; }
+  const a = gauss(P0, nx, ny, 1.4), c = gauss(P0, nx, ny, 3.5); let sd = 0; for (let k = 0; k < N; k++) { a[k] -= c[k]; sd += a[k] * a[k]; } sd = Math.sqrt(sd / N) || 1;
+  const O = Float64Array.from(H); for (let k = 0; k < N; k++) if (M[k] > 0.01 && H[k] > 0.05) O[k] = Math.max(0.02, H[k] + 0.035 * amt * M[k] * Math.max(-1.5, Math.min(1.5, a[k] / sd)));
+  return O;
+}
 // an almond round the eye (pointed corners, wider than tall): 1 on its edge, less inside. R: its half height
 function almond(X, Y, R) { X /= 1.55 * R; Y /= R; return (Math.abs(Y) + Math.sqrt(Y * Y + 4 * X * X)) / 2; }
 // pupils: a bowl with its deepest point low, and a small bead for the glint (top left, where the light comes from)
@@ -521,7 +544,7 @@ async function prepare(rgba, cw, ch, e, run, o = {}) {
   out.fine = fineOf(out); return out;
 }
 // fast part, again on every slider move. f: { lines, edges, marks, pupils } 0..1 each, edge: 'border' or 'plain'
-const LOOK = { person: { smooth: 0.3, lines: 0.35, edges: 0.15, marks: 0, pupils: 0.5, fur: 0.15 }, pet: { smooth: 0.85, lines: 0.6, edges: 0.5, marks: 0, pupils: 1, fur: 0.5, outline: 1, stripe: 1 } };
+const LOOK = { person: { smooth: 0.3, lines: 0.35, edges: 0.15, marks: 0, pupils: 0.5, fur: 0.15 }, pet: { smooth: 0.85, lines: 0.6, edges: 0.5, marks: 0, pupils: 1, fur: 0.5, outline: 1, stripe: 1, nose: 1 } };
 function features(b, f = {}) {
   const nx = NX, ny = NY, N = nx * ny, F = Object.assign({}, b.pet ? LOOK.pet : LOOK.person, f); let H = Float64Array.from(b.H), found = null;
   if (b.Hs && F.smooth > 0) for (let k = 0; k < N; k++) if (b.H[k] > 0) H[k] = Math.max(0, H[k] + F.smooth * (b.Hs[k] - H[k]));
@@ -533,6 +556,7 @@ function features(b, f = {}) {
     let p = pupils(H, b.grey, b.e, po); if (po.slit) { const t = Math.max(...p.found.map(f => f.tall)); if (t > 1.25) p = pupils(H, b.grey, b.e, { ...po, tallMin: t }); }   // both eyes alike: one slit pupil means both
     H = p.H; found = p.found; }
   if (F.stripe > 0) H = stripeLines(H, b, F.stripe);
+  if (F.nose > 0) H = noseSkin(H, b, F.nose);
   if (F.outline > 0 && b.D) { const sl = silhouette(b); for (let k = 0; k < N; k++) H[k] = H[k] * (1 - 0.3 * F.outline * (1 - sl[k])) + 0.22 * F.outline * sl[k]; }   // the whole head and ears stand up as one shape; behind it sinks
   if (b.inph) { let lo = 1; for (let k = 0; k < N; k++) lo = Math.min(lo, b.inph[k]);   // where the crop runs past the photo: no streaks, only a soft fade
     if (lo < 0.98) { const w = gauss(b.inph, nx, ny, 10), Hb = gauss(H, nx, ny, 14); for (let k = 0; k < N; k++) { const t = smooth3((w[k] - 0.2) / 0.75); H[k] = t * H[k] + (1 - t) * 0.9 * Hb[k]; } } }
