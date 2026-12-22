@@ -313,6 +313,8 @@ function lightPatches(H, grey, mask, up = 0.2, sat = null) {
   for (let k = 0; k < N; k++) O[k] = H[k] > 0 ? Math.max(0, H[k] + up * Ws[k] - 0.3 * up * smooth3((gr[k] / (gm || 1) - 0.25) / 0.5) * (1 - Ws[k])) : H[k];   // and a fine line along its edge, on the dark side
   return O;
 }
+// an almond round the eye (pointed corners, wider than tall): 1 on its edge, less inside. R: its half height
+function almond(X, Y, R) { X /= 1.55 * R; Y /= R; return (Math.abs(Y) + Math.sqrt(Y * Y + 4 * X * X)) / 2; }
 // pupils: a bowl with its deepest point low, and a small bead for the glint (top left, where the light comes from)
 function pupils(H, grey, e, o = {}) {
   const nx = NX, ny = NY, N = nx * ny, d = eyeGap(e), O = Float64Array.from(H), g = gauss(Float64Array.from(grey), nx, ny, 1), found = [];
@@ -324,20 +326,20 @@ function pupils(H, grey, e, o = {}) {
     for (let y = cy - R0; y <= cy + R0; y++) for (let x = cx - R0; x <= cx + R0; x++) { if (x < 0 || y < 0 || x >= nx || y >= ny) continue;
       if ((x - mx2) ** 2 + (y - my2) ** 2 < (0.22 * d) ** 2 && g[y * nx + x] < cut) { area++; ax += x; ay += y; } }
     const r = clamp(Math.sqrt(area / Math.PI), (o.rmin || 0.06) * d, (o.rmax || 0.16) * d), ux = area ? ax / area : mx2, uy = area ? ay / area : my2;
-    const deep = o.deep ?? 0.22, bead = o.bead ?? 0.07, ball = o.ball ?? 0, lid = o.lid ?? 0, sock = o.sock ?? 0, RB = 1.12 * r;
+    const deep = o.deep ?? 0.22, bead = o.bead ?? 0.07, ball = o.ball ?? 0, lid = o.lid ?? 0, sock = o.sock ?? 0, RB = (o.rb ?? 1.12) * r;
     if (o.calm) { const RC = 2.2 * r; for (let y = Math.floor(uy - RC - 2); y <= uy + RC + 2; y++) for (let x = Math.floor(ux - RC - 2); x <= ux + RC + 2; x++) {   // round the eye: the smooth relief, not the photo's rings
       if (x < 0 || y < 0 || x >= nx || y >= ny) continue; const k = y * nx + x; if (!(H[k] > 0)) continue;
       const q = Math.hypot(x - ux, (y - uy) * 1.2) / r, w = smooth3((RC / r - q) / 0.6); O[k] = O[k] + w * (o.calm[k] - O[k]) - sock * smooth3((2.4 - q) / 1.3); } }   // a soft socket round it
-    if (ball > 0) for (let y = Math.floor(uy - RB - 2); y <= uy + RB + 2; y++) for (let x = Math.floor(ux - RB - 2); x <= ux + RB + 2; x++) {   // the eyeball: a low round dome round the pupil
+    if (ball > 0) for (let y = Math.floor(uy - RB - 2); y <= uy + RB + 2; y++) for (let x = Math.floor(ux - 1.8 * RB - 2); x <= ux + 1.8 * RB + 2; x++) {   // the eyeball: a low round dome round the pupil
       if (x < 0 || y < 0 || x >= nx || y >= ny) continue; const k = y * nx + x; if (!(H[k] > 0)) continue;
-      const q = Math.hypot(x - ux, (y - uy) * 1.1) / RB; if (q < 1) O[k] += ball * Math.sqrt(1 - q * q) * smooth3((1 - q) / 0.25); }
-    if (lid > 0) for (let y = Math.floor(uy - RB - 2); y <= uy + RB + 2; y++) for (let x = Math.floor(ux - RB - 2); x <= ux + RB + 2; x++) {   // the lids: a fine almond groove round the eyeball
+      const q = almond(x - ux, y - uy, RB); if (q < 1) O[k] += ball * Math.sqrt(1 - q * q) * smooth3((1 - q) / 0.25); }
+    if (lid > 0) for (let y = Math.floor(uy - RB - 2); y <= uy + RB + 2; y++) for (let x = Math.floor(ux - 1.8 * RB - 2); x <= ux + 1.8 * RB + 2; x++) {   // the lids: a fine almond groove round the eyeball
       if (x < 0 || y < 0 || x >= nx || y >= ny) continue; const k = y * nx + x; if (!(H[k] > 0)) continue;
-      const q = Math.hypot((x - ux) / 1.15, (y - uy) / (y < uy ? 1.0 : 0.95)) / r, t = (q - 1) / 0.12, up = smooth3((uy + 0.35 * r - y) / (0.5 * r)); if (Math.abs(t) < 1) O[k] = Math.max(0, O[k] - lid * up * (1 - t * t) ** 2); }   // upper lid and the corners, open below
+      const q = almond(x - ux, y - uy, RB), t = (q - 1) / 0.12, up = 0.45 + 0.55 * smooth3((uy + 0.3 * r - y) / (0.5 * r)); if (Math.abs(t) < 1) O[k] = Math.max(0, O[k] - lid * up * (1 - t * t) ** 2); }   // lids: the upper one deeper
     const pr = (o.pupil ?? 1) * r;   // the pupil: a bowl with a steep wall, deepest point a quarter down
     for (let y = Math.floor(uy - r - 2); y <= uy + r + 2; y++) for (let x = Math.floor(ux - r - 2); x <= ux + r + 2; x++) {
       if (x < 0 || y < 0 || x >= nx || y >= ny) continue; const k = y * nx + x; if (!(H[k] > 0)) continue;
-      const q = Math.hypot(x - ux, (y - uy - 0.25 * pr) / 1.15) / pr, w = smooth3((1 - q) / (o.wall ?? 1));
+      const q = Math.hypot(x - ux, (y - uy - 0.25 * pr) / 1.15) / pr, w = o.round ? Math.sqrt(Math.max(0, 1 - q * q)) : smooth3((1 - q) / (o.wall ?? 1));
       const gl = Math.hypot(x - (ux - 0.3 * pr), y - (uy - 0.35 * pr)) / (0.22 * pr);
       O[k] = Math.max(0, O[k] - deep * w + bead * Math.max(0, 1 - gl * gl));
     }
@@ -376,9 +378,22 @@ function fineOf(b) {
   const m = b.near ? Float64Array.from(b.mask, (v, k) => v * b.near[k]) : b.mask, d = b.e ? eyeGap(b.e) : 0;
   for (let k = 0; k < N; k++) { O[k] = (a[k] - c[k]) * clamp(m[k] * 2 - 0.6, 0, 1); if (m[k] > 0.5) vals.push(Math.abs(O[k])); }
   const p = (vals.length ? pctl(vals, 98) : 1) || 1;
-  for (let k = 0; k < N; k++) { let v = clamp(O[k] / p, -1, 1); if (d) { const x = k % nx, y = (k / nx) | 0;
+  const gs = gauss(g, nx, ny, 2), jxx = new Float64Array(N), jyy = new Float64Array(N), jxy = new Float64Array(N);   // which way the fur runs (structure tensor)
+  for (let y = 1; y < ny - 1; y++) for (let x = 1; x < nx - 1; x++) { const k = y * nx + x, gx = gs[k + 1] - gs[k - 1], gy = gs[k + nx] - gs[k - nx]; jxx[k] = gx * gx; jyy[k] = gy * gy; jxy[k] = gx * gy; }
+  const Sxx = gauss(jxx, nx, ny, 5), Syy = gauss(jyy, nx, ny, 5), Sxy = gauss(jxy, nx, ny, 5), Ol = new Float64Array(N);
+  for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { const k = y * nx + x, th = 0.5 * Math.atan2(2 * Sxy[k], Sxx[k] - Syy[k]) + Math.PI / 2, cx = Math.cos(th), cy = Math.sin(th); let s = 0, w = 0;
+    for (let t = -5; t <= 5; t++) { const xx = Math.round(x + t * cx), yy = Math.round(y + t * cy); if (xx < 0 || yy < 0 || xx >= nx || yy >= ny) continue; const wt = 1 - Math.abs(t) / 6; s += wt * O[yy * nx + xx]; w += wt; }
+    Ol[k] = w ? s / w : 0; }
+  O.set(Ol); vals.length = 0; for (let k = 0; k < N; k++) if (m[k] > 0.5) vals.push(Math.abs(O[k])); const p2 = (vals.length ? pctl(vals, 98) : 1) || 1;
+  for (let k = 0; k < N; k++) { let v = clamp(O[k] / p2, -1, 1); if (d) { const x = k % nx, y = (k / nx) | 0;
       for (const q of [b.e.L, b.e.R]) v *= smooth3((Math.hypot(x - q.x, y - q.y) / (0.3 * d) - 1) / 0.5); } O[k] = v; }
   return O;
+}
+// pets: the photo's lines joined up and the faint bits dropped, so a mouth reads as one clean line, not a ragged scribble
+function cleanLines(b) {
+  if (!b.pet || true) return b.lines; if (b.lnC) return b.lnC; const g = gauss(b.lines, NX, NY, 1.2), O = new Float64Array(NX * NY); let m = 0;
+  for (const v of g) if (v > m) m = v; for (let k = 0; k < O.length; k++) O[k] = smooth3((g[k] / (m || 1) - 0.12) / 0.35);
+  return (b.lnC = O);
 }
 // where the photo's dark lines count in full: the muzzle and mouth (placed from the eyes); elsewhere they count less
 function linesZone(b) {
@@ -437,10 +452,10 @@ function features(b, f = {}) {
   const nx = NX, ny = NY, N = nx * ny, F = Object.assign({}, b.pet ? LOOK.pet : LOOK.person, f); let H = Float64Array.from(b.H), found = null;
   if (b.Hs && F.smooth > 0) for (let k = 0; k < N; k++) if (b.H[k] > 0) H[k] = Math.max(0, H[k] + F.smooth * (b.Hs[k] - H[k]));
   const calm = b.Hs ? Float64Array.from(b.Hs) : Float64Array.from(H);
-  const zone = linesZone(b); for (let k = 0; k < N; k++) if (b.H[k] > 0.05) H[k] = Math.max(0.02, H[k] - 0.28 * F.lines * b.lines[k] * zone[k] - (b.holes ? (b.pet ? 0.7 : 0.45) * F.lines * b.holes[k] : 0) + 0.3 * F.edges * b.edges[k]);
+  const zone = linesZone(b), ln = cleanLines(b); for (let k = 0; k < N; k++) if (b.H[k] > 0.05) H[k] = Math.max(0.02, H[k] - 0.28 * F.lines * ln[k] * zone[k] - (b.holes ? (b.pet ? 0.7 : 0.45) * F.lines * b.holes[k] : 0) + 0.3 * F.edges * b.edges[k]);
   if (F.fur > 0) { const fine = b.fine || (b.fine = fineOf(b)); for (let k = 0; k < N; k++) if (b.H[k] > 0.05) H[k] = Math.max(0.02, H[k] + 0.07 * F.fur * fine[k]); }
   if (F.marks > 0) H = lightPatches(H, b.grey, b.near ? Float64Array.from(b.mask, (v, k) => v * b.near[k]) : b.mask, 0.35 * F.marks, b.sat);
-  if (F.pupils > 0 && b.e) { const p = pupils(H, b.grey, b.e, b.pet ? { rmax: 0.1, pupil: 0.72, wall: 0.6, deep: 0.3 * F.pupils, bead: 0.09 * F.pupils, ball: 0.06 * F.pupils, lid: 0.08 * F.pupils, sock: 0.12 * F.pupils, calm } : { rmax: 0.11, deep: 0.2 * F.pupils, bead: 0.06 * F.pupils, ball: 0.06 * F.pupils, lid: 0.03 * F.pupils, calm: F.pupils > 0.3 ? calm : null }); H = p.H; found = p.found; }
+  if (F.pupils > 0 && b.e) { const p = pupils(H, b.grey, b.e, b.pet ? { rmax: 0.1, pupil: 0.55, round: true, rb: 0.95, deep: 0.28 * F.pupils, bead: 0.09 * F.pupils, ball: 0.14 * F.pupils, lid: 0.07 * F.pupils, sock: 0.08 * F.pupils, calm } : { rmax: 0.11, deep: 0.2 * F.pupils, bead: 0.06 * F.pupils, ball: 0.06 * F.pupils, lid: 0.03 * F.pupils, calm: F.pupils > 0.3 ? calm : null }); H = p.H; found = p.found; }
   if (f.edge === 'border') H = border(H, f.borderOpt || {});
   const kn = 0.82 * TOP, kw = TOP - kn;   // what rises past the top bends over softly (a hard cut left flat patches)
   for (let k = 0; k < N; k++) if (H[k] > kn) H[k] = kn + kw * Math.tanh((H[k] - kn) / kw);
