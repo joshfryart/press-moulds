@@ -307,7 +307,7 @@ function lightPatches(H, grey, mask, up = 0.2) {
   let wB = 0, sB = 0, best = -1, th = 32; for (let i = 0; i < 64; i++) { wB += hist[i]; if (!wB) continue; const wF = tot - wB; if (!wF) break; sB += i * hist[i];
     const mB = sB / wB, mF = (sum - sB) / wF, b = wB * wF * (mB - mF) ** 2; if (b > best) { best = b; th = i; } }
   const t = (th + 0.5) / 64, W = new Float64Array(N); for (let k = 0; k < N; k++) W[k] = smooth3((g[k] - t) / 0.08) * clamp(mask[k] * 2 - 0.5, 0, 1);
-  const Ws = gauss(W, nx, ny, 3), O = new Float64Array(N); for (let k = 0; k < N; k++) O[k] = H[k] > 0 ? H[k] + up * Ws[k] : H[k];
+  const Ws = gauss(W, nx, ny, 2), O = new Float64Array(N); for (let k = 0; k < N; k++) O[k] = H[k] > 0 ? H[k] + up * Ws[k] : H[k];
   return O;
 }
 // pupils: a bowl with its deepest point low, and a small bead for the glint (top left, where the light comes from)
@@ -321,7 +321,10 @@ function pupils(H, grey, e, o = {}) {
     for (let y = cy - R0; y <= cy + R0; y++) for (let x = cx - R0; x <= cx + R0; x++) { if (x < 0 || y < 0 || x >= nx || y >= ny) continue;
       if ((x - mx2) ** 2 + (y - my2) ** 2 < (0.22 * d) ** 2 && g[y * nx + x] < cut) { area++; ax += x; ay += y; } }
     const r = clamp(Math.sqrt(area / Math.PI), (o.rmin || 0.06) * d, (o.rmax || 0.16) * d), ux = area ? ax / area : mx2, uy = area ? ay / area : my2;
-    const deep = o.deep ?? 0.22, bead = o.bead ?? 0.07;
+    const deep = o.deep ?? 0.22, bead = o.bead ?? 0.07, ball = o.ball ?? 0, RB = 2 * r;
+    if (ball > 0) for (let y = Math.floor(uy - RB - 2); y <= uy + RB + 2; y++) for (let x = Math.floor(ux - RB - 2); x <= ux + RB + 2; x++) {   // the eyeball: a low round dome round the pupil
+      if (x < 0 || y < 0 || x >= nx || y >= ny) continue; const k = y * nx + x; if (!(H[k] > 0)) continue;
+      const q = Math.hypot(x - ux, (y - uy) * 1.1) / RB; if (q < 1) O[k] += ball * Math.sqrt(1 - q * q) * smooth3((1 - q) / 0.25); }
     for (let y = Math.floor(uy - r - 2); y <= uy + r + 2; y++) for (let x = Math.floor(ux - r - 2); x <= ux + r + 2; x++) {
       if (x < 0 || y < 0 || x >= nx || y >= ny) continue; const k = y * nx + x; if (!(H[k] > 0)) continue;
       const q = Math.hypot(x - ux, (y - uy - 0.25 * r) / 1.15) / r, w = smooth3(1 - q);                   // deepest point a quarter down
@@ -366,10 +369,20 @@ function darkHoles(grey, mask, e) {
 }
 // outlines where the depth jumps (jaw over chest, lip over chin, ear over cheek): the jump made crisper
 function depthEdges(D, mask) {
-  const nx = NX, ny = NY, N = nx * ny, a = gauss(D, nx, ny, 1.5), b = gauss(D, nx, ny, 6), E = new Float64Array(N), vals = [];
+  const nx = NX, ny = NY, N = nx * ny, a = gauss(D, nx, ny, 2.5), b = gauss(D, nx, ny, 8), E = new Float64Array(N), vals = [];
   for (let k = 0; k < N; k++) { E[k] = (a[k] - b[k]) * clamp(mask[k] * 2 - 0.6, 0, 1); vals.push(Math.abs(E[k])); }
-  const p = pctl(vals, 99.5) || 1; for (let k = 0; k < N; k++) E[k] = clamp(E[k] / p, -1, 1);
+  const p = pctl(vals, 99.5) || 1; for (let k = 0; k < N; k++) { const v = clamp(E[k] / p, -1, 1); E[k] = Math.max(0, v); }   // only the near side raised: cutting the far side left cracks and halos
   return E;
+}
+// how near each cell is, against the eyes: 1 on the face and what is as near, fading to 0 on the background (couch, wall)
+function nearOf(D, mask, e) {
+  const nx = NX, ny = NY, N = nx * ny, O = new Float64Array(N).fill(1); if (!e) return O;
+  const at = p => { const vs = []; for (let y = Math.round(p.y) - 6; y <= Math.round(p.y) + 6; y++) for (let x = Math.round(p.x) - 6; x <= Math.round(p.x) + 6; x++) if (x >= 0 && y >= 0 && x < nx && y < ny) vs.push(D[y * nx + x]); return vs.length ? pctl(vs, 50) : 1; };
+  const bg = []; for (let k = 0; k < N; k += 7) if (mask[k] < 0.3) bg.push(D[k]);
+  const de = (at(e.L) + at(e.R)) / 2, db = bg.length > 50 ? pctl(bg, 50) : 0, lo = db + 0.45 * (de - db), hi = db + 0.75 * (de - db);
+  if (!(de > db)) return O;
+  for (let k = 0; k < N; k++) O[k] = smooth3((D[k] - lo) / (hi - lo || 1));
+  return gauss(O, nx, ny, 3);
 }
 // slow part, once per photo: depth (whole, then close-ups), stretch out, the base relief. rgba: the crop picture (cw x ch);
 // eyes in grid cells; run(x) -> depth (518 x 518); o: { detail, pet, tiles, unstretch, say }
@@ -384,17 +397,22 @@ async function prepare(rgba, cw, ch, e, run, o = {}) {
   const sc = await sculpt(null, grey, say, { detail: o.detail || 1, depGrid: D, th: o.pet ? 0.25 : 0.42 });
   const H = o.pet ? await finishWhole(sc.H, say) : await finish(sc.H, say);
   await say('find');
-  const lines = darkLines(grey, sc.mask), holes = e ? darkHoles(grey, sc.mask, e) : null, edges = depthEdges(D, sc.mask);
-  return { H, D, mask: sc.mask, grey, e, pet: !!o.pet, tiles: used, lines, holes, edges };
+  const near = nearOf(D, sc.mask, e), m2 = Float64Array.from(sc.mask, (v, k) => v * near[k]);
+  const lines = darkLines(grey, m2), holes = e ? darkHoles(grey, m2, e) : null, edges = depthEdges(D, m2);
+  const Hs = bilateral(H, NX, NY, 0.08, 3);   // the same relief with the small lumps ironed out, edges kept: the Smooth slider blends to it
+  return { H, Hs, D, mask: sc.mask, near, grey, e, pet: !!o.pet, tiles: used, lines, holes, edges };
 }
 // fast part, again on every slider move. f: { lines, edges, marks, pupils } 0..1 each, edge: 'border' or 'plain'
-const LOOK = { person: { lines: 0.35, edges: 0.15, marks: 0, pupils: 0.5 }, pet: { lines: 0.6, edges: 0.5, marks: 0.6, pupils: 1 } };
+const LOOK = { person: { smooth: 0.3, lines: 0.35, edges: 0.15, marks: 0, pupils: 0.5 }, pet: { smooth: 0.7, lines: 0.6, edges: 0.5, marks: 0.6, pupils: 1 } };
 function features(b, f = {}) {
   const nx = NX, ny = NY, N = nx * ny, F = Object.assign({}, b.pet ? LOOK.pet : LOOK.person, f); let H = Float64Array.from(b.H), found = null;
-  for (let k = 0; k < N; k++) if (H[k] > 0) H[k] = Math.max(0.02, H[k] - 0.28 * F.lines * b.lines[k] - (b.holes ? 0.45 * F.lines * b.holes[k] : 0) + 0.3 * F.edges * b.edges[k]);
-  if (F.marks > 0) H = lightPatches(H, b.grey, b.mask, 0.3 * F.marks);
-  if (F.pupils > 0 && b.e) { const p = pupils(H, b.grey, b.e, b.pet ? { deep: 0.24 * F.pupils, bead: 0.08 * F.pupils } : { rmax: 0.11, deep: 0.2 * F.pupils, bead: 0.06 * F.pupils }); H = p.H; found = p.found; }
+  if (b.Hs && F.smooth > 0) for (let k = 0; k < N; k++) if (b.H[k] > 0) H[k] = Math.max(0, H[k] + F.smooth * (b.Hs[k] - H[k]));
+  for (let k = 0; k < N; k++) if (b.H[k] > 0.05) H[k] = Math.max(0.02, H[k] - 0.28 * F.lines * b.lines[k] - (b.holes ? 0.45 * F.lines * b.holes[k] : 0) + 0.3 * F.edges * b.edges[k]);
+  if (F.marks > 0) H = lightPatches(H, b.grey, b.near ? Float64Array.from(b.mask, (v, k) => v * b.near[k]) : b.mask, 0.3 * F.marks);
+  if (F.pupils > 0 && b.e) { const p = pupils(H, b.grey, b.e, b.pet ? { deep: 0.24 * F.pupils, bead: 0.08 * F.pupils, ball: 0.09 * F.pupils } : { rmax: 0.11, deep: 0.2 * F.pupils, bead: 0.06 * F.pupils, ball: 0.06 * F.pupils }); H = p.H; found = p.found; }
   if (f.edge === 'border') H = border(H, f.borderOpt || {});
+  const kn = 0.82 * TOP, kw = TOP - kn;   // what rises past the top bends over softly (a hard cut left flat patches)
+  for (let k = 0; k < N; k++) if (H[k] > kn) H[k] = kn + kw * Math.tanh((H[k] - kn) / kw);
   H = slopeFix(H, nx, ny, 55, 30); const ins = inside(); for (let k = 0; k < N; k++) H[k] = clamp(H[k], 0, TOP) * ins[k];
   return { H, eyes: found };
 }

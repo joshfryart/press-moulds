@@ -194,8 +194,8 @@ async function make() {
   } finally { if (my === job) { busy = false; render(); } }
 }
 // the fast part: the slider values on top of the slow part, then the clay picture
-const LOOKS = [['lines', 'Lines', 'Mouth, lid and nostril lines'], ['edges', 'Outlines', 'Jaw, lip and ear outlines'], ['marks', 'Light fur', 'Light patches of fur raised'], ['pupils', 'Pupils', 'Pupil bowls with a shine bead']];
-const autoLook = () => { const a = P.LOOK[subject]; return { lines: Math.round(a.lines * 100), edges: Math.round(a.edges * 100), marks: Math.round(a.marks * 100), pupils: Math.round(a.pupils * 100) }; };
+const LOOKS = [['smooth', 'Soften', 'Iron out small lumps'], ['lines', 'Lines', 'Mouth, lid and nostril lines'], ['edges', 'Outlines', 'Jaw, lip and ear outlines'], ['marks', 'Light fur', 'Light patches of fur raised'], ['pupils', 'Pupils', 'Pupil bowls with a shine bead']];
+const autoLook = () => { const a = P.LOOK[subject]; return { smooth: Math.round(a.smooth * 100), lines: Math.round(a.lines * 100), edges: Math.round(a.edges * 100), marks: Math.round(a.marks * 100), pupils: Math.round(a.pupils * 100) }; };
 function build() {
   if (!base) return; const v = look || autoLook(), f = { edge };
   for (const [k] of LOOKS) f[k] = v[k] / 100;
