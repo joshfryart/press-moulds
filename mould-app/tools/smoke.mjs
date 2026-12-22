@@ -493,7 +493,8 @@ if (!(await p.locator('#plateGh').count())) errs.push('plate has no Send to GitH
   // own eye mark: drag the L dot a little (the photo turns to fit), lean the head, pick More detail
   { const b = await p.locator('#portraitView').boundingBox(), ex = b.x + b.width * (0.5 - 0.5 / 5.11 * 32 / 28), ey = b.y + b.height * (0.5 - 0.28 / 5.11);
     await p.mouse.move(ex, ey); await p.mouse.down(); await p.mouse.move(ex + 4, ey + 12, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(200); }
-  await p.locator('#portraitTilt').fill('8'); await p.click('#portraitCard button[data-detail="1.4"]'); await p.waitForTimeout(300);
+  console.log('portrait tilt box:', await p.evaluate(() => { const t = document.querySelector('#portraitTilt'), r = t && t.getBoundingClientRect(); return t ? [document.querySelector('#portraitCard').className, r.width, r.height, getComputedStyle(t).display, getComputedStyle(t.parentNode).display].join(' ') : 'none'; }));
+  await p.evaluate(() => { const t = document.querySelector('#portraitTilt'); t.value = '8'; t.dispatchEvent(new Event('input', { bubbles: true })); }); await p.click('#portraitCard button[data-detail="1.4"]'); await p.waitForTimeout(300);
   const pst = await p.evaluate(() => [document.querySelector('#portraitFace').textContent, document.querySelector('#portraitTiltN').textContent, document.querySelector('#portraitCard button[data-detail="1.4"]').className]);
   console.log('portrait marks:', pst.join(' | ')); if (!/Eyes marked/.test(pst[0]) || pst[1] !== '8° right' || !/\bon\b/.test(pst[2])) errs.push('portrait eye mark, tilt or detail: ' + pst.join(' | '));
   await p.locator('#portraitCard').screenshot({ path: process.argv[3] + '/35b-portrait-marked.png' }).catch(() => {});
