@@ -3275,7 +3275,7 @@ function noseSkin(H, b, amt) {
     while (st.length) { const k = st.pop(), x = k % nx, y = (k - x) / nx; for (const q of [k - 1, k + 1, k - nx, k + nx]) { const qx = q % nx, qy = (q - qx) / nx;
       if (qx < x0 || qx > x1 || qy < y0 || qy > y1 || M0[q] || g[q] > t || ((qx - mx) / (0.3 * d)) ** 2 + ((qy - sy + 0.05 * d) / (0.2 * d)) ** 2 > 1) continue; M0[q] = 1; st.push(q); } }
     let n = 0; for (let k = 0; k < N; k++) n += M0[k]; if (n < 0.02 * d * d) return null;
-    const Mg = gauss(M0, nx, ny, 3); for (let k = 0; k < N; k++) Mg[k] = smooth3((Mg[k] - 0.5) / 0.4); return Mg; })());
+    const Mg = gauss(M0, nx, ny, 5); for (let k = 0; k < N; k++) { const x = k % nx, y = (k - x) / nx, el = ((x - mx) / (0.3 * d)) ** 2 + ((y - sy + 0.05 * d) / (0.2 * d)) ** 2; Mg[k] = smooth3((Mg[k] - 0.25) / 0.3) * smooth3((1 - el) / 0.3); } return Mg; })());
   if (!M) return H;
   const P0 = new Float64Array(N); for (let k = 0; k < N; k++) { let h = (k * 2654435761) >>> 0; h ^= h >>> 15; h = Math.imul(h, 2246822519) >>> 0; h ^= h >>> 13; P0[k] = (h & 1023) / 1023 - 0.5; }
   const a = gauss(P0, nx, ny, 1.4), c = gauss(P0, nx, ny, 3.5); let sd = 0; for (let k = 0; k < N; k++) { a[k] -= c[k]; sd += a[k] * a[k]; } sd = Math.sqrt(sd / N) || 1;
@@ -3447,7 +3447,7 @@ async function prepare(rgba, cw, ch, e, run, o = {}) {
   out.fine = fineOf(out); return out;
 }
 // fast part, again on every slider move. f: { lines, edges, marks, pupils } 0..1 each, edge: 'border' or 'plain'
-const LOOK = { person: { smooth: 0.3, lines: 0.35, edges: 0.15, marks: 0, pupils: 0.5, fur: 0.15 }, pet: { smooth: 0.85, lines: 0.6, edges: 0.5, marks: 0, pupils: 1, fur: 0.5, outline: 1, stripe: 1, nose: 1 } };
+const LOOK = { person: { smooth: 0.3, lines: 0.35, edges: 0.15, marks: 0, pupils: 0.5, fur: 0.15 }, pet: { smooth: 0.85, lines: 0.6, edges: 0.5, marks: 0, pupils: 1, fur: 0.5, outline: 1, stripe: 1, nose: 0 } };
 function features(b, f = {}) {
   const nx = NX, ny = NY, N = nx * ny, F = Object.assign({}, b.pet ? LOOK.pet : LOOK.person, f); let H = Float64Array.from(b.H), found = null;
   if (b.Hs && F.smooth > 0) for (let k = 0; k < N; k++) if (b.H[k] > 0) H[k] = Math.max(0, H[k] + F.smooth * (b.Hs[k] - H[k]));
