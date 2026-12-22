@@ -194,11 +194,11 @@ async function make() {
   } finally { if (my === job) { busy = false; render(); } }
 }
 // the fast part: the slider values on top of the slow part, then the clay picture
-const LOOKS = [['smooth', 'Soften', 'Iron out small lumps'], ['lines', 'Lines', 'Mouth, lid and nostril lines'], ['edges', 'Outlines', 'Jaw, lip and ear outlines'], ['marks', 'Light fur', 'Light patches of fur raised'], ['pupils', 'Pupils', 'Pupil bowls with a shine bead']];
-const autoLook = () => { const a = P.LOOK[subject]; return { smooth: Math.round(a.smooth * 100), lines: Math.round(a.lines * 100), edges: Math.round(a.edges * 100), marks: Math.round(a.marks * 100), pupils: Math.round(a.pupils * 100) }; };
+const LOOKS = [['smooth', 'Soften', 'Iron out small lumps'], ['lines', 'Lines', 'Mouth, lid and nostril lines'], ['edges', 'Outlines', 'Jaw, lip and ear outlines'], ['marks', 'Light fur', 'Light patches of fur raised'], ['fur', 'Texture', 'Fur and hair strands from the photo'], ['pupils', 'Pupils', 'Pupil bowls with a shine bead']];
+const autoLook = () => { const a = P.LOOK[subject], o = {}; for (const [k] of LOOKS) o[k] = Math.round((a[k] || 0) * 100); return o; };
 function build() {
   if (!base) return; const v = look || autoLook(), f = { edge };
-  for (const [k] of LOOKS) f[k] = v[k] / 100;
+  const a0 = autoLook(); for (const [k] of LOOKS) f[k] = (v[k] ?? a0[k]) / 100;
   const r = P.features(base, f), T = C.template({ ptype: 'pendant', top: 'full' }, P5), d = new C.Doc(T, AMP);
   d.L.name = 'Portrait'; d.L.p.set(P.toLayer(r.H, T)); d.L.a.fill(1); d.touch();
   result = { d, art: C.toArt(d, 'portrait' + Date.now()), notes: base.notes };
