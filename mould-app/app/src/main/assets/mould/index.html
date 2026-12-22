@@ -5754,7 +5754,7 @@ const I = {   // tool icons, 24 px line drawings like the rest of the app
   up: '<path d="M4 18h16"/><path d="M8 18c0-6 8-6 8 0"/><path d="M12 9V4M9.500 6.500L12 4l2.500 2.500"/>', down: '<path d="M4 8h4c0 7 8 7 8 0h4"/><path d="M12 4v7M9.500 8.500L12 11l2.500-2.500"/>',
   sym: '<path d="M12 3v18" stroke-dasharray="2 3"/><path d="M9 7l-6 10h6zM15 7l6 10h-6z"/>', layers: '<path d="M12 4l9 5-9 5-9-5z"/><path d="M3 13.500l9 5 9-5"/>', test: '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/>', gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   eye: '<path d="M2.500 12s3.500-6 9.500-6 9.500 6 9.500 6-3.500 6-9.500 6-9.500-6-9.500-6z"/><circle cx="12" cy="12" r="2.500"/>', shut: '<path d="M3 10s3.500 5 9 5 9-5 9-5M6 14l-1.500 2.500M12 15v3M18 14l1.500 2.500"/>',
-  more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>', back: '<path d="M15 5l-7 7 7 7"/>', check: '<path d="M5 12.500l4.500 4.500L19 7.500"/>',
+  okay: '<circle cx="12" cy="12" r="8.500"/><path d="M8.500 12.500l2.500 2.500 4.500-5"/>', more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>', back: '<path d="M15 5l-7 7 7 7"/>', check: '<path d="M5 12.500l4.500 4.500L19 7.500"/>',
 };
 Object.assign(I, { ramp: '<path d="M3 19h18V5z"/>', fx: '<path d="M12 4l9 5-9 5-9-5z"/><path d="M5 15l7 4 7-4M18 2v4M16 4h4"/>', drop: '<path d="M14 5l5 5M12.500 6.500l5 5M13 9l-7.500 7.500-1 3 3-1L15 11"/>', smooth: '<path d="M3 15c3-6 6-6 9 0s6 6 9 0" opacity=".45"/><path d="M4 9c5-2 11-2 16 0"/>', push: '<path d="M4 12h12"/><path d="M12 7l5 5-5 5"/><path d="M20.500 6v12"/>', grow: '<path d="M4 17c4 0 4-8 8-8s4 8 8 8"/><path d="M12 3v4M10 5h4"/>',
   text: '<path d="M5 7V5h14v2M12 5v14M9 19h6"/>', stamp: '<path d="M12 20S4 15 4 9.500A4 4 0 0 1 12 7a4 4 0 0 1 8 2.500C20 15 12 20 12 20z"/>', sbox: '<rect x="4" y="5" width="16" height="14" stroke-dasharray="3 3"/>', soval: '<ellipse cx="12" cy="12" rx="9" ry="7" stroke-dasharray="3 3"/>', lasso: '<path d="M6 16c-6-5 0-11 6-11s11 5 6 9-9 1-10 3 2 3 1 4" stroke-dasharray="3 2.500"/>', wand: '<path d="M4 20L14 10"/><path d="M17 3v4M15 5h4M20 10v3M18.500 11.500h3M10 4v2M9 5h2"/>', chev: '<path d="M6 9l6 6 6-6"/>' });
@@ -5764,7 +5764,7 @@ const css = el('style'); css.textContent = `
 #pen { position: fixed; inset: 0; z-index: 9; background: var(--bg); color: var(--ink); display: none; flex-direction: column; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 #pen.on { display: flex; }
 #pen .pbar { display: flex; align-items: center; gap: 6px; padding: 8px 10px; }
-#pen .pbar b { flex: 1; min-width: 0; font: var(--t-label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#pen .pbar b { flex: 1; min-width: 0; font: var(--t-label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #pen .pbar b small { display: block; font: var(--t-small); color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
 #pen .ib { width: 44px; height: 44px; border: 0; border-radius: 12px; background: none; color: var(--ink); display: grid; place-items: center; flex: none; }
 #pen .ib:disabled { opacity: .35; } #pen .ib:active { background: var(--surface-2); } #pen .ib.on { background: var(--pc); color: var(--on-pc); }
 #pen .use { border: 0; border-radius: 999px; min-height: 44px; padding: 0 16px; background: var(--primary); color: var(--on-primary); font: var(--t-label); flex: none; }
@@ -5772,17 +5772,18 @@ const css = el('style'); css.textContent = `
 #p-draw .mgrid, #p-draw .egrid { margin: 10px 0; } #p-draw .mtile { justify-items: center; text-align: center; } #p-draw .mtile canvas { width: 120px; height: 130px; } #p-draw .egrid { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; } #p-draw .etile { padding: 10px 4px 8px; } #p-draw .egrid .etile canvas { width: 64px; height: 74px; } #p-draw .etile small { font: var(--t-small); }
 #pen .stage { flex: 1; min-height: 0; position: relative; background: var(--stage); overflow: hidden; touch-action: none; }
 #pen .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
-#pen .say { position: absolute; left: 10px; top: 8px; right: 10px; color: var(--on-stage-muted); font: var(--t-small); pointer-events: none; text-shadow: 0 1px 2px #000; }
-#pen .side { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; justify-content: flex-end; gap: 6px; pointer-events: none; } #pen .side .ib { pointer-events: auto; }
+#pen .say { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 20px); color: var(--on-stage); background: color-mix(in srgb, var(--stage) 86%, transparent); border-radius: 12px; padding: 6px 12px; font: var(--t-small); text-align: center; text-wrap: balance; pointer-events: none; z-index: 1; } #pen .say:empty { display: none; }
+#pen .side { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; justify-content: center; gap: 6px; pointer-events: none; } #pen .side .ib { flex: 1 1 0; max-width: 64px; height: 50px; align-content: center; gap: 1px; padding: 0; } #pen .side small { font: var(--t-small); font-size: .66rem; line-height: 1.1; } #pen .side .ib { pointer-events: auto; }
 #pen .stage .ib { background: var(--stage-2); color: var(--on-stage); }
 #pen .tools { display: flex; overflow-x: auto; gap: 2px; padding: 4px 8px 2px; scrollbar-width: none; }
-#pen .tl { flex: 1 0 56px; min-height: 52px; border: 0; border-radius: 12px; background: none; color: var(--ink); display: grid; justify-items: center; align-content: center; gap: 1px; font: var(--t-small); font-size: .7rem; padding: 2px; }
+#pen .tools.cut { mask-image: linear-gradient(90deg, #000 calc(100% - 34px), transparent); -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 34px), transparent); } #pen .opts.cut { mask-image: linear-gradient(#000 calc(100% - 26px), transparent); -webkit-mask-image: linear-gradient(#000 calc(100% - 26px), transparent); }
+#pen .tl { flex: 1 0 47px; min-height: 52px; border: 0; border-radius: 12px; background: none; color: var(--ink); display: grid; justify-items: center; align-content: center; gap: 1px; font: var(--t-small); font-size: .7rem; padding: 2px 0; white-space: nowrap; }
 #pen .tl .ic { width: 22px; height: 22px; } #pen .tl.on { background: var(--pc); color: var(--on-pc); }
 #pen .groups { display: flex; border-top: 1px solid var(--outline-soft); padding: 4px 8px 0; gap: 4px; } #pen .groups button { flex: 1; min-height: 40px; border: 0; background: none; color: var(--muted); font: var(--t-label); border-bottom: 3px solid transparent; } #pen .groups .on { color: var(--ink); border-color: var(--primary); } #pen .groups .fold { flex: 0 0 44px; } #pen.shutp .fold .ic { transform: rotate(180deg); }
-#pen.shutp .tools, #pen.shutp .opts { display: none; } #pen .opts { height: min(290px, 33vh); overflow-y: auto; grid-auto-rows: max-content; align-content: start; } #pen .orow output.warn { color: var(--warn); font-weight: 700; } #pen .pats { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; } #pen .pats button { flex: 0 0 58px; border: 1px solid var(--outline); border-radius: 10px; background: var(--surface); color: var(--ink); font: var(--t-small); font-size: .625rem; padding: 3px 0; display: grid; justify-items: center; gap: 2px; } #pen .pats canvas { width: 46px; height: 30px; border-radius: 5px; } #pen .pats .on { background: var(--pc); border-color: var(--primary); color: var(--on-pc); }
-@media (orientation: landscape) and (max-height: 560px) { #pen.room { display: grid; grid-template-columns: minmax(0, 1fr) 330px; grid-template-rows: auto auto auto minmax(0, 1fr); } #pen.room > .pbar { grid-column: 1 / 3; } #pen.room > .stage { grid-column: 1; grid-row: 2 / 5; } #pen.room > .groups, #pen.room > .tools, #pen.room > .opts { grid-column: 2; } #pen.room > .opts { height: auto; min-height: 0; } #pen.room .side { flex-direction: column; } #pen.shutp.room { grid-template-columns: minmax(0, 1fr) 200px; } }
+#pen.shutp .opts { display: none; } #pen .opts { height: min(292px, 35vh); overflow-y: auto; grid-auto-rows: max-content; align-content: start; } #pen .orow output.warn { color: var(--warn); font-weight: 700; } #pen .pats { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; } #pen .pats button { flex: 0 0 58px; border: 1px solid var(--outline); border-radius: 10px; background: var(--surface); color: var(--ink); font: var(--t-small); font-size: .625rem; padding: 3px 0; display: grid; justify-items: center; gap: 2px; } #pen .pats canvas { width: 46px; height: 30px; border-radius: 5px; } #pen .pats .on { background: var(--pc); border-color: var(--primary); color: var(--on-pc); }
+@media (orientation: landscape) and (max-height: 560px) { #pen.room { display: grid; grid-template-columns: minmax(0, 1fr) 330px; grid-template-rows: auto auto auto minmax(0, 1fr); } #pen.room > .pbar { grid-column: 1 / 3; } #pen.room > .stage { grid-column: 1; grid-row: 2 / 5; } #pen.room > .groups, #pen.room > .tools, #pen.room > .opts { grid-column: 2; } #pen.room > .opts { height: auto; min-height: 0; } #pen.room .side { flex-direction: column; left: auto; top: 8px; justify-content: flex-start; } #pen.room .side .ib { flex: 0 1 44px; width: 44px; min-height: 0; } #pen.room .side small { display: none; } #pen.room .say { max-width: calc(100% - 130px); } #pen.shutp.room { grid-template-columns: minmax(0, 1fr) 200px; } }
 #pen .peek { position: absolute; inset: 0; z-index: 4; background: var(--stage); display: flex; flex-direction: column; } #pen .peek .pbar { background: var(--bg); padding: 8px 12px; } #pen .phold { flex: 1; min-height: 0; position: relative; } #pen .phold canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
-#pen .sheet.lays { max-height: 56%; } #pen .ib.bad { position: relative; } #pen .ib .cnt { position: absolute; right: 2px; top: 1px; font: 700 .66rem Bric; } #pen .orow .pk { width: 40px; min-height: 40px; flex: none; margin: 0 -6px; }
+#pen .sheet.lays { max-height: 56%; } #pen .ib.bad { position: relative; } #pen .ib .cnt { position: absolute; right: 3px; top: 3px; min-width: 17px; padding: 0 4px; border-radius: 9px; background: #221503; color: #ffd08a; font: 700 .72rem/17px Bric; text-align: center; box-sizing: border-box; } #pen .orow .pk { width: 40px; min-height: 40px; flex: none; margin: 0 -6px; }
 #pen .stamps canvas { width: 40px; height: 40px; } #pen .txt { flex: 1; min-height: 44px; min-width: 0; border: 1px solid var(--outline); border-radius: 10px; background: var(--surface); color: var(--ink); font: 600 1rem Bric; padding: 0 12px; user-select: text; -webkit-user-select: text; }
 #pen .opts { padding: 4px 12px 8px; display: grid; gap: 4px; }
 #pen .orow { display: flex; align-items: center; gap: 10px; min-height: 40px; }
@@ -5797,7 +5798,7 @@ const css = el('style'); css.textContent = `
 #pen .orow input[type=range] { height: 40px; }
 #pen .lrow { display: grid; grid-template-columns: 44px 48px 1fr 44px; align-items: center; gap: 6px; border: 1px solid var(--outline-soft); border-radius: 12px; padding: 3px; margin: 5px 0; background: var(--surface); width: 100%; color: var(--ink); text-align: left; } #pen .lrow.on { background: var(--pc); color: var(--on-pc); border-color: var(--primary); } #pen .lrow canvas { width: 44px; height: 48px; border-radius: 6px; } #pen .lrow span { font: var(--t-label); } #pen .lrow small { display: block; font: var(--t-small); opacity: .8; }
 #pen .lbl { margin: 10px 0 6px; }
-#p-draw .recent { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 10px -16px 0; padding: 0 16px; } #p-draw .recent > div { flex: 0 0 116px; position: relative; } #p-draw .recent .etile { width: 100%; height: 100%; align-content: start; } #p-draw .sect + .seg { margin-top: 10px; } #p-draw .recent .etile canvas { width: 84px; height: 84px; } #p-draw .recent .x { position: absolute; right: 0; top: 0; width: 44px; height: 44px; font-size: 20px; }
+#p-draw .recent { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 10px -16px 0; padding: 0 16px; } #p-draw .recent > div { flex: 0 0 116px; position: relative; } #p-draw .recent .etile { width: 100%; height: 100%; align-content: start; } #p-draw .sect + .seg { margin-top: 10px; } #p-draw .recent .etile canvas { width: 84px; height: 84px; } #p-draw .recent .now .etile { border-color: var(--primary); background: var(--pc); color: var(--on-pc); } #p-draw .recent .x { position: absolute; right: 0; top: 0; width: 44px; height: 44px; font-size: 20px; }
 #drawnCard, #p-draw .drawn { display: flex; gap: 12px; align-items: center; } #drawnCard[hidden] { display: none; } #drawnCard canvas, #p-draw .drawn canvas { width: 84px; height: 84px; flex: none; }
 `; document.head.append(css);
 
@@ -5810,7 +5811,7 @@ const GROUPS = [['draw', 'Draw', [['pen', 'Pen'], ['erase', 'Eraser'], ['fill', 
   ['sculpt', 'Sculpt', [['smooth', 'Smooth'], ['push', 'Push'], ['grow', 'Build up'], ['fx', 'Whole layer'], ['erase', 'Eraser']]],
   ['select', 'Select', [['sbox', 'Box'], ['soval', 'Circle'], ['lasso', 'Lasso'], ['wand', 'Same height'], ['hand', 'View']]],
   ['add', 'Add', [['stamp', 'Shapes'], ['text', 'Words']]]];
-const SCULPT = ['smooth', 'push', 'grow'], SELECT = ['sbox', 'soval', 'lasso', 'wand'];
+const SCULPT = ['smooth', 'push', 'grow'], SELECT = ['sbox', 'soval', 'lasso', 'wand'], NEEDS = [...SELECT, 'fx', 'stamp', 'text'];     // no use without their options
 
 let ants = null, antSel = null;
 function shell() {
@@ -5832,8 +5833,7 @@ function home() {
   shell(); const box = $('#p-draw'); box.replaceChildren(); if (root.classList.contains('room')) return;
   const cur = UI.state(); if (!pickType) pickType = cur.ptype === 'ear6' ? 'ear6' : 'pendant';
   const hd = el('div', 'phead'); hd.append(el('h2', '', 'Draw'), el('span', 'muted', 'Pen or finger')); box.append(hd);
-  if (cur.art) { const c = el('div', 'card drawn'); card(c, cur.art, 'On the design now', 'Keep drawing', 'penKeep'); box.append(c); }
-  const rec = el('div'); box.append(rec); recent(rec);
+  const now = el('div'), rec = el('div'); box.append(now, rec); recent(rec, cur.art).then(there => { if (cur.art && !there && now.isConnected) { const c = el('div', 'card drawn'); card(c, cur.art, 'On the design now', 'Keep drawing', 'penKeep'); now.append(c); } });
   box.append(el('div', 'sect', 'Start a new one'));
   const seg = el('div', 'seg n2'); seg.setAttribute('role', 'tablist'); for (const [v, t] of [['pendant', 'Pendant'], ['ear6', 'Earring']]) { const on = pickType === v, q = el('button', on ? 'on' : ''); q.innerHTML = '<svg class="ic"><use href="#i-check"/></svg>' + t; q.setAttribute('role', 'tab'); q.setAttribute('aria-selected', on); q.dataset.blank = v; q.onclick = () => { const y = window.scrollY; pickType = v; home(); window.scrollTo(0, y); }; seg.append(q); } box.append(seg);
   const pend = pickType === 'pendant', grid = el('div', pend ? 'mgrid' : 'egrid'); box.append(grid);
@@ -5846,50 +5846,57 @@ function card(host, art, title, label, id) {
   host.replaceChildren(); if (!art) return; const cv = el('canvas'); cv.width = cv.height = 168; const im = cv.getContext('2d').createImageData(168, 168); im.data.set(C.thumb(art, 168, P5)); cv.getContext('2d').putImageData(im, 0, 0);
   const d = el('div'), b = el('button', 'chip', label); d.append(el('h2', '', title), b); d.firstChild.style.margin = '0 0 8px'; b.id = id; b.onclick = () => { const s = UI.state(); if (s.art) openArt(s.art, s.amp_mm); }; host.append(cv, d);
 }
-function start(st) { const T = C.template(st, P5), s = UI.state(); doc = new C.Doc(T, T.ear ? 0.5 : clamp(s.amp_mm || 0.6, 0.3, 0.8)); artId = newId(); usedTail = null; used = true; seenRev = -1; room(); }
+function start(st) { const T = C.template(st, P5), s = UI.state(); doc = new C.Doc(T, T.ear ? 0.5 : clamp(s.amp_mm || 0.6, 0.3, 0.8)); artId = newId(); usedTail = null; used = true; newer = false; seenRev = -1; room(); }
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5), tailOf = a => a.data.length + a.data.slice(-24);
 async function openArt(art, amp) {      // with its layers when this phone still has them and they are the same drawing; else as one layer
   let rec = null; try { rec = await store('readonly', s => s.get(art.id)); } catch (e) {}
   if (rec && rec.tail === tailOf(art)) { openRec(rec, amp); return; }
-  doc = C.fromArt(art, C.template(art.on, P5), amp); artId = newId(); usedTail = null; used = true; room();
+  doc = C.fromArt(art, C.template(art.on, P5), amp); artId = newId(); usedTail = null; used = true; newer = false; room();
 }
-async function openRec(rec, amp) { let d; try { d = C.unpack(await C.swell(rec), P5); } catch (e) { UI.toast('This drawing could not be opened'); return; } if (amp > 0) d.amp = Math.min(amp, d.T.amax); doc = d; artId = rec.id; usedTail = rec.tail; used = true; room(); }
-async function recent(box) {
-  let L = []; try { L = await store('readonly', s => s.getAll()); } catch (e) { return; } if (!L.length || !box.isConnected) return; L.sort((a, b) => b.when - a.when);
+async function openRec(rec, amp) { let d; try { d = C.unpack(await C.swell(rec), P5); } catch (e) { UI.toast('This drawing could not be opened'); return; } if (amp > 0) d.amp = Math.min(amp, d.T.amax); doc = d; artId = rec.id; usedTail = rec.tail; used = true; newer = !!rec.newer; room(); }
+async function recent(box, art) {       // true when the drawing on the design is one of them
+  let L = [], there = false; try { L = await store('readonly', s => s.getAll()); } catch (e) { return false; } if (!L.length || !box.isConnected) return false; L.sort((a, b) => b.when - a.when);
+  const isNow = r => !!art && r.id === art.id && r.tail === tailOf(art); L.sort((a, b) => isNow(b) - isNow(a));
   box.append(el('div', 'sect', 'Your drawings')); const g = el('div', 'recent row'); box.append(g);
-  for (const r of L) { const d = el('div'), b = el('button', 'etile'), cv = el('canvas'), x = el('button', 'x', '×'); cv.width = cv.height = 152; if (r.thumb) cv.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(r.thumb), 152, 152), 0, 0); b.append(cv, el('small', '', r.name)); b.dataset.rec = r.id; b.onclick = () => openRec(r); x.setAttribute('aria-label', 'Delete this drawing'); x.onclick = () => ask('Delete this drawing?', [['Delete it', async () => { try { await store('readwrite', s => s.delete(r.id)); mirror.delete(r.id); } catch (e) {} pick(); }, 1], ['Keep it', () => {}]]); d.append(b, x); g.append(d); }
+  for (const r of L) { const d = el('div'), b = el('button', 'etile'), cv = el('canvas'), x = el('button', 'x', '×'); cv.width = cv.height = 152; if (r.thumb) cv.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(r.thumb), 152, 152), 0, 0); const on = isNow(r); b.append(cv, el('small', '', on ? (r.newer ? 'Changed since used' : 'On the design') : r.name)); b.dataset.rec = r.id; if (on) { there = true; d.className = 'now'; b.id = 'penKeep'; b.setAttribute('aria-label', r.name + (r.newer ? ', changed since it went on the design' : ', on the design') + '. Keep drawing'); } b.onclick = () => on ? openArt(art, UI.state().amp_mm) : openRec(r); x.setAttribute('aria-label', 'Delete this drawing'); x.onclick = () => ask('Delete this drawing?', [['Delete it', async () => { try { await store('readwrite', s => s.delete(r.id)); mirror.delete(r.id); } catch (e) {} pick(); }, 1], ['Keep it', () => {}]]); d.append(b, x); g.append(d); }
+  return there;
 }
 
 // ---------------------------------------------------------------- step 2: the drawing room
-function room() { guide = null; gmove = false;
+function room() { guide = null; gmove = place = pickH = false; spots = null;
   shell(); root.className = 'on room'; root.replaceChildren(); ui = {};
   const bar = el('div', 'pbar'), ib = (n, label, fn) => { const b = el('button', 'ib'); b.innerHTML = icon(n); b.setAttribute('aria-label', label); b.onclick = fn; return b; };
   const back = ib('back', 'Back', leave); back.id = 'penBack'; ui.undo = ib('undo', 'Undo', () => { undo(1); }); ui.redo = ib('redo', 'Redo', () => { undo(-1); });
   ui.undo.id = 'penUndo'; ui.redo.id = 'penRedo'; const use = el('button', 'use', 'Use it'); use.id = 'penUse'; use.onclick = useIt;
-  bar.append(back, el('b', '', doc.T.name), ui.undo, ui.redo, use);
+  const nm = doc.T.name.split(', '), ttl = el('b', '', nm[0]); if (nm[1]) ttl.append(el('small', '', nm[1][0].toUpperCase() + nm[1].slice(1)));
+  bar.append(back, ttl, ui.undo, ui.redo, use);
   const stage = ui.stage = el('div', 'stage'); ui.cv = el('canvas'); ui.ov = el('canvas'); ui.say = el('div', 'say'); const side = el('div', 'side');
-  ui.sym = ib('sym', 'Symmetry', symSheet); ui.lay = ib('layers', 'Layers', laySheet); ui.chk = ib('test', 'Check thin spots', chkSheet); ui.set = ib('gear', 'Pen settings', setSheet); const pk = ib('eye', 'See it pressed in 3D', peek); pk.id = 'penPeek'; side.append(pk, ui.sym, ui.lay, ui.chk, ui.set, ib('fit', 'Fit to screen', () => { fitView(); draw(); })); ui.side = side;
+  ui.sym = ib('sym', 'Mirror', symSheet); ui.lay = ib('layers', 'Layers', laySheet); ui.chk = ib('okay', 'Check thin spots', () => { if (ui.showSpots && !ui.sheet) { ui.showSpots = false; draw(); return; } chkSheet(); }); ui.set = ib('gear', 'Pen setup', setSheet); const pk = ib('eye', 'See it pressed in 3D', peek); pk.id = 'penPeek'; const ft = ib('fit', 'Fit to screen', () => { fitView(); draw(); }); for (const [b, t] of [[pk, '3D'], [ui.sym, 'Mirror'], [ui.lay, 'Layers'], [ui.chk, 'Check'], [ui.set, 'Setup'], [ft, 'Fit']]) { b.append(el('small', '', t)); side.append(b); } ui.side = side;
   ui.sym.id = 'penSym'; ui.lay.id = 'penLay'; ui.chk.id = 'penChk'; ui.set.id = 'penSet'; ui.sym.classList.toggle('on', doc.sym.mode !== 'none'); stage.append(ui.cv, ui.ov, ui.say, side);
-  ui.tools = el('div', 'tools'); ui.opts = el('div', 'opts'); ui.groups = el('div', 'groups'); ui.root2 = root; root.append(bar, stage, ui.groups, ui.tools, ui.opts);
+  ui.tools = el('div', 'tools'); ui.opts = el('div', 'opts'); ui.opts.onscroll = ui.tools.onscroll = cues; ui.groups = el('div', 'groups'); ui.root2 = root; root.append(bar, stage, ui.groups, ui.tools, ui.opts);
   if (!GROUPS.some(g => g[0] === SET.group && g[2].some(q => q[0] === SET.tool))) { SET.group = 'draw'; SET.tool = 'pen'; }
   pic = el('canvas'); pic.width = doc.w; pic.height = doc.h; pctx = pic.getContext('2d'); doc.touch();
-  toolRow(); optRow(); bind(stage); requestAnimationFrame(() => { size(); fitView(); ping(); say('This is the clay. Raise stands up, lower sinks in. Two fingers move and zoom.'); });
+  toolRow(); optRow(); bind(stage); if (G.ResizeObserver) new ResizeObserver(() => { if (ui.stage !== stage || !ui.r || act || pinch || !view.fit || typing()) return; const r = stage.getBoundingClientRect(); if (Math.abs(r.height - ui.r.height) < 1 && Math.abs(r.width - ui.r.width) < 1) return; size(); fitView(); draw(); }).observe(stage);
+  requestAnimationFrame(() => { size(); fitView(); ping(); say('This is the clay. Raise stands up, lower sinks in. Two fingers move and zoom.'); say.intro = true; clearTimeout(chkT); chkT = setTimeout(autoCheck, 500); });
 }
-function undo(d) { shut(); if (act) { stop(true); ping(); return null; } let n; if (doc.fl) { n = 'piece'; doc.land(false); } else n = d > 0 ? doc.undo() : doc.redo(); used = false; optRow(); ping(); return n; }
+function undo(d) { shut(); if (act) { stop(true); ping(); return null; } let n; if (doc.fl) { n = 'piece'; doc.land(false); } else { n = d > 0 ? doc.undo() : doc.redo(); used = false; } optRow(); ping(); return n; }
 function toolRow() {
   const t = ui.tools; t.replaceChildren(); ui.groups.replaceChildren(); ui.root2.classList.toggle('shutp', !SET.open);
-  for (const [id, name, list] of GROUPS) { const b = el('button', SET.group === id ? 'on' : '', name); b.dataset.g = id; b.onclick = () => { settle(); SET.group = id; if (!list.some(q => q[0] === SET.tool)) SET.tool = list[0][0]; SET.open = true; saveSet(); toolRow(); optRow(); draw(); }; ui.groups.append(b); }
+  for (const [id, name, list] of GROUPS) { const b = el('button', SET.group === id ? 'on' : '', name); b.dataset.g = id; b.onclick = () => { settle(); SET.group = id; if (!list.some(q => q[0] === SET.tool)) SET.tool = list[0][0]; const was = SET.open; if (NEEDS.includes(SET.tool)) SET.open = true; saveSet(); toolRow(); optRow(); if (was !== SET.open) reflow(); draw(); }; ui.groups.append(b); }
   const c = el('button', 'fold'); c.innerHTML = icon('chev'); c.setAttribute('aria-label', SET.open ? 'Hide the options' : 'Show the options'); c.onclick = () => { SET.open = !SET.open; saveSet(); toolRow(); reflow(); }; ui.groups.append(c);
-  for (const [id, name] of GROUPS.find(g => g[0] === SET.group)[2]) { const b = el('button', 'tl' + (SET.tool === id ? ' on' : '')); b.innerHTML = icon(id); b.append(name); b.dataset.t = id; b.onclick = () => { settle(); SET.tool = id; if (!SET.open) { SET.open = true; reflow(); } saveSet(); toolRow(); optRow(); draw(); }; t.append(b); }
+  for (const [id, name] of GROUPS.find(g => g[0] === SET.group)[2]) { const b = el('button', 'tl' + (SET.tool === id ? ' on' : '')); b.innerHTML = icon(id); b.append(name); b.dataset.t = id; b.setAttribute('aria-pressed', SET.tool === id); b.onclick = () => { settle(); const again = SET.tool === id; SET.tool = id; if (!SET.open && (again || NEEDS.includes(id))) { SET.open = true; reflow(); } saveSet(); toolRow(); optRow(); draw(); }; t.append(b); }
 }
-function reflow() { requestAnimationFrame(() => { if (!doc || !ui.stage) return; size(); fitView(); draw(); }); }
+// the panel opened or closed: a view you zoomed keeps its middle, else fit again
+function reflow() { requestAnimationFrame(() => { if (!doc || !ui.stage) return; const o = ui.r, v = view, own = !v.fit; size(); if (own && o) view = { k: v.k, x: v.x + (ui.r.width - o.width) / 2, y: v.y + (ui.r.height - o.height) / 2 }; else fitView(); cues(); draw(); }); }
+// fade the edge where more tools or options are waiting
+function cues() { const t = ui.tools, o = ui.opts; if (!t || !o) return; t.classList.toggle('cut', t.scrollWidth - t.clientWidth - t.scrollLeft > 6); o.classList.toggle('cut', o.scrollHeight - o.clientHeight - o.scrollTop > 6); }
 function range(host, label, key, lo, hi, step, fmt, on) { const r = el('div', 'orow'), l = el('label', '', label), i = el('input'), o = el('output'); i.type = 'range'; i.min = lo; i.max = hi; i.step = step; i.value = SET[key]; i.setAttribute('aria-label', label); i.dataset.k = key; const show = () => { o.textContent = fmt(SET[key]); }; show();
-  i.oninput = () => { SET[key] = +i.value; show(); saveSet(); if (on) on(); }; r.append(l, i, o); host.append(r); return r; }
+  i.oninput = () => { SET[key] = +i.value; show(); saveSet(); if (on) on(); if (doc && ['size', 'esize', 'ssize'].includes(key)) { demo = SET[key]; clearTimeout(range.h); range.h = setTimeout(() => { demo = 0; if (doc) draw(); }, 900); draw(); } }; r.append(l, i, o); host.append(r); return r; }
 function sideSeg(o) {
   const r = el('div', 'orow'), seg = el('div', 'seg n2'); r.append(seg); for (const [v, name, ic] of [[1, 'Raise', 'up'], [-1, 'Lower', 'down']]) { const b = el('button', SET.side === v ? 'on' : ''); b.innerHTML = icon(ic); b.append(name); b.dataset.side = v; b.onclick = () => { SET.side = v; saveSet(); optRow(); }; seg.append(b); } o.append(r);
 }
 function optRow() {
-  const o = ui.opts, t = SET.tool; o.replaceChildren();
+  const o = ui.opts, t = SET.tool; o.replaceChildren(); requestAnimationFrame(cues);
   if (gmove && guide) { guideOpts(o); return; }
   if (doc.fl) { pieceOpts(o); return; }
   if (t === 'stamp' || t === 'text') { addOpts(o, t); return; }
@@ -5932,8 +5939,8 @@ const FONTS = [['Bagel', 'Round'], ['Bric', 'Bold'], ['CardInter', 'Clean'], ['s
 let edgeSrc = null;     // what the loose piece was made from, so its edge can change while it is loose
 function srcOf(cv) { const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data, a = new Uint8Array(cv.width * cv.height); for (let k = 0; k < a.length; k++) a[k] = d[4 * k + 3]; const E = SET.edge; return C.shapeSrc(a, cv.width, cv.height, E, 0.9 / PX / 1, P5.edt); }
 function addPiece(cv, name) {
-  if (blocked()) return; settle(); edgeSrc = cv; const T = doc.T, room_ = T.ear ? 0.42 : 0.4, s = Math.min(1, T.w * (name === 'Words' ? 0.72 : room_) / cv.width);
-  doc.lift(srcOf(cv), { name, sym: doc.sym.mode !== 'none', s, k: level(), y: doc.h * (T.ear ? 0.62 : 0.55) }); if (doc.sym.mode === 'none') fitIn(); used = false; optRow(); draw(); say('Drag it. Use the round handle to size and turn it.');
+  if (blocked()) return; settle(); edgeSrc = cv; const T = doc.T, room_ = T.ear ? 0.36 : 0.28, s = Math.min(1, T.w * (name === 'Words' ? (T.ear ? 0.62 : 0.72) : room_) / cv.width);
+  doc.lift(srcOf(cv), { name, sym: doc.sym.mode !== 'none', s, k: level(), y: doc.h * (T.ear ? 0.62 : 0.55) }); if (doc.sym.mode === 'none') fitIn(); optRow(); draw(); say('Drag it. Use the round handle to size and turn it.');
 }
 function fitIn() { const F = doc.fl, ok = () => [[-1, -0.6], [1, -0.6], [-1, 0.6], [1, 0.6]].every(([a, b]) => { const i = Math.floor(F.x + a * F.src.w * F.s / 2), j = Math.floor(F.y + b * F.src.h * F.s / 2); return i > 0 && j > 0 && i < doc.w && j < doc.h && doc.T.live[j * doc.w + i] > 0.5; }); for (let n = 0; n < 20 && !ok(); n++) F.s *= 0.95; doc.place(); }
 const blocked = () => { const L = doc.L; if (!L.lock && L.vis) return false; say(L.lock ? 'This layer is locked.' : 'This layer is hidden.'); return true; };
@@ -5941,18 +5948,19 @@ const edgeRow = (o, on) => chipsRow(o, [['dome', 'Rounded'], ['flat', 'Flat'], [
 function addOpts(o, t) {
   sideSeg(o); edgeRow(o);
   if (t === 'stamp') { const c = el('div', 'pats stamps'); for (const n of Object.keys(STAMPS)) { const b = el('button', ''), cv = stampAlpha(n, 60), g = cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = getComputedStyle(root).getPropertyValue('--ink'); g.fillRect(0, 0, 60, 60); b.append(cv, n); b.dataset.stamp = n; b.onclick = () => addPiece(stampAlpha(n, 260), n); c.append(b); } o.append(c); return; }
-  const r = el('div', 'orow'), i = el('input', 'txt'), b = el('button', 'use', 'Add'); i.value = SET.words; i.placeholder = 'Type a word'; i.maxLength = 24; i.id = 'penWords'; b.id = 'penAddWords'; i.oninput = () => { SET.words = i.value; saveSet(); }; b.onclick = async () => { const w = i.value.trim(); if (!w) return; i.blur(); const f = `700 170px ${SET.font}`; try { await document.fonts.load(f, w); } catch (e) {} const cv = el('canvas'), g = cv.getContext('2d'); const sp = { Bagel: 20, Bric: 22, CardInter: 24, serif: 24 }[SET.font] + 'px'; g.font = f; g.letterSpacing = sp; const m = g.measureText(w); cv.width = Math.ceil(m.width + 40); cv.height = 230; g.font = f; g.letterSpacing = sp; g.textBaseline = 'middle'; g.fillText(w, 20, 118); if (doc) addPiece(cv, 'Words'); }; r.append(i, b);
+  const r = el('div', 'orow'), i = el('input', 'txt'), b = el('button', 'use', 'Add'); i.value = SET.words; i.placeholder = 'Type a word'; i.maxLength = 24; i.id = 'penWords'; b.id = 'penAddWords'; i.oninput = () => { SET.words = i.value; saveSet(); }; i.onblur = () => reflow(); b.onclick = async () => { const w = i.value.trim(); if (!w) return; i.blur(); const f = `700 170px ${SET.font}`; try { await document.fonts.load(f, w); } catch (e) {} const cv = el('canvas'), g = cv.getContext('2d'); const sp = { Bagel: 20, Bric: 22, CardInter: 24, serif: 24 }[SET.font] + 'px'; g.font = f; g.letterSpacing = sp; const m = g.measureText(w); cv.width = Math.ceil(m.width + 40); cv.height = 230; g.font = f; g.letterSpacing = sp; g.textBaseline = 'middle'; g.fillText(w, 20, 118); if (doc) addPiece(cv, 'Words'); }; r.append(i, b);
   o.prepend(r); chipsRow(o, FONTS, () => SET.font, v => { SET.font = v; saveSet(); });
 }
 function pieceOpts(o) {
+  ui.undo.disabled = false;       // undo takes a loose piece away, also on an empty blank
   const F = doc.fl, r = el('div', 'chips'), b = (t, fn, cls) => { const q = el('button', cls || 'chip', t); q.onclick = fn; r.append(q); return q; }, go = () => { doc.place(); draw(); };
-  b('Set it down', () => { settle(); }, 'use').id = 'penLand'; b('Cancel', () => { doc.land(false); optRow(); ping(); }); b('Flip', () => { F.flip *= -1; go(); }); b('Set and copy', () => { const n = Object.assign({}, F); doc.land(true); doc.lift(n.src, { name: 'Copy', sym: n.sym, s: n.s, r: n.r, k: n.k, flip: n.flip, x: n.x + 30, y: n.y + 30 }); optRow(); ping(); }); o.append(r);
+  b('Set it down', () => { settle(); }, 'use').id = 'penLand'; b('Cancel', () => { doc.land(false); optRow(); ping(); }); b('Flip', () => { F.flip *= -1; go(); }); b('Set and copy', () => { const n = Object.assign({}, F); doc.land(true); used = false; doc.lift(n.src, { name: 'Copy', sym: n.sym, s: n.s, r: n.r, k: n.k, flip: n.flip, x: n.x + 30, y: n.y + 30 }); optRow(); ping(); }); o.append(r);
   const sl = (label, lo, hi, st, get, set, fmt) => { const q = el('div', 'orow'), i = el('input'), u = el('output', '', fmt(get())); i.type = 'range'; i.min = lo; i.max = hi; i.step = st; i.value = get(); i.setAttribute('aria-label', label); i.oninput = () => { set(+i.value); u.textContent = fmt(+i.value); go(); }; q.append(el('label', '', label), i, u); o.append(q); };
   sl('Size', 2, 40, 0.2, () => F.src.w * F.s * PX, v => { F.s = v / PX / F.src.w; }, v => v.toFixed(1) + ' mm'); sl('Turn', -180, 180, 1, () => Math.round(F.r * 180 / Math.PI), v => { F.r = v * Math.PI / 180; }, v => v + '°');
   if (F.name !== 'Move' && F.name !== 'Copy') sl('Height', -100, 100, 5, () => Math.round(F.k * 100), v => { F.k = v / 100; }, v => (v / 100 * doc.amp).toFixed(2) + ' mm');
   if (edgeSrc && F.name !== 'Move' && F.name !== 'Copy') edgeRow(o, () => { F.src = srcOf(edgeSrc); go(); });
 }
-function settle() { say(''); gmove = pickH = false; if (act) stop(false); if (doc && doc.fl) { doc.land(true); used = false; edgeSrc = null; if (ui.opts) optRow(); ping(); } }
+function settle() { say(''); gmove = pickH = place = false; if (act) stop(false); if (doc && doc.fl) { doc.land(true); used = false; edgeSrc = null; if (ui.opts) optRow(); ping(); } }
 function selOpts(o) {
   chipsRow(o, [['set', 'New'], ['add', 'Add to it'], ['sub', 'Take away']], () => SET.how, v => { SET.how = v; saveSet(); });
   const has = !!doc.sel, r = el('div', 'chips'), b = (t, fn, id) => { const q = el('button', 'chip', t); q.disabled = !has; q.onclick = fn; if (id) q.id = id; r.append(q); return q; };
@@ -5970,9 +5978,9 @@ let seenRev = 0, dbp = null, saveT = 0, chkT = 0;
 const idb = () => dbp || (dbp = new Promise((ok, no) => { const r = indexedDB.open('mould-pen', 1); r.onupgradeneeded = () => r.result.createObjectStore('docs', { keyPath: 'id' }); r.onsuccess = () => ok(r.result); r.onerror = () => { dbp = null; no(r.error); }; }));
 const store = async (mode, fn) => { const db = await idb(); return new Promise((ok, no) => { const t = db.transaction('docs', mode), q = fn(t.objectStore('docs')); t.oncomplete = () => ok(q && q.result); t.onerror = t.onabort = () => no(t.error || new Error('not saved')); }); };
 const KEEP = 24;
-let usedTail = null, saveFail = false;
+let usedTail = null, saveFail = false, newer = false;       // newer: drawn on since it was put on the design
 async function keep(d, id) {
-  if (d.empty()) return; const art = C.toArt(d, id), rec = Object.assign(await C.squeeze(C.pack(d)), { id, when: Date.now(), name: d.T.name, tail: usedTail, thumb: C.thumb(art, 152, P5) });
+  if (d.empty()) return; const art = C.toArt(d, id), tail = usedTail, nw = newer = newer || !used, rec = Object.assign(await C.squeeze(C.pack(d)), { id, when: Date.now(), name: d.T.name, tail, newer: nw, thumb: C.thumb(art, 152, P5) });
   try { await store('readwrite', s => s.put(rec)); saveFail = false; mirror.set(id, light(rec)); if (window.MouldLib && MouldLib.autoSoon) MouldLib.autoSoon(); const all = await store('readonly', s => s.getAllKeys()); if (all.length > KEEP) await tidy(); } catch (e) { if (!saveFail) say('This drawing could not be saved on the phone. Tap Use it to keep it.', 8000); saveFail = true; }
 }
 async function tidy() { const L = []; const db = await idb(); await new Promise(ok => { const r = db.transaction('docs').objectStore('docs').openCursor(); r.onsuccess = () => { const c = r.result; if (c) { L.push([c.value.when, c.key]); c.continue(); } else ok(); }; r.onerror = ok; }); L.sort((a, b) => b[0] - a[0]); for (const [, k] of L.slice(KEEP)) { await store('readwrite', s => s.delete(k)); mirror.delete(k); } }
@@ -5981,17 +5989,18 @@ const mirror = new Map(), light = r => { const o = Object.assign({}, r); delete 
 store('readonly', s => s.getAll()).then(L => { for (const r of L) if (!mirror.has(r.id)) mirror.set(r.id, light(r)); }).catch(() => {});
 async function bring(L) {         // drawings out of a backup: same drawing, the newer one wins
   let n = 0; for (const r of Array.isArray(L) ? L.slice(0, 60) : []) { try { if (!r || typeof r.id !== 'string') continue; const have = mirror.get(r.id); if (have && have.when >= r.when) continue; const d = C.unpack(await C.swell(r), P5), art = C.toArt(d, r.id);
-    const rec = { v: 1, st: d.T.st, amp: d.amp, cur: d.cur, sym: d.sym, w: d.w, h: d.h, layers: r.layers, id: r.id, when: +r.when || Date.now(), name: d.T.name, tail: r.tail || null, thumb: C.thumb(art, 152, P5) }; await store('readwrite', s => s.put(rec)); mirror.set(r.id, light(rec)); n++; } catch (e) {} } await tidy(); return n;
+    const rec = { v: 1, st: d.T.st, amp: d.amp, cur: d.cur, sym: d.sym, w: d.w, h: d.h, layers: r.layers, id: r.id, when: +r.when || Date.now(), name: d.T.name, tail: r.tail || null, newer: !!r.newer, thumb: C.thumb(art, 152, P5) }; await store('readwrite', s => s.put(rec)); mirror.set(r.id, light(rec)); n++; } catch (e) {} } await tidy(); return n;
 }
 function later() { clearTimeout(saveT); saveT = setTimeout(() => { if (doc && act) return later(); flush(); }, 900); clearTimeout(chkT); chkT = setTimeout(autoCheck, 1300); }
-function flush() { clearTimeout(saveT); saveT = 0; return doc ? keep(doc, artId) : Promise.resolve(); }
+function flush() { clearTimeout(saveT); saveT = 0; return saving = doc ? keep(doc, artId) : Promise.resolve(); }
+let saving = null;
 document.addEventListener('visibilitychange', () => { if (document.hidden && doc && saveT) flush(); });
 
 // ---------------------------------------------------------------- sheets: symmetry, layers, check, settings
 function sheet(title) { shut(); const s = ui.sheet = el('div', 'sheet'), r = el('div', 'pbar'), x = el('button', 'chip', 'Done'); r.style.padding = '0'; r.append(el('b', '', title), x); x.onclick = shut; s.append(r); root.append(s); return s; }
 function chipsRow(host, list, get, set) { const c = el('div', 'chips'); const go = () => { c.replaceChildren(); for (const [v, t] of list) { const b = el('button', 'chip' + (get() === v ? ' on' : ''), t); b.dataset.v = v; b.onclick = () => { set(v); go(); }; c.append(b); } }; go(); host.append(c); return c; }
 function symSheet() { settle();
-  const s = sheet('Symmetry'), after = () => { ui.sym.classList.toggle('on', doc.sym.mode !== 'none'); draw(); };
+  const s = sheet('Mirror'), after = () => { ui.sym.classList.toggle('on', doc.sym.mode !== 'none'); draw(); };
   chipsRow(s, [['none', 'Off'], ['lr', 'Left and right'], ['tb', 'Up and down'], ['quad', '4 way'], ['radial', 'Turn around'], ['mandala', 'Mandala']], () => doc.sym.mode, v => { doc.sym.mode = v; if (v === 'radial' || v === 'mandala') { if (doc.sym.y == null && !doc.T.ear) doc.sym.y = (doc.T.y1 - (doc.T.st.top === 'band' ? -1.5 : 1)) / PX; } after(); more(); });
   const box = el('div'); s.append(box); const more = () => { box.replaceChildren(); if (doc.sym.mode === 'radial' || doc.sym.mode === 'mandala') { box.append(el('div', 'lbl', 'How many')); chipsRow(box, [3, 4, 5, 6, 8, 10, 12, 16].map(n => [n, String(n)]), () => doc.sym.n, v => { doc.sym.n = v; after(); }); }
     if (doc.sym.mode !== 'none') { const b = el('button', 'chip', 'Move the centre'); b.style.marginTop = '10px'; b.onclick = () => { shut(); place = true; say('Tap where the centre goes.'); }; const c = el('button', 'chip', 'Centre again'); c.onclick = () => { doc.sym.x = doc.sym.y = null; after(); }; const r = el('div', 'chips'); r.append(b, c); box.append(r); } }; more();
@@ -6034,7 +6043,7 @@ function guideOpts(o) {
 const nextName = () => { let n = doc.layers.length + 1; while (doc.layers.some(l => l.name === 'Layer ' + n)) n++; return 'Layer ' + n; };
 const rule = () => ({ d: P5.RELEASE.d, t: P5.RELEASE.t });
 let spots = null;
-function autoCheck() { if (!doc) return; if (act) { chkT = setTimeout(autoCheck, 800); return; } const q = rule(); spots = C.check(doc, q.d, q.t); ui.chk.classList.toggle('bad', !!spots.spots.length); { let c = ui.chk.querySelector('.cnt'); if (!c) ui.chk.append(c = el('span', 'cnt')); c.textContent = spots.spots.length || ''; ui.chk.setAttribute('aria-label', spots.spots.length ? spots.spots.length + ' thin spots' : 'Check thin spots'); } if (ui.showSpots) draw(); }
+function autoCheck() { if (!doc) return; if (act) { chkT = setTimeout(autoCheck, 800); return; } const q = rule(); spots = C.check(doc, q.d, q.t); ui.chk.classList.toggle('bad', !!spots.spots.length); { let c = ui.chk.querySelector('.cnt'); if (!c) ui.chk.append(c = el('span', 'cnt')); c.textContent = spots.spots.length || ''; ui.chk.setAttribute('aria-label', spots.spots.length ? spots.spots.length + ' thin spots' : 'Check thin spots'); } { const ic = ui.chk.querySelector('.ic'), bad = !!spots.spots.length; if (ic.dataset.bad !== String(bad)) { ic.innerHTML = I[bad ? 'test' : 'okay']; ic.dataset.bad = bad; } } if (ui.showSpots) { if (!spots.spots.length && !ui.sheet) { ui.showSpots = false; say('All red spots are fixed.'); } draw(); } }
 function chkSheet() { settle();
   autoCheck(); const s = sheet('Will it print and press?'); ui.showSpots = true; draw(); const n = spots.spots.length; s.classList.add('chk');
   if (!n) s.append(el('p', 'hint', 'Yes. No line is too thin and no gap is too narrow for the resin and the clay.'));
@@ -6050,7 +6059,7 @@ async function peek() {
   const go = () => { t.textContent = which === 'clay' ? 'Pressed clay' : 'Mould insert, it reads backwards'; pv.set(...m[which]); pv.draw(); }; chipsRow(foot, [['clay', 'Clay'], ['insert', 'Mould insert']], () => which, v => { which = v; go(); }); foot.append(el('p', 'hint', 'Drag to turn. Two fingers zoom.')); go();
 }
 function setSheet() {
-  const s = sheet('Pen settings'); s.append(el('div', 'lbl', 'Pressing harder changes')); chipsRow(s, [['size', 'Width'], ['height', 'Height'], ['both', 'Both'], ['off', 'Nothing']], () => SET.press, v => { SET.press = v; saveSet(); });
+  const s = sheet('Pen setup'); s.append(el('div', 'lbl', 'Pressing harder changes')); chipsRow(s, [['size', 'Width'], ['height', 'Height'], ['both', 'Both'], ['off', 'Nothing']], () => SET.press, v => { SET.press = v; saveSet(); });
   s.append(el('div', 'lbl', 'Pen feel')); chipsRow(s, [['light', 'Light hand'], ['normal', 'Normal'], ['firm', 'Firm hand']], () => SET.feel, v => { SET.feel = v; saveSet(); });
   range(s, 'Steady', 'steady', 0, 90, 5, v => v + '%');
   s.append(el('div', 'lbl', 'Fingers')); chipsRow(s, [['auto', 'Draw until a pen is used'], ['on', 'Always draw'], ['off', 'Never draw']], () => SET.finger, v => { SET.finger = v; saveSet(); });
@@ -6063,8 +6072,9 @@ function setSheet() {
 // --- view
 const dpr = () => Math.min(window.devicePixelRatio || 1, 2.5);
 function size() { if (!ui.stage) return; const r = ui.stage.getBoundingClientRect(), d = dpr(); for (const c of [ui.cv, ui.ov]) { c.width = Math.round(r.width * d); c.height = Math.round(r.height * d); } ui.r = r; }
-function fitView() { const r = ui.r, wide = r.width > r.height, b = wide ? 8 : 56, k = Math.max(0.05, Math.min((r.width - (wide ? 130 : 20)) / doc.w, (r.height - b - 16) / doc.h)); view = { k, x: (r.width - doc.w * k) / 2, y: (r.height - b - doc.h * k) / 2 }; }
-window.addEventListener('resize', () => { if (!doc || !root || !root.classList.contains('on') || !ui.stage) return; if (act) stop(false); fingers.clear(); pinch = null; const w = ui.r && ui.r.width; size(); if (!w || Math.abs(w - ui.r.width) > 1) fitView(); draw(); });     // the keyboard only changes the height: the view stays put
+const typing = () => !!document.activeElement && document.activeElement.id === 'penWords';
+function fitView() { if (!doc || !ui.r) return; const r = ui.r, wide = matchMedia('(orientation: landscape) and (max-height: 560px)').matches, b = wide ? 8 : 60, k = Math.max(0.05, Math.min((r.width - (wide ? 130 : 20)) / doc.w, (r.height - b - 16) / doc.h)); view = { k, x: (r.width - doc.w * k) / 2, y: (r.height - b - doc.h * k) / 2, fit: true }; }
+window.addEventListener('resize', () => { if (!doc || !root || !root.classList.contains('on') || !ui.stage) return; if (act) stop(false); fingers.clear(); pinch = null; const w = ui.r && ui.r.width; size(); if (!w || Math.abs(w - ui.r.width) > 1 || (view.fit && !typing())) fitView(); cues(); draw(); });     // the keyboard only changes the height: the view stays put
 const toDoc = (x, y) => [(x - ui.r.left - view.x) / view.k, (y - ui.r.top - view.y) / view.k];
 function draw() { if (!raf) raf = requestAnimationFrame(paint); }
 function paint() {
@@ -6076,7 +6086,7 @@ function paint() {
   if (guide && guide.op > 0) { const G = guide; g.save(); if (!gmove) { const P = doc.T.P; g.beginPath(); P.forEach(([x, y], i) => { const X = (x - doc.T.x0) / PX, Y = (doc.T.y1 - y) / PX; i ? g.lineTo(X, Y) : g.moveTo(X, Y); }); g.closePath(); g.clip(); } g.globalAlpha = G.op; g.imageSmoothingEnabled = true; g.translate(G.x, G.y); g.rotate(G.r); g.scale(G.s, G.s); g.drawImage(G.cv, -G.cv.width / 2, -G.cv.height / 2); g.restore(); }
   overlay();
 }
-let hover = null;
+let hover = null, demo = 0;
 function overlay() {
   const g = ui.ov.getContext('2d'), d = dpr(); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, ui.ov.width, ui.ov.height); g.setTransform(d, 0, 0, d, 0, 0);
   const X = x => view.x + x * view.k, Y = y => view.y + y * view.k;
@@ -6087,6 +6097,7 @@ function overlay() {
     g.save(); g.translate(view.x, view.y); g.scale(view.k, view.k); g.lineWidth = 2 / view.k; g.strokeStyle = '#000'; g.stroke(ants); g.lineWidth = 1.6 / view.k; g.setLineDash([5 / view.k, 5 / view.k]); g.strokeStyle = '#fff'; g.stroke(ants); g.restore(); }
   if (act && act.path && act.path.length > 1) { g.beginPath(); act.path.forEach(([x, y], i) => i ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y))); g.closePath(); g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.6)'; g.stroke(); g.setLineDash([5, 5]); g.lineWidth = 1.5; g.strokeStyle = '#fff'; g.stroke(); g.setLineDash([]); }
   if (doc.fl) { const F = doc.fl, a = F.src.w * F.s / 2 * view.k, b = F.src.h * F.s / 2 * view.k, h = handle(); g.save(); g.translate(X(F.x), Y(F.y)); g.rotate(F.r); g.setLineDash([6, 5]); g.lineWidth = 1.5; g.strokeStyle = '#fff'; g.strokeRect(-a, -b, 2 * a, 2 * b); g.restore(); g.beginPath(); g.arc(h[0], h[1], 14, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 3; g.strokeStyle = '#2D6A46'; g.stroke(); return; }
+  if (demo) { const R = demo / 2 / PX * view.k; g.beginPath(); g.arc(X(doc.w / 2), Y(doc.h * 0.55), R, 0, 7); g.fillStyle = 'rgba(255,255,255,.28)'; g.fill(); g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.5)'; g.stroke(); g.lineWidth = 1.5; g.strokeStyle = '#fff'; g.stroke(); return; }
   if (hover && SCULPT.includes(SET.tool)) { g.beginPath(); g.arc(hover[0] - ui.r.left, hover[1] - ui.r.top, SET.ssize / 2 / PX * view.k, 0, 7); g.lineWidth = 1.5; g.strokeStyle = '#fff'; g.stroke(); }
   if (hover && ['pen', 'erase', 'line', 'rect', 'oval'].includes(SET.tool)) { const R = (SET.tool === 'erase' ? SET.esize : SET.size) / 2 / PX * view.k; g.beginPath(); g.arc(hover[0] - ui.r.left, hover[1] - ui.r.top, Math.max(R, 2), 0, 7); g.lineWidth = 2.5; g.strokeStyle = 'rgba(0,0,0,.5)'; g.stroke(); g.lineWidth = 1.2; g.strokeStyle = '#fff'; g.stroke(); }
 }
@@ -6103,21 +6114,23 @@ function bind(st) {
 }
 function zoom(cx, cy, f) { const k = clamp(view.k * f, 0.15, 14), x = cx - ui.r.left, y = cy - ui.r.top; f = k / view.k; view = { k, x: x - (x - view.x) * f, y: y - (y - view.y) * f }; draw(); }
 function down(e) {
-  if (e.target.closest('button')) return; e.preventDefault(); if (ui.sheet) shut(); ui.r = ui.stage.getBoundingClientRect();
+  if (e.target.closest('button')) return; e.preventDefault(); ui.r = ui.stage.getBoundingClientRect();
+  if (ui.sheet) { shut(); closedT = e.timeStamp; if (isPen(e)) lastPen = e.timeStamp; else if (e.pointerType === 'touch') fingers.set(e.pointerId, [e.clientX, e.clientY]); return; }       // this touch only closes the sheet
   try { ui.stage.setPointerCapture(e.pointerId); } catch (x) {}
+  demo = 0; if (say.intro) { say.intro = false; say(''); }
   if (isPen(e)) {
     if (!penSeen) { penSeen = SET.penSeen = true; saveSet(); if (SET.finger === 'auto') say('Pen found. Your hand can rest on the screen now. Two fingers move and zoom.'); }
     lastPen = e.timeStamp;
-    if (pinch) { if (e.timeStamp - pinch.t0 < 400) view = pinch.v0; pinch = null; } fingers.clear();       // a resting palm is not a pinch
+    if (pinch) { if (e.timeStamp - pinch.t0 < 400) { view = pinch.v0; const F = gmove && guide ? guide : doc.fl; if (pinch.F0 && F) { Object.assign(F, pinch.F0); if (F !== guide) doc.place(); } } pinch = null; } fingers.clear();       // a resting palm is not a pinch
     if (act && act.id !== e.pointerId) stop(act.touch);                                                    // the pen wins over a palm mark
     go(e); return;
   }
   if (e.pointerType === 'touch') {
     if ((act && !act.touch) || (penSeen && e.timeStamp - lastPen < 500)) return;                           // hand resting while the pen works
-    fingers.set(e.pointerId, [e.clientX, e.clientY]); if (Math.max(e.width || 0, e.height || 0) > 45) palmT = e.timeStamp;
+    fingers.set(e.pointerId, [e.clientX, e.clientY]); if (Math.max(e.width || 0, e.height || 0) > 45) { palmT = e.timeStamp; if (penSeen && doc.fl) { fingers.delete(e.pointerId); return; } }     // a palm never moves a loose piece
     if (fingers.size === 2) { if (act) stop(e.timeStamp - act.t0 < 350); const [a, b] = [...fingers.values()]; pinch = { t0: e.timeStamp, v0: Object.assign({}, view), d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], n: 2, moved: 0 }; return; }
     if (fingers.size > 2) { if (pinch) pinch.n = fingers.size; return; }
-    if (!fingerDraws() && SET.tool !== 'hand' && !gmove) return;
+    if (!fingerDraws() && SET.tool !== 'hand' && !gmove && !doc.fl) return;
   }
   if (!act) go(e);
 }
@@ -6131,7 +6144,7 @@ function go(e) {
   if (pickH) { pickH = false; act = null; const k = Math.floor(y) * doc.w + Math.floor(x), v = x >= 0 && y >= 0 && x < doc.w && y < doc.h && doc.T.live[k] > 0 ? doc.H[k] : 0; if (Math.abs(v) < 0.04) say('That spot is flat.'); else { SET.side = v > 0 ? 1 : -1; SET.height = clamp(Math.round(Math.abs(v) * 20) * 5, 10, 100); saveSet(); optRow(); say('Took ' + (SET.height / 100 * doc.amp).toFixed(2) + ' mm, ' + (v > 0 ? 'raised.' : 'lowered.')); } draw(); return; }
   if (gmove && guide) { act.tool = 'guide'; act.F0 = { x: guide.x, y: guide.y }; return; }
   if (tool === 'hand') return;
-  if (doc.fl) { const F = doc.fl, h = handle(), near = Math.hypot(e.clientX - ui.r.left - h[0], e.clientY - ui.r.top - h[1]) < 30; act.tool = 'piece'; act.how = near ? 'turn' : 'move'; act.F0 = { x: F.x, y: F.y, s: F.s, r: F.r, d: Math.hypot(x - F.x, y - F.y) || 1, a: Math.atan2(y - F.y, x - F.x) }; return; }
+  if (doc.fl) { const F = doc.fl, h = handle(), dh = Math.hypot(e.clientX - ui.r.left - h[0], e.clientY - ui.r.top - h[1]), near = dh < 30 && dh < Math.hypot(x - F.x, y - F.y) * view.k; act.tool = 'piece'; act.how = near ? 'turn' : 'move'; act.F0 = { x: F.x, y: F.y, s: F.s, r: F.r, d: Math.hypot(x - F.x, y - F.y) || 1, a: Math.atan2(y - F.y, x - F.x) }; return; }
   if (SELECT.includes(tool)) { if (tool === 'wand') { const m = doc.region(Math.floor(x), Math.floor(y), 0.3); act = null; if (m) { doc.select(m, SET.how); optRow(); ping(); } else say('Tap on the clay.'); return; } act.path = [[x, y]]; return; }
   if (tool === 'fx') { act = null; say('Tap a choice below.'); return; }
   if (tool === 'stamp' || tool === 'text') { act = null; say(tool === 'text' ? 'Type a word below, then tap Add.' : 'Tap a shape below.'); return; }
@@ -6145,6 +6158,14 @@ const handle = () => { const F = doc.fl, a = F.src.w * F.s / 2, b = F.src.h * F.
 const brush = erase => ({ tip: erase ? C.TIPS[0] : C.TIPS.find(t => t.id === SET.tip) || C.TIPS[0], erase, pat: erase ? null : patFn() });
 const level = () => SET.side * SET.height / 100;
 function dab(x, y, f) { const er = act.tool === 'erase', r = (er ? SET.esize : SET.size) / 2 / PX; doc.to(x, y, er ? r : r * wide(f), level() * tall(f)); }
+// a fast pen gives points far apart: round the corners between them through the middle of each step
+function curve(x, y, f) {
+  const a = act.c || [act.x0, act.y0, f], m = act.m || a, n = [(a[0] + x) / 2, (a[1] + y) / 2, (a[2] + f) / 2], r = (act.tool === 'erase' ? SET.esize : SET.size) / 2 / PX, len = Math.hypot(a[0] - m[0], a[1] - m[1]) + Math.hypot(n[0] - a[0], n[1] - a[1]);
+  if ((a[0] - m[0]) * (n[0] - a[0]) + (a[1] - m[1]) * (n[1] - a[1]) < 0) { dab(a[0], a[1], a[2]); dab(n[0], n[1], n[2]); act.c = [x, y, f]; act.m = n; return; }       // a sharp turn back keeps its point
+  const turn = Math.abs((a[0] - m[0]) * (n[1] - a[1]) - (a[1] - m[1]) * (n[0] - a[0])) / (len || 1), k = turn < 0.15 ? 1 : clamp(Math.ceil(len / Math.max(4, r * 0.5)), 1, 10);
+  for (let i = 1; i <= k; i++) { const t = i / k, u = 1 - t; dab(u * u * m[0] + 2 * u * t * a[0] + t * t * n[0], u * u * m[1] + 2 * u * t * a[1] + t * t * n[1], u * u * m[2] + 2 * u * t * a[2] + t * t * n[2]); }
+  act.c = [x, y, f]; act.m = n;
+}
 function move(e) {
   if (isPen(e)) { lastPen = e.timeStamp; hover = [e.clientX, e.clientY]; if (!penSeen && e.buttons === 0) { penSeen = SET.penSeen = true; saveSet(); } } else if (e.pointerType === 'mouse') hover = [e.clientX, e.clientY];
   if (fingers.has(e.pointerId)) {
@@ -6159,7 +6180,7 @@ function move(e) {
   if (act.tool === 'hand') { view = { k: view.k, x: act.v0.x + e.clientX - act.sx, y: act.v0.y + e.clientY - act.sy }; draw(); return; }
   if (act.tool === 'pen' || act.tool === 'erase') {
     const L = e.getCoalescedEvents ? e.getCoalescedEvents() : [], q = 1 - clamp(SET.steady, 0, 95) / 100;
-    for (const c of L.length ? L : [e]) { const p = toDoc(c.clientX, c.clientY); act.raw = p; act.f += (force(c) - act.f) * 0.45; act.p = [act.p[0] + (p[0] - act.p[0]) * q, act.p[1] + (p[1] - act.p[1]) * q]; dab(act.p[0], act.p[1], act.f); }
+    for (const c of L.length ? L : [e]) { const p = toDoc(c.clientX, c.clientY); act.raw = p; act.f += (force(c) - act.f) * 0.45; act.p = [act.p[0] + (p[0] - act.p[0]) * q, act.p[1] + (p[1] - act.p[1]) * q]; curve(act.p[0], act.p[1], act.f); }
   } else if (act.tool === 'piece') { const F = doc.fl, A = act.F0, [x, y] = toDoc(e.clientX, e.clientY); if (!F) { act = null; return; } if (act.how === 'move') { F.x = A.x + x - act.x0; F.y = A.y + y - act.y0; } else { F.s = clamp(A.s * Math.hypot(x - F.x, y - F.y) / A.d, 0.05, 6); F.r = A.r + Math.atan2(y - F.y, x - F.x) - A.a; const q = Math.PI / 12, n = Math.round(F.r / q) * q; if (Math.abs(F.r - n) < 0.05) F.r = n; } doc.place();
   } else if (SCULPT.includes(act.tool)) { const L = e.getCoalescedEvents ? e.getCoalescedEvents() : []; for (const c of L.length ? L : [e]) { const p = toDoc(c.clientX, c.clientY); act.f += (force(c) - act.f) * 0.45; sculpt(p[0], p[1], act.f); }
   } else if (act.path) { const p = toDoc(e.clientX, e.clientY); if (act.tool === 'lasso') act.path.push(p); else if (act.tool === 'ramp') act.path = [[act.x0, act.y0], p]; else act.path = SET.tool === 'sbox' ? [[act.x0, act.y0], [p[0], act.y0], p, [act.x0, p[1]]] : Array.from({ length: 64 }, (_, i) => { const a = i * Math.PI / 32; return [(p[0] + act.x0) / 2 + Math.cos(a) * (p[0] - act.x0) / 2, (p[1] + act.y0) / 2 + Math.sin(a) * (p[1] - act.y0) / 2]; });
@@ -6175,19 +6196,22 @@ function shape(cx, cy) {      // line, box, circle: redraw from the start point.
   for (const p of P) doc.to(p[0], p[1], r, v); if (SET.solid && tool !== 'line') doc.solid(P, v); act.done = P.length > 1;
   say((Math.hypot(x - x0, tool === 'line' ? y - y0 : 0) * PX).toFixed(1) + (tool === 'line' ? ' mm' : ' × ' + (Math.abs(y - y0) * PX).toFixed(1) + ' mm'), 1500);
 }
-function stop(drop) { if (!act) return; const a = act; act = null; if (a.tool === 'guide') { if (drop && guide) { guide.x = a.F0.x; guide.y = a.F0.y; } draw(); return; } if (a.tool === 'hand' || a.tool === 'fill') return; if (a.tool === 'piece') { if (drop && doc.fl) { Object.assign(doc.fl, { x: a.F0.x, y: a.F0.y, s: a.F0.s, r: a.F0.r }); doc.place(); } optRow(); draw(); return; }
+function tail() {       // the curve holds back its last half step: draw it, so lines end where the pen lifted
+  if (act.c && (act.tool === 'pen' || act.tool === 'erase')) dab(act.c[0], act.c[1], act.c[2]);
+  if (act.tool === 'pen' && act.raw) dab(act.raw[0], act.raw[1], act.f);
+}
+function stop(drop) { if (!act) return; if (!drop) tail(); const a = act; act = null; if (a.tool === 'guide') { if (drop && guide) { guide.x = a.F0.x; guide.y = a.F0.y; } draw(); return; } if (a.tool === 'hand' || a.tool === 'fill') return; if (a.tool === 'piece') { if (drop && doc.fl) { Object.assign(doc.fl, { x: a.F0.x, y: a.F0.y, s: a.F0.s, r: a.F0.r }); doc.place(); } optRow(); draw(); return; }
   if (a.path && a.tool === 'ramp') { if (!drop && a.path.length > 1) { const [[x0, y0], [x1, y1]] = a.path; if (doc.ramp(x0, y0, x1, y1, level())) { used = false; say(''); } else say('Start on the clay and drag further.'); } ping(); return; }
   if (a.path) { if (!drop && a.path.length > 2) { const P = a.path, xs = P.map(p => p[0]), ys = P.map(p => p[1]); if (Math.max(...xs) - Math.min(...xs) > 4 || Math.max(...ys) - Math.min(...ys) > 4) doc.select(P, SET.how); } optRow(); ping(); return; }
-  if (drop) doc.cancel(); else doc.end({ line: 'Line', rect: 'Box', oval: 'Circle', smooth: 'Smooth', push: 'Push', grow: 'Build up' }[a.tool]); used = false; ping(); }
-let palmT = -1e9;
+  if (drop) doc.cancel(); else doc.end({ line: 'Line', rect: 'Box', oval: 'Circle', smooth: 'Smooth', push: 'Push', grow: 'Build up' }[a.tool]), used = false; ping(); }
+let palmT = -1e9, closedT = -1e9;
 function up(e) {
-  if (isPen(e)) { lastPen = e.timeStamp; if (e.type === 'pointerup') hover = [e.clientX, e.clientY]; }
+  if (isPen(e)) { lastPen = e.timeStamp; if (hover) { hover = null; if (doc) draw(); } }       // the ring comes back when the pen hovers
   if (fingers.delete(e.pointerId) && pinch) {
-    if (fingers.size === 0) { const p = pinch; pinch = null; if (doc.fl || gmove) { optRow(); return; } if (SET.taps !== false && e.timeStamp - lastPen > 1500 && e.timeStamp - palmT > 800 && e.type === 'pointerup' && p.moved < 8 && e.timeStamp - p.t0 < 300) { const n = undo(p.n > 2 ? -1 : 1); if (n) say((p.n > 2 ? 'Redid ' : 'Undid ') + n.toLowerCase(), 1200); ping(); } }
+    if (fingers.size === 0) { const p = pinch; pinch = null; if (doc.fl || gmove) { optRow(); return; } if (SET.taps !== false && e.timeStamp - lastPen > 1500 && e.timeStamp - palmT > 800 && e.timeStamp - closedT > 700 && e.type === 'pointerup' && p.moved < 8 && e.timeStamp - p.t0 < 300) { const n = undo(p.n > 2 ? -1 : 1); if (n) say((p.n > 2 ? 'Redid ' : 'Undid ') + n.toLowerCase(), 1200); ping(); } }
     return; }
   if (!act || act.id !== e.pointerId) return;
-  if (e.type === 'pointercancel' && act.touch) { stop(true); ping(); return; }          // the phone called it a palm
-  if (act.tool === 'pen') dab(act.raw[0], act.raw[1], act.f);     // steady lines still end where the pen lifted
+  if (e.type === 'pointercancel' && (act.touch || e.timeStamp - act.t0 < 300)) { stop(true); ping(); return; }          // the phone called it a palm
   if (['line', 'rect', 'oval'].includes(act.tool) && !act.done) { stop(true); return; }
   stop(false);
 }
@@ -6196,11 +6220,11 @@ function bucket(x, y) { const n = doc.fill(Math.floor(x), Math.floor(y), level()
 // ---------------------------------------------------------------- done
 function useIt() { settle();
   if (doc.empty()) { say('Nothing drawn yet.'); return; }
-  const art = C.toArt(doc, artId); usedTail = tailOf(art); used = true; const p = flush(); UI.useArt(art, { amp: doc.amp }); p.then(() => {}); close(); UI.toast('Your drawing is the design now');
+  const art = C.toArt(doc, artId); usedTail = tailOf(art); used = true; newer = false; const p = flush(); UI.useArt(art, { amp: doc.amp }); p.then(() => {}); close(); UI.toast('Your drawing is the design now');
 }
-async function leave() { settle(); const d = doc; if (!d) return; if (saveT) await flush(); if (doc !== d) return; if (saveFail && !used) { ask('Leave the drawing? It is not saved.', [['Use it as the design', useIt], ['Leave without it', pick, 1], ['Keep drawing', () => {}]]); return; } pick(); }
+async function leave() { settle(); const d = doc; if (!d) return; await (saveT ? flush() : saving); if (doc !== d) return; if (saveFail && !used) { ask('Leave the drawing? It is not saved.', [['Use it as the design', useIt], ['Leave without it', pick, 1], ['Keep drawing', () => {}]]); return; } const kept = !used && !d.empty(); pick(); if (kept) UI.toast('Kept in Your drawings'); }
 function ask(title, opts) { shut(); if (!root.classList.contains('on')) root.className = 'on bare'; const s = ui.sheet = el('div', 'sheet'); s.append(el('h2', '', title)); for (const [t, fn, warn] of opts) { const b = el('button', 'big ' + (warn ? 'ghost' : 'alt'), t); b.onclick = () => { shut(); fn(); }; s.append(b); } root.append(s); }
-function shut() { if (ui.showSpots) { ui.showSpots = false; draw(); } if (ui.sheet) { ui.sheet.remove(); ui.sheet = null; if (root.classList.contains('bare')) root.className = ''; return true; } return false; }
+function shut() { if (ui.sheet && ui.sheet.classList.contains('chk')) { ui.showSpots = !!(spots && spots.spots.length); draw(); if (ui.showSpots) say('Red stays on while you fix it. Tap Check to hide it.'); } if (ui.sheet) { ui.sheet.remove(); ui.sheet = null; if (root.classList.contains('bare')) root.className = ''; return true; } return false; }
 function close() { clearTimeout(saveT); clearTimeout(chkT); saveT = 0; if (root) { root.className = ''; root.replaceChildren(); } doc = null; ui = {}; }
 G.MouldPenBack = () => { if (!root || !root.classList.contains('on')) return false; if (shut()) return true; const b = $('#penBack', root); if (b) b.click(); return true; };
 G.MouldPen = { all: () => [...mirror.values()], bring,
