@@ -586,13 +586,15 @@ async function prepare(rgba, cw, ch, e, run, o = {}) {
   out.fine = fineOf(out); return out;
 }
 // fast part, again on every slider move. f: { lines, edges, marks, pupils } 0..1 each, edge: 'border' or 'plain'
-const LOOK = { person: { smooth: 0.3, lines: 0.5, edges: 0.15, marks: 0, pupils: 1, fur: 0.15, safe: 0.5 }, pet: { smooth: 0.85, lines: 0.6, edges: 0.5, marks: 0, pupils: 1, fur: 0.3, outline: 1, stripe: 1, nose: 0, flat: 0.85, safe: 0.5 } };
+const LOOK = { person: { smooth: 0.3, lines: 0.5, edges: 0.15, marks: 0, pupils: 1, fur: 0.15, depth: 0.5, safe: 0.5 }, pet: { smooth: 0.85, lines: 0.6, edges: 0.5, marks: 0, pupils: 1, fur: 0.3, depth: 1.2, outline: 1, stripe: 1, nose: 0, flat: 0.85, safe: 0.5 } };
 function features(b, f = {}) {
   const nx = NX, ny = NY, N = nx * ny, F = Object.assign({}, b.pet ? LOOK.pet : LOOK.person, f); let H = Float64Array.from(b.H), found = null, LFt = null;
   if (b.Hs && F.smooth > 0) for (let k = 0; k < N; k++) if (b.H[k] > 0) H[k] = Math.max(0, H[k] + F.smooth * (b.Hs[k] - H[k]));
   const calm = b.Hs ? Float64Array.from(b.Hs) : Float64Array.from(H);
   const zone = linesZone(b), ln = cleanLines(b), holes = b.holes && b.e ? (b.hr || (b.hr = roundHoles(b.holes, b.e))) : b.holes; for (let k = 0; k < N; k++) if (b.H[k] > 0.05) H[k] = Math.max(0.02, H[k] - 0.28 * F.lines * ln[k] * zone[k] - (holes ? (b.pet ? 1.0 : 0.45) * F.lines * holes[k] : 0) + 0.3 * F.edges * b.edges[k] * zone[k]);
   if (F.fur > 0) { const fine = b.fine || (b.fine = fineOf(b)); for (let k = 0; k < N; k++) if (b.H[k] > 0.05) H[k] = Math.max(0.02, H[k] + 0.07 * F.fur * fine[k]); }
+  if (F.depth > 0) { const g = gauss(H, nx, ny, 20), w = gauss(Float64Array.from(H, (v, k) => v > 0.05 ? (b.mask ? b.mask[k] : 1) : 0), nx, ny, 6);   // only on the subject: the background stays calm   // more depth: the face's own shapes (cheeks, brow, muzzle, fur clumps) stand out more, like the hand-made Tank
+    for (let k = 0; k < N; k++) if (H[k] > 0.05) H[k] = Math.max(0.02, H[k] + F.depth * smooth3((w[k] - 0.5) / 0.5) * (H[k] - g[k])); }
   if (F.marks > 0) H = lightPatches(H, b.grey, b.near ? Float64Array.from(b.mask, (v, k) => v * b.near[k]) : b.mask, 0.35 * F.marks, b.sat);
   if (F.pupils > 0 && b.e) { const po = b.pet ? { hand: true, rmin: 0.075, rmax: 0.095, aw: 1.2, ah: 0.86, pf: 0.86, slit: true, deep: 0.75 * F.pupils, bead: Math.min(1, F.pupils), ball: F.pupils, lid: F.pupils, lidUp: 0.2, corner: 0.12 * F.pupils, brow: 0.12 * F.pupils, lift: 0.75, wallP: 2.6, passes: 1, glf: 0.3, dome: 0.4, groove: 0.15 * F.pupils, sock: 0.08 * F.pupils, calm } : { hand: true, rmin: 0.085, rmax: 0.1, aw: 2.1, ah: 0.85, pf: 0.45, iris: 0, fold: 0.5, deep: 0.55 * F.pupils, flat: 0.5, ap: 0.1, lift: 1.0, groove: 0, bead: Math.min(1, F.pupils), dome: 0.5, glf: 0.32, glr: 3.4, ball: 0, lid: 0.5 * F.pupils, sock: 0, calm: F.pupils > 0.3 ? calm : null };
     let p = pupils(H, b.grey, b.e, po); if (po.slit) { const t = Math.max(...p.found.map(f => f.tall)); if (t > 1.25) p = pupils(H, b.grey, b.e, { ...po, rmin: 0.1, rmax: 0.13, aw: 1.3, ah: 1.0, pf: 0.95, slitK: 2.5, inner: true, corner: 0.08 * F.pupils, brow: 0, deep: 0.5 * F.pupils, tallMin: t }); }   // a cat: a big round eye with a slit pupil   // both eyes alike: one slit pupil means both
