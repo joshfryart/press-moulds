@@ -57,12 +57,12 @@ function resize(src, sw, sh, dw, dh, round8) {
 }
 // rgba (w x h) -> the depth model's input (1 x 3 x 518 x 518, ImageNet mean/std) and the grey photo on the grid (0..1)
 function inputs(rgba, w, h) {
-  const N = w * h, R = new Float32Array(N), Gc = new Float32Array(N), B = new Float32Array(N), L = new Float32Array(N), Sa = new Float32Array(N);
-  for (let k = 0; k < N; k++) { const r = rgba[4 * k], g = rgba[4 * k + 1], b = rgba[4 * k + 2], mx = Math.max(r, g, b); R[k] = r; Gc[k] = g; B[k] = b; L[k] = (r * 19595 + g * 38470 + b * 7471 + 0x8000) >> 16; Sa[k] = mx > 8 ? (mx - Math.min(r, g, b)) / mx : 0; }
+  const N = w * h, R = new Float32Array(N), Gc = new Float32Array(N), B = new Float32Array(N), L = new Float32Array(N), Sa = new Float32Array(N), A = new Float32Array(N);
+  for (let k = 0; k < N; k++) { const r = rgba[4 * k], g = rgba[4 * k + 1], b = rgba[4 * k + 2], mx = Math.max(r, g, b); R[k] = r; Gc[k] = g; B[k] = b; L[k] = (r * 19595 + g * 38470 + b * 7471 + 0x8000) >> 16; Sa[k] = mx > 8 ? (mx - Math.min(r, g, b)) / mx : 0; A[k] = rgba[4 * k + 3] / 255; }
   const S = DSIZE, x = new Float32Array(3 * S * S), mean = [0.485, 0.456, 0.406], sd = [0.229, 0.224, 0.225];
   [R, Gc, B].forEach((C, i) => { const r = resize(C, w, h, S, S, true); for (let k = 0; k < S * S; k++) x[i * S * S + k] = (r[k] / 255 - mean[i]) / sd[i]; });
   const gr = resize(L, w, h, NX, NY, true); for (let k = 0; k < gr.length; k++) gr[k] /= 255;
-  return { x, grey: gr, sat: resize(Sa, w, h, NX, NY, false) };   // sat: how coloured each spot is (white fur 0, brown fur more)
+  return { x, grey: gr, sat: resize(Sa, w, h, NX, NY, false), inph: resize(A, w, h, NX, NY, false) };   // sat: how coloured each spot is (white fur 0, brown fur more)
 }
 
 // ---------------------------------------------------------------- filters (scipy.ndimage style: reflect edges, truncate 4 sigma)
@@ -507,17 +507,17 @@ function silhouette(b, o = {}) {
 async function prepare(rgba, cw, ch, e, run, o = {}) {
   const say = o.say || (() => {}), inp = inputs(rgba, cw, ch);
   await say('read'); const dep = await run(inp.x);
-  let D = Float64Array.from(resize(dep, DSIZE, DSIZE, NX, NY, false)), grey = Float64Array.from(inp.grey), sat = Float64Array.from(inp.sat), used = [];
+  let D = Float64Array.from(resize(dep, DSIZE, DSIZE, NX, NY, false)), grey = Float64Array.from(inp.grey), sat = Float64Array.from(inp.sat), inph = Float64Array.from(inp.inph), used = [];
   if (o.tiles !== false && e) { const tiles = [];
     for (const b of tileBoxes(e)) { await say('close', b.name); tiles.push(Object.assign({ dep: await run(tileInput(rgba, cw, ch, b)) }, b)); used.push(b.name); }
     if (tiles.length) D = fuseTiles(D, tiles); }
-  if (o.unstretch !== false && e) [D, grey, sat] = unstretch(D, e, [D, grey, sat]);
+  if (o.unstretch !== false && e) [D, grey, sat, inph] = unstretch(D, e, [D, grey, sat, inph]);
   const sc = await sculpt(null, grey, say, { detail: o.detail || 1, depGrid: D, th: o.pet ? 0.25 : 0.42 });
   const H = o.pet ? await finishWhole(sc.H, say) : await finish(sc.H, say);
   await say('find');
   const near = nearOf(D, sc.mask, e), m2 = Float64Array.from(sc.mask, (v, k) => v * near[k]);
   const lines = darkLines(grey, m2), holes = e ? darkHoles(grey, m2, e) : null, edges = depthEdges(D, m2);
-  const Hs = bilateral(H, NX, NY, 0.08, 3), out = { H, Hs, D, mask: sc.mask, near, grey, sat, e, pet: !!o.pet, tiles: used, lines, holes, edges };   // the same relief with the small lumps ironed out, edges kept: the Smooth slider blends to it
+  const Hs = bilateral(H, NX, NY, 0.08, 3), out = { H, Hs, D, mask: sc.mask, near, grey, sat, e, pet: !!o.pet, tiles: used, lines, holes, edges, inph };   // the same relief with the small lumps ironed out, edges kept: the Smooth slider blends to it
   out.fine = fineOf(out); return out;
 }
 // fast part, again on every slider move. f: { lines, edges, marks, pupils } 0..1 each, edge: 'border' or 'plain'
@@ -534,6 +534,8 @@ function features(b, f = {}) {
     H = p.H; found = p.found; }
   if (F.stripe > 0) H = stripeLines(H, b, F.stripe);
   if (F.outline > 0 && b.D) { const sl = silhouette(b); for (let k = 0; k < N; k++) H[k] = H[k] * (1 - 0.3 * F.outline * (1 - sl[k])) + 0.22 * F.outline * sl[k]; }   // the whole head and ears stand up as one shape; behind it sinks
+  if (b.inph) { let lo = 1; for (let k = 0; k < N; k++) lo = Math.min(lo, b.inph[k]);   // where the crop runs past the photo: no streaks, only a soft fade
+    if (lo < 0.98) { const w = gauss(b.inph, nx, ny, 10), Hb = gauss(H, nx, ny, 14); for (let k = 0; k < N; k++) { const t = smooth3((w[k] - 0.2) / 0.75); H[k] = t * H[k] + (1 - t) * 0.9 * Hb[k]; } } }
   if (f.edge === 'border') H = border(H, f.borderOpt || {});
   const kn = 0.82 * TOP, kw = TOP - kn;   // what rises past the top bends over softly (a hard cut left flat patches)
   for (let k = 0; k < N; k++) if (H[k] > kn) H[k] = kn + kw * Math.tanh((H[k] - kn) / kw);
@@ -566,7 +568,8 @@ function cropRGBA(src, sw, sh, c, oh) {
       const x0 = Math.floor(fx), x1 = Math.min(x0 + 1, sw - 1), u = fx - x0, y0 = Math.floor(fy), y1 = Math.min(y0 + 1, sh - 1), v = fy - y0;
       for (let ch = 0; ch < 3; ch++) { const a = src[(y0 * sw + x0) * 4 + ch], b = src[(y0 * sw + x1) * 4 + ch], d = src[(y1 * sw + x0) * 4 + ch], e = src[(y1 * sw + x1) * 4 + ch];
         out[q + ch] = (a * (1 - u) + b * u) * (1 - v) + (d * (1 - u) + e * u) * v; }
-      out[q + 3] = 255; } }
+      const rx = cx + co * X - si * Y, ry = cy + si * X + co * Y, off = Math.max(-rx - 0.5, rx - sw + 0.5, -ry - 0.5, ry - sh + 0.5, 0);   // past the photo's edge: marked clear
+      out[q + 3] = Math.round(255 * clamp(1 - off / (2 * Math.max(kx, ky)), 0, 1)); } }
   return { rgba: out, w: ow, h: oh };
 }
 
