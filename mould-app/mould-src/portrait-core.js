@@ -119,20 +119,24 @@ function dilateCross(M, nx, ny) { const O = new Uint8Array(nx * ny);
 // soften only where the slope passes maxdeg (and 2 cells round it), up to it times. Same as blurring all (sigma 1)
 // and keeping the blur there, but only those cells are blurred.
 const G1 = (() => { const w = []; let s = 0; for (let i = -4; i <= 4; i++) { const v = Math.exp(-0.5 * i * i); w.push(v); s += v; } return w.map(v => v / s); })();
-function slopeFix(H, nx, ny, maxdeg = 55, it = 60) {
-  const t = Math.tan(maxdeg * Math.PI / 180) * PX, refl = (i, n) => { while (i < 0 || i >= n) i = i < 0 ? -i - 1 : 2 * n - i - 1; return i; };
+function slopeFix(H, nx, ny, maxdeg = 55, it = 60) {   // (same result as before: after the first pass only cells next to changed ones are looked at again)
+  const t = Math.tan(maxdeg * Math.PI / 180) * PX, refl = (i, n) => { while (i < 0 || i >= n) i = i < 0 ? -i - 1 : 2 * n - i - 1; return i; }, N = nx * ny;
+  const sAt = k => { const x = k % nx, y = (k - x) / nx, gx = x === 0 ? H[k + 1] - H[k] : x === nx - 1 ? H[k] - H[k - 1] : (H[k + 1] - H[k - 1]) / 2;
+    const gy = y === 0 ? H[k + nx] - H[k] : y === ny - 1 ? H[k] - H[k - nx] : (H[k + nx] - H[k - nx]) / 2; return Math.hypot(gx, gy); };
   H = Float64Array.from(H);
+  const mark = new Int32Array(N).fill(-1), grow = (list, tag) => { const o = []; for (const k of list) { const x = k % nx;   // the cross round each cell, once
+      for (const q of [k, x > 0 ? k - 1 : -1, x < nx - 1 ? k + 1 : -1, k >= nx ? k - nx : -1, k < N - nx ? k + nx : -1]) if (q >= 0 && mark[q] !== tag) { mark[q] = tag; o.push(q); } } return o; };
+  let cand = null, tag = 0;
   for (let i = 0; i < it; i++) {
-    const S = slopeLen(H, nx, ny), bad = new Uint8Array(nx * ny); let any = false;
-    for (let k = 0; k < S.length; k++) if (S[k] > t) { bad[k] = 1; any = true; }
-    if (!any) break;
-    const D = dilateCross(dilateCross(bad, nx, ny), nx, ny), ks = [], vs = [];
-    for (let k = 0; k < D.length; k++) if (D[k]) {
-      const x = k % nx, y = (k - x) / nx; let a = 0;
-      for (let dy = -4; dy <= 4; dy++) { const o = refl(y + dy, ny) * nx; let b = 0; for (let dx = -4; dx <= 4; dx++) b += G1[dx + 4] * H[o + refl(x + dx, nx)]; a += G1[dy + 4] * b; }
-      ks.push(k); vs.push(a);
-    }
-    for (let j = 0; j < ks.length; j++) H[ks[j]] = vs[j];
+    const bad = []; if (cand) { for (const k of cand) if (sAt(k) > t) bad.push(k); } else for (let k = 0; k < N; k++) if (sAt(k) > t) bad.push(k);
+    if (!bad.length) break;
+    const D = grow(grow(bad, ++tag), ++tag), vs = new Float64Array(D.length);
+    for (let j = 0; j < D.length; j++) { const k = D[j], x = k % nx, y = (k - x) / nx; let a = 0;
+      if (x >= 4 && x < nx - 4 && y >= 4 && y < ny - 4) { for (let dy = -4; dy <= 4; dy++) { const o = k + dy * nx; let b = 0; for (let dx = -4; dx <= 4; dx++) b += G1[dx + 4] * H[o + dx]; a += G1[dy + 4] * b; } }
+      else for (let dy = -4; dy <= 4; dy++) { const o = refl(y + dy, ny) * nx; let b = 0; for (let dx = -4; dx <= 4; dx++) b += G1[dx + 4] * H[o + refl(x + dx, nx)]; a += G1[dy + 4] * b; }
+      vs[j] = a; }
+    for (let j = 0; j < D.length; j++) H[D[j]] = vs[j];
+    cand = grow(D, ++tag);
   }
   return H;
 }
