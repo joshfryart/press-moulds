@@ -83,7 +83,8 @@ function load(file) {
   im.onerror = () => { URL.revokeObjectURL(url); UI.toast('Could not open that photo'); };
   im.src = url;
 }
-function setEyes(ex, ey, d) { drag = null; eyes = { L: { x: ex - d / 2, y: ey }, R: { x: ex + d / 2, y: ey } }; view = { tilt: 0, zoom: 1, off: [0, 0] }; recrop(); }
+const Z0 = { person: 1, pet: 0.7 };   // a pet's head is wide for its eye gap: start it bigger
+function setEyes(ex, ey, d) { drag = null; eyes = { L: { x: ex - d / 2, y: ey }, R: { x: ex + d / 2, y: ey } }; view = { tilt: 0, zoom: Z0[subject], off: [0, 0] }; recrop(); }
 function recrop() { crop = P.cropEyes(eyes.L, eyes.R, view); }
 const MARK = 'Drag L onto the eye on the left of the screen and R onto the other. The photo turns so the eyes sit level.';
 function findFace() {
@@ -264,7 +265,7 @@ function render() {
   chip('Dots to the middle', () => {   // dots lost off screen: put them where eyes sit in the oval now, the view stays as it is
     const eu = 0.5 / P.CROP.H * 32 / 28 / view.zoom, ev = 0.5 - P.CROP.DY / P.CROP.H / view.zoom;
     eyes = { L: P.toPhoto(crop, 0.5 - eu, ev), R: P.toPhoto(crop, 0.5 + eu, ev) }; view = { tilt: 0, zoom: view.zoom, off: [0, 0] }; changed(); }).id = 'portraitDots';
-  chip('Reset', () => { view = { tilt: 0, zoom: 1, off: [0, 0] }; changed(); }).id = 'portraitReset';
+  chip('Reset', () => { view = { tilt: 0, zoom: Z0[subject], off: [0, 0] }; changed(); }).id = 'portraitReset';
   host.append(fix);
   const dr = el('div', 'chips'); dr.style.cssText = 'display:flex;gap:6px;justify-content:center;align-items:center;flex-wrap:wrap;margin:2px 0 8px';
   dr.append(el('span', 'hint', 'Detail'));
@@ -274,7 +275,8 @@ function render() {
   const pick2 = (label, opts, cur, set, idp) => { const r = el('div', 'chips'); r.style.cssText = dr.style.cssText; r.append(el('span', 'hint', label));
     for (const [t, v] of opts) { const b = el('button', 'chip' + (cur === v ? ' on' : ''), t); b.disabled = busy; b.id = idp + v; b.setAttribute('aria-pressed', cur === v ? 'true' : 'false'); b.onclick = () => set(v); r.append(b); }
     host.append(r); };
-  pick2('Who', [['A person', 'person'], ['A pet', 'pet']], subject, v => { if (v === subject) return; subject = v; look = null; result = null; base = null; render(); }, 'portraitWho_');
+  pick2('Who', [['A person', 'person'], ['A pet', 'pet']], subject, v => { if (v === subject) return; subject = v; look = null; result = null; base = null;
+    if (crop && !busy && view.zoom === Z0[v === 'pet' ? 'person' : 'pet']) zoomTo(Z0[v]); render(); }, 'portraitWho_');
   pick2('Edge', [['Plain', 'plain'], ['Border', 'border']], edge, v => { if (v === edge) return; edge = v; if (base) build(); render(); }, 'portraitEdge_');
   const go = el('button', 'big', busy ? 'Working…' : result ? 'Make it again' : 'Make portrait'); go.id = 'portraitGo'; go.disabled = busy; go.onclick = make;
   const step = el('p', 'hint ctr'); step.id = 'portraitStep'; step.textContent = busy ? stepTxt : '';
