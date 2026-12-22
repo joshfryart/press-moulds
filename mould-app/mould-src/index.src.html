@@ -121,7 +121,7 @@ body:not([data-page=library]) .fab { display: none; }
 body:not([data-area=design]) #undo, body:not([data-area=design]) #redo { display: none; }
 
 /* bottom navigation */
-.nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 7; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--surface-2);
+.nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 7; display: grid; grid-template-columns: repeat(5, 1fr); background: var(--surface-2);
   padding: 10px 4px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--outline-soft); }
 .nav button { border: 0; background: none; display: grid; justify-items: center; gap: 4px; font: var(--t-label); font-size: .75rem; color: var(--muted); min-height: 52px; }
 .nav button i { display: grid; place-items: center; width: 60px; height: 32px; border-radius: 999px; transition: background .2s cubic-bezier(.2,0,0,1); }
@@ -152,6 +152,7 @@ textarea:focus, .num:focus, .field:focus, .ed input:focus, .ed select:focus, .ed
 .vgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
 .vtile { border: 1px solid var(--outline-soft); border-radius: 12px; background: var(--stage); color: var(--on-stage-muted); padding: 6px; display: grid; gap: 4px; }
 .vtile canvas { width: 100%; aspect-ratio: 1; }
+body.drawn #pcard, body.drawn #varsCard, body.drawn #eq, body.drawn #eqCard .eqbar, body.drawn #eqCard:has(#err:empty) { display: none; }
 body.baked #pcard, body.baked #varsCard, body.baked #examples { display: none; }
 .vtile.lsel { outline: 2px solid var(--accent); outline-offset: 1px; }
 .vtile small { font-size: 10px; line-height: 1.25; overflow-wrap: anywhere; }
@@ -265,6 +266,7 @@ body:has(#market) .nav { display: none; }
 <body data-area="design">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-design" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></symbol>
+  <symbol id="i-draw" viewBox="0 0 24 24"><path d="M12 3l5 8.5-2.5 6h-5L7 11.5z"/><path d="M12 3v7"/><circle cx="12" cy="11.8" r="1.6"/><path d="M9 21h6"/></symbol>
   <symbol id="i-moulds" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></symbol>
   <symbol id="i-make" viewBox="0 0 24 24"><path d="M12 3v6"/><path d="M8 9h8v4H8z"/><path d="M9.5 13v3h5v-3"/><path d="M4 20h16"/></symbol>
   <symbol id="i-shop" viewBox="0 0 24 24"><path d="M5 8h14l-1.2 12H6.2z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></symbol>
@@ -306,7 +308,8 @@ body:has(#market) .nav { display: none; }
 
 <section class="page on" id="p-design">
   <div class="seg n2" id="ptypeSeg" role="tablist"><button data-t="pendant" role="tab"><svg class="ic"><use href="#i-check"/></svg>Pendant</button><button data-t="earring" role="tab"><svg class="ic"><use href="#i-check"/></svg>Earring</button></div>
-  <div class="card">
+  <div class="card" id="drawnCard" hidden></div>
+  <div class="card" id="eqCard">
     <textarea id="eq" spellcheck="false" autocapitalize="off" autocomplete="off" rows="2" aria-label="Formula"></textarea>
     <div class="eqbar"><span class="kind" id="kind">polar</span><div class="sp"></div><span class="muted">Other letters become sliders</span></div>
     <div class="err" id="err"></div>
@@ -355,6 +358,8 @@ body:has(#market) .nav { display: none; }
   </div>
 </section>
 
+<section class="page" id="p-draw"></section>
+
 <section class="page" id="p-library">
   <div class="phead"><h2>Moulds</h2><span class="muted" id="libCount"></span></div>
   <div class="card slim"><input id="libFind" class="field" style="margin:10px 0 8px" placeholder="Find a mould">
@@ -401,6 +406,7 @@ body:has(#market) .nav { display: none; }
 </section>
 <nav class="nav" id="nav" aria-label="Main">
   <button data-nav="design" class="on"><i><svg class="ic"><use href="#i-design"/></svg></i>Design</button>
+  <button data-nav="draw"><i><svg class="ic"><use href="#i-draw"/></svg></i>Draw</button>
   <button data-nav="library"><i><svg class="ic"><use href="#i-moulds"/></svg></i>Moulds</button>
   <button data-nav="make"><i><svg class="ic"><use href="#i-make"/></svg></i>Make</button>
   <button data-nav="shop"><i><svg class="ic"><use href="#i-shop"/></svg></i>Shop</button>

@@ -17,7 +17,8 @@
     win: 'circle', size: 35, zoom: 60, x: 0, y: 0, turn: 0, ring: true, gap: true, dir: 'tb', soft: 50, blend: 'morph' }, lines ? { lines } : {});
   const has = st => !!(st && Array.isArray(st.layers) && st.layers.length);
   const baked = st => !!(st && st.baked && Array.isArray(st.baked.lines) && st.baked.lines.length);
-  const own = st => has(st) || baked(st);       // MIX draws it (and does the turn itself)
+  const drawn = st => !!(st && st.art && st.art.data);   // a pen studio drawing
+  const own = st => has(st) || baked(st) || drawn(st);       // MIX draws it (and does the turn itself)
   const fin = L => L.map(l => { const n = l.filter(p => isFinite(p[0]) && isFinite(p[1])); if (l.d !== undefined) n.d = l.d; return n; }).filter(l => l.length > 1);
   // the formulas a design really shows, for cards and listings. Mixes and bakes keep st.text as the old base
   // formula, so it can't be trusted alone. A part is null when nobody knows its formula (photo trace, old random layer).
@@ -35,6 +36,7 @@
     return parts;
   }
   function formulaOf(st, look, depth) {   // '' when any part is unknown: better no formula on a card than a wrong one
+    if (drawn(st)) return '';
     const parts = partsOf(st || {}, look, depth);
     if (!parts.length || parts.some(x => !x)) return '';
     return parts.filter((x, i, a) => a.indexOf(x) === i).join('  &  ');
@@ -159,6 +161,7 @@
   // st -> sampled design ready for the engine. With layers or a bake, the main turn is done here (send rotate 0 to the engine)
   function sample(st, n) {
     const mz = clamp((+st.mix_zoom || 100) / 100, 0.1, 4), rot = +st.rotate_deg || 0;
+    if (drawn(st)) return G.MouldPenCore.sample(st.art);
     if (baked(st) && !has(st)) {
       const B = bakedLines(st.baked), L = rot ? cut(place(B, 1, rot, 0, 0), inFrame) : B, dep = depthsOf(L);
       return Object.assign({ kind: 'baked', lines: L.concat(CORNERS()), closed: [], surf: null, warnings: [] }, dep ? { depths: dep.concat([1, 1]) } : {});
@@ -235,5 +238,5 @@
     if (!lines.length) throw new Error('nothing left to bake');
     return Object.assign({ lines, specks, points: lines.reduce((a, l) => a + l.length, 0), warnings: s.warnings }, deps.some(d => d !== 1) ? { depths: deps } : {});
   }
-  G.MouldMix = { partsOf, formulaOf, WINS, DIRS, DEPTHS, MAX, newLayer, has, baked, own, sample, bake, win, inWin, ringOf, fadeT, unit, fin, place, isCorner };
+  G.MouldMix = { partsOf, formulaOf, WINS, DIRS, DEPTHS, MAX, newLayer, has, baked, drawn, own, sample, bake, win, inWin, ringOf, fadeT, unit, fin, place, isCorner };
 })(typeof window !== 'undefined' ? window : globalThis);

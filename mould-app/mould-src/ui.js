@@ -38,7 +38,7 @@ const COL = { insert: [1, 0.79, 0.16], half: [0.62, 0.58, 0.95], post: [0.37, 0.
 
 const DEF = { text: EXAMPLES[0][1], params: Object.assign({}, EXAMPLES[0][2]), domain: {}, page: 'design', view: 'piece',
   ptype: 'pendant', shape: 'V6', top: 'band', style: 'raised', amp_mm: 0.6, line_mm: 0.8, fill_pct: 92, rotate_deg: 0, mirror: false, off_x: 0, off_y: 0,
-  ear: 'Arch', extra: 15, clay: 'Polymer clay', inc_half: true, inc_post: false, inc_bed: false, inc_stamp: false, inc_rod: true, inc_wand: false, stamp_mm: 10, stamp_shape: 'round', layers: [], mix_zoom: 100, baked: null, depth1: 'high' };
+  ear: 'Arch', extra: 15, clay: 'Polymer clay', inc_half: true, inc_post: false, inc_bed: false, inc_stamp: false, inc_rod: true, inc_wand: false, stamp_mm: 10, stamp_shape: 'round', layers: [], mix_zoom: 100, baked: null, art: null, depth1: 'high' };
 let S;
 try { S = Object.assign({}, DEF, JSON.parse(localStorage.getItem('mould.v5b') || '{}')); } catch (e) { S = Object.assign({}, DEF); }
 if (!['piece', 'insert', 'half'].includes(S.view)) S.view = 'piece';
@@ -149,6 +149,7 @@ function buildShapeUI() {
   patternSliders(host);
 }
 function patternSliders(host) {
+  if (S.art) { const p = document.createElement('p'); p.className = 'hint'; p.textContent = 'Hand drawn. Size, turn and line width live in the pen studio.'; host.appendChild(p); return; }
   slider(host, 'fill_pct', 'Size', 40, 130, 1, '%', schedule);
   if (spec && spec.kind !== 'surface') slider(host, 'line_mm', 'Line width', 0.4, 2.5, 0.05, 'mm', schedule);
   slider(host, 'rotate_deg', 'Rotate', -180, 180, 1, '°', schedule);
@@ -223,6 +224,7 @@ function formulaOfMould(m, depth) {
 }
 function layerFromMould(m) {   // a saved design as a layer; mixed or baked ones come in as fixed lines
   const st = Object.assign({}, DEF, m.state || {}, { text: m.text || (m.state || {}).text });
+  if (MIX.drawn(st)) return null;
   if (MIX.own(st)) { const b = MIX.bake(st, 1500); return Object.assign(MIX.newLayer(m.name, st.text, st.params, null, b.lines), { form: formulaOfMould(m) || null }); }
   const sp = C.parse(st.text); if (sp.kind === 'surface') return null;
   return MIX.newLayer(m.name, st.text, st.params, (st.domain || {})[sp.kind]);
@@ -237,7 +239,7 @@ function layerChoices() {     // [label, () => layer] for the picker: Random, sa
   const db = window.MouldLib ? window.MouldLib.db() : null;
   if (db) for (const m of db.moulds) {
     const st = m.state || {}, text = m.text || st.text; if (!text) continue;
-    try { if (!MIX.own(st) && C.parse(text).kind === 'surface') continue; } catch (e) { continue; }
+    try { if (MIX.drawn(st)) continue; if (!MIX.own(st) && C.parse(text).kind === 'surface') continue; } catch (e) { continue; }
     out.push([(m.group && m.group !== 'No group' ? m.group + ': ' : 'Saved: ') + m.name + (MIX.own(st) ? ' (mix)' : ''), () => layerFromMould(m)]);
   }
   for (const [name, text, params, dom] of EXAMPLES) {
@@ -294,11 +296,14 @@ function unBake() {
   S.layers = u.layers || []; S.mix_zoom = u.mix_zoom || 100; S.rotate_deg = u.rotate_deg || 0; S.baked = u.baked || null; layerSel = 0; padFinal = false;
   buildParamUI(); buildShapeUI(); buildLayersUI(); schedule();
 }
-function dropBake() { if (S.baked) { S.baked = null; S.layers = []; toast('Started a new design. Undo brings the baked one back'); } }
+function dropBake() { if (S.art) { S.art = null; drawnUI(); buildShapeUI(); buildLayersUI(); toast('Started a new design. Undo brings the drawing back'); } if (S.baked) { S.baked = null; S.layers = []; toast('Started a new design. Undo brings the baked one back'); } }
+const drawnUI = () => { document.body.classList.toggle('drawn', MIX.drawn(S)); const c = $('#drawnCard'); if (c) { c.hidden = !S.art; if (window.MouldPen) window.MouldPen.card(c, S.art); } };
 function buildLayersUI() {
+  drawnUI();
   const host = $('#layersCard'); if (!host) return; host.innerHTML = '';
   if (!Array.isArray(S.layers)) S.layers = [];
   document.body.classList.toggle('baked', !!(S.baked && S.baked.lines));
+  if (S.art) { const p = document.createElement('p'); p.className = 'hint'; p.textContent = 'This design is drawn by hand. Mixing works with formula designs. To add more, open the drawing in the pen studio.'; host.append(p); return; }
   const h = document.createElement('h2'); h.style.margin = '0'; h.textContent = S.baked ? 'Baked design' : 'Mix designs'; host.append(h);
   const hint = t => host.append(Object.assign(document.createElement('p'), { className: 'hint', textContent: t }));
   if (!S.baked && spec && spec.kind === 'surface') { hint('Mixing works with line designs. This formula is a z = surface.'); return; }
@@ -702,7 +707,7 @@ function makeEarFiles(step) {
     if (S.inc_post) files.push(['v6-post.stl', 'model/stl', stl(P5.flip(sp.post, P5.ZDT + P5.STROKE + P5.HEAD_T))]);
   }
   const cl = clayOf(b.info), i = b.info;
-  const notes = [`Formula: ${S.text}`, `Kind: ${spec.kind}`, `Sliders: ${spec.params.map(p => p + ' = ' + fmt(S.params[p], 3)).join(', ') || 'none'}`,
+  const notes = [...(S.art ? ['Drawn by hand in the pen studio'] : [`Formula: ${S.text}`, `Kind: ${spec.kind}`, `Sliders: ${spec.params.map(p => p + ' = ' + fmt(S.params[p], 3)).join(', ') || 'none'}`]),
     `${S.ear} earring, 16 x 23 mm, ${fmt(i.rim, 1)} mm thick. ${S.style === 'carved' ? 'Carved' : 'Raised'} ${Math.min(S.amp_mm, P5.EAR.A_MAX)} mm, size ${S.fill_pct}%, rotate ${S.rotate_deg} deg, moved ${S.off_x}/${S.off_y} mm${S.mirror ? ', mirrored' : ''}${spec.kind !== 'surface' ? ', line ' + S.line_mm + ' mm' : ''}`,
     `Insert: ${fmt(i.ml, 2)} ml resin, ${b.face.numTri()} triangles. Fit: overlap with bottom half/post ${fmt(i.overlap, 4)} mm3 over the full ${P5.STROKE} mm stroke.`,
     `Hook hole ${fmt(2 * P5.EAR.R, 1)} mm, clay ${fmt(i.hookWall, 2)} mm round it. Thinnest clay ${fmt(i.minClay, 2)} mm. Clay (${S.clay}): ${fmt(cl.g, 2)} g per earring (+${S.extra}%).`,
@@ -732,7 +737,7 @@ function makeFiles(step) {
   if (S.inc_bed) { step('Building back bed…'); bed = P5.backBed(b.field, { guide: false, logo: false }); files.push([base + '-back-bed.stl', 'model/stl', stl(bed.bed)]); }
   if (S.inc_wand) { step('Building edge wand…'); files.push(['edge-wand.stl', 'model/stl', stl(P5.wand())]); }
   const cl = clayOf(b.info), i = b.info;
-  const notes = [`Formula: ${S.text}`, `Kind: ${spec.kind}`, `Sliders: ${spec.params.map(p => p + ' = ' + fmt(S.params[p], 3)).join(', ') || 'none'}`,
+  const notes = [...(S.art ? ['Drawn by hand in the pen studio'] : [`Formula: ${S.text}`, `Kind: ${spec.kind}`, `Sliders: ${spec.params.map(p => p + ' = ' + fmt(S.params[p], 3)).join(', ') || 'none'}`]),
     `v6 pendant, ${S.top === 'full' ? 'art over the band' : 'plain band'}. ${S.style === 'carved' ? 'Carved' : 'Raised'} ${S.amp_mm} mm, size ${S.fill_pct}%, rotate ${S.rotate_deg} deg, moved ${S.off_x}/${S.off_y} mm${S.mirror ? ', mirrored' : ''}${spec.kind !== 'surface' ? ', line ' + S.line_mm + ' mm' : ''}`,
     `Insert: ${fmt(i.ml, 2)} ml resin, ${b.face.numTri()} triangles. Fit: overlap with bottom half/post ${fmt(i.overlap, 4)} mm3 over the full ${P5.STROKE} mm stroke.`,
     `Pendant: ${fmt(i.rim, 1)} mm at the rim, sheet ${fmt(i.sheet, 2)} mm. Cord hole ${fmt(2 * P5.V6.HR, 1)} mm side to side: clay ${fmt(i.wallTop, 2)} mm over it, ${fmt(i.wallBack, 2)} mm under it, ${fmt(i.clayAbove, 1)} mm above it. Clay (${S.clay}): ${fmt(cl.g, 2)} g (+${S.extra}%).`,
@@ -766,6 +771,7 @@ function deliver(share) {
 function drawSketch(cv, smp) {
   const g = cv.getContext('2d'), W = cv.width, H = cv.height;
   g.clearRect(0, 0, W, H);
+  if (smp.art) { const n = Math.min(W, H), im = g.createImageData(n, n); im.data.set(window.MouldPenCore.thumb(smp.art, n, P5)); g.putImageData(im, (W - n) >> 1, (H - n) >> 1); return; }
   if (smp.surf) {
     const { Z, m } = smp.surf; let lo = Infinity, hi = -Infinity;
     for (const v of Z) if (isFinite(v)) { if (v < lo) lo = v; if (v > hi) hi = v; }
@@ -795,7 +801,7 @@ function drawSketch(cv, smp) {
 }
 const sketchCache = new Map();
 function sketch(st, size = 160) {     // saved design -> picture (data URL), or '' if it does not draw
-  const key = size + '|' + JSON.stringify([st.text, st.params, st.domain, st.layers || null, st.mix_zoom || 100, st.rotate_deg || 0, st.baked ? st.baked.id || st.baked.lines.length : null]);
+  const key = size + '|' + JSON.stringify([st.text, st.params, st.domain, st.layers || null, st.mix_zoom || 100, st.rotate_deg || 0, st.baked ? st.baked.id || st.baked.lines.length : null, st.art ? st.art.id + st.art.data.length + st.art.data.slice(-16) : null]);
   if (sketchCache.has(key)) return sketchCache.get(key);
   let url = '';
   try {
@@ -814,7 +820,7 @@ let evoBig = false, evoGen = 0;
 function renderVars(keepGen) {
   const host = $('#vars'); if (!host) return;
   host.replaceChildren();
-  if (!spec && !S.baked) return;
+  if (S.art || (!spec && !S.baked)) return;
   if (!keepGen) evoGen = 0;
   const top = document.createElement('div'); top.className = 'chips'; top.style.margin = '10px 0 0';
   for (const [v, name] of [[false, 'Small changes'], [true, 'Big changes']]) { const b = document.createElement('button'); b.className = 'chip' + (evoBig === v ? ' on' : ''); b.textContent = name;
@@ -916,6 +922,21 @@ window.MouldUI = {
     toast(`${name}: ${lines.length} lines are now the design. Unbake or undo brings the old one back`);
     buildParamUI(); buildShapeUI(); buildLayersUI(); schedule(); window.scrollTo({ top: 0, behavior: 'smooth' });
   },
+  engine: () => ready,
+  peek(art, amp) {          // the pressed clay and the insert for a drawing, without touching the design on screen
+    const on = art.on, st = Object.assign({}, S, { ptype: on.ptype, ear: on.ear || S.ear, top: on.top || S.top, baked: null, layers: [], mix_zoom: 100, art, amp_mm: amp, style: 'raised', mirror: false, off_x: 0, off_y: 0, rotate_deg: 0 });
+    let b; try { b = buildFor(st, MIX.sample(st, 1500), 0.12, false); if (b.field.ear) { const { g, M, ear } = b.field, r2 = P5.EAR.R ** 2; for (let k = 0; k < g.N; k++) if ((g.X[k] - ear.hole[0]) ** 2 + (g.Y[k] - ear.hole[1]) ** 2 < r2) M[k] = 0; }     // show the hook hole
+      return { clay: [pieceOf(b.field), COL.piece], insert: [P5.scoped(() => P5.meshOf(P5.flip(b.face, P5.ZB))), COL.insert] }; }
+    catch (e) { if (P5.dead(e)) restartEngine(false); throw e; } finally { if (b && b.face && !(last && last.b && last.b.face === b.face)) try { P5.free(b.face); } catch (e) {} }
+  },
+  useArt: (art, o) => {               // a pen studio drawing becomes the design; undo brings the old one back
+    commit();
+    Object.assign(S, { art, baked: null, layers: [], mix_zoom: 100, rotate_deg: 0, off_x: 0, off_y: 0, mirror: false, style: 'raised', ptype: art.on.ptype, amp_mm: o.amp });
+    if (art.on.ptype === 'ear6') S.ear = art.on.ear; else S.top = art.on.top;
+    layerSel = 0; padFinal = false; settle(); if (!spec) { S.text = DEF.text; $('#eq').value = S.text; }
+    if (last && last.b) P5.free(last.b.face); last = null;
+    ptypeSeg(); buildFilesUI(); reparse(); page('design'); window.scrollTo({ top: 0, behavior: 'smooth' });
+  },
   renameClay: (a, b) => { if (S.clay === a) { S.clay = b; persist(); } },
   clayUI: () => { buildClayUI(); if (last) showInfo(); },
   ptype: st => ptypeOf(st), PTYPES,
@@ -923,6 +944,7 @@ window.MouldUI = {
   apply: st => {
     for (const k of Object.keys(DEF)) if (k in st && k !== 'page' && k !== 'view') S[k] = JSON.parse(JSON.stringify(st[k]));
     if (!Array.isArray(st.layers)) S.layers = []; layerSel = 0;
+    if (!st.art) S.art = null;
     const was = ptypeOf(st);
     if (!isEar(st)) S.ptype = 'pendant';
     settle(); ptypeSeg();
@@ -937,7 +959,7 @@ window.MouldUI = {
 };
 
 // ---------- wiring
-// Design steps Start / Mix / Shape / Finish; bottom nav Design / Moulds / Make / Shop; a mould's own page sits under Moulds; Settings opens from the gear
+// Design steps Start / Mix / Shape / Finish; bottom nav Design / Draw / Moulds / Make / Shop; a mould's own page sits under Moulds; Settings opens from the gear
 const DESIGN = ['design', 'mix', 'shape', 'save'];
 const areaOf = p => DESIGN.includes(p) ? 'design' : p === 'mpage' ? 'library' : p;
 let backTo = 'design';
@@ -952,6 +974,7 @@ function page(p) {
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.nav === areaOf(p)));
   document.querySelectorAll('.page').forEach(s => s.classList.toggle('on', s.id === 'p-' + p));
   if (was !== p && (areaOf(was) !== areaOf(p) || !DESIGN.includes(p))) window.scrollTo(0, 0);
+  if (p === 'draw' && window.MouldPen) window.MouldPen.home();
   if (window.MouldLib) { if (!DESIGN.includes(p)) window.MouldLib.renderAll(); else if (p === 'save' && window.MouldLib.renderLibSave) window.MouldLib.renderLibSave(); }
 }
 document.querySelectorAll('#steps button').forEach(b => b.onclick = () => page(b.dataset.p));
@@ -988,6 +1011,7 @@ function reveal(sel) {
 window.MouldNav = { reveal, setTab, page: p => page(p) };
 // Android Back: close the market screen, leave Settings or a mould's page, go back to Design, then Start; only then leave the app.
 window.MouldBack = () => {
+  if (window.MouldPenBack && window.MouldPenBack()) return true;
   const mk = document.querySelector('#market .mhead .chip'); if (mk) { mk.click(); return true; }
   if (S.page === 'settings') { page(backTo); return true; }
   if (S.page === 'mpage') { page('library'); return true; }

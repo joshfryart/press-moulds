@@ -3,13 +3,13 @@
 'use strict';
 const VS = `attribute vec3 p; attribute vec3 n; uniform mat4 mvp; varying vec3 vn; varying float vz;
 void main(){ vn = n; vz = p.z; gl_Position = mvp * vec4(p, 1.0); }`;
-const FS = `precision mediump float; varying vec3 vn; varying float vz; uniform vec3 col; uniform vec3 eye;
+const FS = `precision mediump float; varying vec3 vn; varying float vz; uniform vec3 col; uniform vec3 eye; uniform float rake;
 void main(){ vec3 N = normalize(vn); if (!gl_FrontFacing) N = -N;
-  vec3 L1 = normalize(vec3(-0.4, -0.5, 0.9)), L2 = normalize(vec3(0.7, 0.6, 0.35));
+  vec3 L1 = normalize(mix(vec3(-0.4, -0.5, 0.9), vec3(-0.9, 0.55, 0.42), rake)), L2 = normalize(vec3(0.7, 0.6, 0.35));
   float d = max(dot(N, L1), 0.0) * 0.75 + max(dot(N, L2), 0.0) * 0.3;
   vec3 V = normalize(eye); vec3 Hh = normalize(L1 + V); float s = pow(max(dot(N, Hh), 0.0), 40.0) * 0.25;
   float rim = pow(1.0 - max(dot(N, V), 0.0), 3.0) * 0.18;
-  gl_FragColor = vec4(col * (0.32 + d) + vec3(s + rim), 1.0); }`;
+  gl_FragColor = vec4(col * (0.32 - 0.1 * rake + d) + vec3((s + rim) * (1.0 - 0.6 * rake)), 1.0); }`;
 
 function mat4mul(a, b) { const o = new Float32Array(16); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + j] * b[i * 4 + k]; o[i * 4 + j] = s; } return o; }
 function persp(f, asp, n, fa) { const t = 1 / Math.tan(f / 2); return new Float32Array([t / asp, 0, 0, 0, 0, t, 0, 0, 0, 0, (fa + n) / (n - fa), -1, 0, 0, 2 * fa * n / (n - fa), 0]); }
@@ -42,7 +42,7 @@ class Viewer {
     const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; };
     const p = this.prog = gl.createProgram();
     gl.attachShader(p, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(p);
-    this.loc = { p: gl.getAttribLocation(p, 'p'), n: gl.getAttribLocation(p, 'n'), mvp: gl.getUniformLocation(p, 'mvp'), col: gl.getUniformLocation(p, 'col'), eye: gl.getUniformLocation(p, 'eye') };
+    this.loc = { p: gl.getAttribLocation(p, 'p'), n: gl.getAttribLocation(p, 'n'), mvp: gl.getUniformLocation(p, 'mvp'), col: gl.getUniformLocation(p, 'col'), eye: gl.getUniformLocation(p, 'eye'), rake: gl.getUniformLocation(p, 'rake') };
     this.bp = gl.createBuffer(); this.bn = gl.createBuffer(); this.bi = gl.createBuffer(); this.count = 0;
     this.yaw = -0.5; this.pitch = 0.75; this.zoom = 1; this.col = [0.95, 0.85, 0.7];
     this.ptrs = new Map();
@@ -97,7 +97,7 @@ class Viewer {
     const eyeDir = [Math.sin(this.yaw) * sp, -Math.cos(this.yaw) * sp, cp];
     const eye = [this.ctr[0] + eyeDir[0] * dist, this.ctr[1] + eyeDir[1] * dist, this.ctr[2] + eyeDir[2] * dist];
     const mvp = mat4mul(persp(0.7, w / h, dist * 0.05, dist * 4), lookAt(eye, this.ctr, [0, 0, 1]));
-    gl.useProgram(this.prog);
+    gl.useProgram(this.prog); gl.uniform1f(this.loc.rake, this.rake || 0);
     gl.uniformMatrix4fv(this.loc.mvp, false, mvp); gl.uniform3fv(this.loc.eye, eyeDir);
     for (const p of this.parts) {
       gl.uniform3fv(this.loc.col, p.col);

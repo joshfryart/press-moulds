@@ -455,6 +455,23 @@ if (!(await p.locator('#plateGh').count())) errs.push('plate has no Send to GitH
   const pe = await p.textContent('#err'), pst = await p.evaluate(() => JSON.parse(localStorage.getItem('mould.v5b')).ptype);
   console.log('back to pendant:', pst, '| err:', pe);
   if (pst !== 'pendant' || /fail|error|Abort/i.test(pe)) errs.push('switch back to pendant failed: ' + pe); }
+// Draw section: blank earring and pendant, pen strokes, the drawing becomes the design, reopen it, back button
+{ await p.click('#nav button[data-nav="draw"]'); await p.waitForTimeout(500);
+  const stroke = pts => p.evaluate(pts => { const st = document.querySelector('#pen .stage'), r = st.getBoundingClientRect(), v = MouldPen.view(), T = MouldPen.doc().T;
+    const ev = (t, q) => st.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'pen', isPrimary: true, clientX: r.left + v.x + (q[0] - T.x0) / 0.05 * v.k, clientY: r.top + v.y + (T.y1 - q[1]) / 0.05 * v.k, pressure: t === 'pointerup' ? 0 : 0.6, buttons: t === 'pointerup' ? 0 : 1 }));
+    ev('pointerdown', pts[0]); for (const q of pts.slice(1)) ev('pointermove', q); ev('pointerup', pts[pts.length - 1]); }, pts);
+  for (const [type, shape, R, pt] of [['ear6', 'Arch', 4, 'ear6'], ['pendant', 'Plain band', 8, 'pendant']]) {
+    await p.click('#nav button[data-nav="draw"]'); await p.waitForTimeout(300); await p.click(`#p-draw [data-blank="${type}"]`); await p.waitForTimeout(300);
+    await p.screenshot({ path: process.argv[3] + `/37-draw-${type}.png` });
+    await p.click(`#p-draw [data-shape="${shape}"]`); await p.waitForTimeout(400);
+    await stroke(Array.from({ length: 50 }, (_, i) => [R * Math.cos(i * 0.25) * (1 - i / 70), -3 + R * Math.sin(i * 0.25) * (1 - i / 70)])); await p.waitForTimeout(500);
+    await p.screenshot({ path: process.argv[3] + `/38-draw-room-${type}.png` });
+    await p.click('#penUse'); await p.waitForTimeout(1500); await p.waitForFunction(() => document.querySelector('#busy')?.style.display === 'none', null, { timeout: 120000 }); await p.waitForTimeout(1500);
+    const st = await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('mould.v5b')); return { ptype: s.ptype, art: !!s.art, page: document.body.dataset.page, err: document.querySelector('#err').textContent }; });
+    console.log('drawn', type, JSON.stringify(st)); if (st.ptype !== pt || !st.art || st.page !== 'design' || /fail|error|Abort/i.test(st.err)) errs.push('drawing did not become the design: ' + type); }
+  await p.click('#nav button[data-nav="draw"]'); await p.waitForTimeout(600); const n = await p.locator('#p-draw [data-rec]').count();
+  await p.click('#penKeep'); await p.waitForTimeout(500); const open = await p.evaluate(() => !!MouldPen.doc()); await p.evaluate(() => MouldBack()); await p.waitForTimeout(800); const pg = await p.evaluate(() => document.body.dataset.page + (MouldPen.doc() ? ' still open' : ''));
+  console.log('drawings kept:', n, '| reopened:', open, '| back to:', pg); if (n !== 2 || !open || pg !== 'draw') errs.push('Draw section flow'); }
 console.log("errors:", errs);
 if (errs.length || dl.length < 3) process.exit(1);
 await b.close();

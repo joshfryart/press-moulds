@@ -57,7 +57,7 @@ const OLD = [
   let n = 0;
   for (const o of OLD) {
     if (has(o)) continue;
-    const st = Object.assign(UI.state(), { mirror: false, off_x: 0, off_y: 0, ptype: 'pendant', shape: 'V6', layers: [] }, JSON.parse(JSON.stringify(o.st)));
+    const st = Object.assign(UI.state(), { mirror: false, off_x: 0, off_y: 0, ptype: 'pendant', shape: 'V6', art: null, layers: [] }, JSON.parse(JSON.stringify(o.st)));
     const m = newMould(o.name, 'Old designs', st); m.notes = o.notes; DB.moulds.push(m); n++;
   }
   if (n && !DB.groups.includes('Old designs')) DB.groups.push('Old designs');
@@ -74,7 +74,7 @@ const OLD = [
     if (ns(shows).includes(want)) continue;
     const keep = newMould(m.name + ' (old copy)', m.group, JSON.parse(JSON.stringify(m.state || {})));
     keep.text = m.text || ''; keep.notes = 'The design that was saved in Crosshatch disc. Kept on Dec 20 when the crosshatch grid went back.'; add.push(keep);
-    m.state = Object.assign(UI.state(), { mirror: false, off_x: 0, off_y: 0, ptype: 'pendant', shape: 'V6', layers: [], baked: null },
+    m.state = Object.assign(UI.state(), { mirror: false, off_x: 0, off_y: 0, ptype: 'pendant', shape: 'V6', art: null, layers: [], baked: null },
       JSON.parse(JSON.stringify(OLD[0].st)), { line_mm: 1.35, fill_pct: 100 });
     m.text = OLD[0].st.text;
     const c = ns(m.card); if (!c || c.includes('theta') || c === ns(keep.text)) m.card = '';   // a card formula he typed himself stays
@@ -125,7 +125,7 @@ const NEWT = [
   let n = 0;
   for (const o of NEWT) {
     if (has(o)) continue;
-    const st = Object.assign(UI.state(), { mirror: false, off_x: 0, off_y: 0, ptype: 'pendant', shape: 'V6', layers: [] }, JSON.parse(JSON.stringify(o.st)));
+    const st = Object.assign(UI.state(), { mirror: false, off_x: 0, off_y: 0, ptype: 'pendant', shape: 'V6', art: null, layers: [] }, JSON.parse(JSON.stringify(o.st)));
     const m = newMould(o.name, G, st); m.notes = o.notes; DB.moulds.push(m); n++;
   }
   if (n && !DB.groups.includes(G)) DB.groups.push(G);
@@ -162,7 +162,7 @@ const NEW40 = [
   let n = 0;
   for (const o of NEW40) {
     if (has(o)) continue;
-    const st = Object.assign(UI.state(), { mirror: false, off_x: 0, off_y: 0, ptype: 'pendant', shape: 'V6', layers: [] }, JSON.parse(JSON.stringify(o.st)));
+    const st = Object.assign(UI.state(), { mirror: false, off_x: 0, off_y: 0, ptype: 'pendant', shape: 'V6', art: null, layers: [] }, JSON.parse(JSON.stringify(o.st)));
     const m = newMould(o.name, G, st); m.notes = o.notes; DB.moulds.push(m); n++;
   }
   if (n && !DB.groups.includes(G)) DB.groups.push(G);
@@ -217,13 +217,13 @@ $('#photoFile').addEventListener('change', async e => {
 const askPhoto = m => { photoFor = m.id; $('#photoFile').click(); };
 
 // ---------- automatic backup: today's file in Downloads › Mould Maker › Backups, rewritten a few seconds after each change
-const backupJSON = () => JSON.stringify(Object.assign({}, DB, { photos: PH.all() }), null, 1);
+const backupJSON = () => JSON.stringify(Object.assign({}, DB, { photos: PH.all(), drawings: window.MouldPen ? window.MouldPen.all() : [] }), null, 1);
 let autoT = 0;
 function autoSoon() { clearTimeout(autoT); autoT = setTimeout(autoBackup, 6000); }
 function autoBackup() {
   clearTimeout(autoT); autoT = 0;
   const A = window.MouldApp; if (!A || typeof A.saveBackup !== 'function') return;     // only in the app, not in a browser
-  if (!DB.moulds.length && !DB.sales.length) return;
+  if (!DB.moulds.length && !DB.sales.length && !(window.MouldPen && window.MouldPen.all().length)) return;
   const name = `mould-maker-auto-${today().replace(/-/g, '')}.json`;
   const msg = UI.sendFiles([[name, 'application/json', new TextEncoder().encode(backupJSON())]], 'backup');
   if (/^Backed up/.test(msg)) { localStorage.setItem('mould.autolast', new Date().toISOString()); const n = $('#autoNote'); if (n) n.textContent = lastAuto(); }
@@ -490,7 +490,7 @@ function renderGroups() {
 function stamp() { return today().replace(/-/g, ''); }
 function renderBackup() {
   const host = $('#libBackup'); host.replaceChildren(h('h2', {}, 'Back up'),
-    h('p', { class: 'hint' }, 'Moulds, photos, stock and sales live in this app. Each day a copy is also kept in Downloads, which stays if the app is removed. To get it back, use Restore and pick the newest file in Downloads › Mould Maker › Backups.'),
+    h('p', { class: 'hint' }, 'Moulds, drawings, photos, stock and sales live in this app. Each day a copy is also kept in Downloads, which stays if the app is removed. To get it back, use Restore and pick the newest file in Downloads › Mould Maker › Backups.'),
     h('p', { class: 'hint', id: 'autoNote' }, window.MouldApp ? lastAuto() : 'Automatic backups run in the app.'),
     h('button', { class: 'big', onclick: () => {
       const data = new TextEncoder().encode(backupJSON());
@@ -519,6 +519,7 @@ $('#importFile').addEventListener('change', e => {
       for (const [k, v] of Object.entries(inc))          // settings (costs, …): backup values fill in
         if (k !== 'photos' && v && typeof v === 'object' && !Array.isArray(v)) DB[k] = Object.assign({}, DB[k], v);
       for (const [id, u] of Object.entries(inc.photos || {})) if (typeof u === 'string' && u.startsWith('data:image/')) PH.set(id, u).catch(() => {});
+      if (window.MouldPen) window.MouldPen.bring(inc.drawings).then(n => { if (n) UI.toast(`${n} drawing${n > 1 ? 's' : ''} back in Draw.`); });
       save(); renderAll(); UI.toast(`Restored. ${inc.moulds.length} moulds, ${(inc.sales || []).length} sales.`);
     } catch (err) { UI.toast('Could not restore: ' + err.message); }
   };
@@ -611,7 +612,7 @@ function renderAll() {
   for (const f of hooks) { try { f(); } catch (e) { console.error(e); } }
 }
 $('#libFind').addEventListener('input', renderList);
-window.MouldLib = { db: () => DB, save, renderAll, renderLibSave, showMould, hooks, photos: PH, askPhoto, thumb, measure,
+window.MouldLib = { autoSoon, db: () => DB, save, renderAll, renderLibSave, showMould, hooks, photos: PH, askPhoto, thumb, measure,
   kit: { h, chip, twoTap, stepper, field, byId, today, uid, money, groups, NOGROUP, WHERE } };
 renderAll();
 PH.ready.then(() => { renderAll(); if (!localStorage.getItem('mould.autolast') || localStorage.getItem('mould.autolast').slice(0, 10) !== new Date().toISOString().slice(0, 10)) autoSoon(); });

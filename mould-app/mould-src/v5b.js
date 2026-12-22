@@ -309,6 +309,13 @@ function relief(smp, g, opt, inside) {
   const s = (+opt.art_r || RI) * opt.fill_pct / 100, a = -opt.rotate_deg * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
   const ox = (+opt.off_x || 0) + (+opt.art_cx || 0), oy = (+opt.off_y || 0) + (+opt.art_cy || 0);   // pattern centre (mm), moved by hand
   const r = new Float64Array(g.N);
+  if (smp.kind === 'drawing') {             // pen studio: heights drawn on this very blank, -1..1, already in mm (no fit, turn or move)
+    const sg = opt.style === 'carved' ? -1 : 1;
+    for (let k = 0; k < g.N; k++) if (inside[k]) { let v = sg * smp.heightAt(opt.mirror ? -g.X[k] : g.X[k], g.Y[k]);
+      if (v < 0) v = opt.art_r ? v * 0.96 : Math.max(v, G.MouldPenCore.tunnelGuard(g.Y[k], V6) - 1);   // no cutting in over the cord tunnel; an earring stays 3 mm or more
+      r[k] = v; }
+    return r;
+  }
   if (smp.kind === 'surface') {
     const { xs, ys, Z, m } = smp.surf;
     const fin = new Uint8Array(m * m); let any = false;
@@ -941,6 +948,6 @@ function earBuild0(smp, opt, withFit) {
 }
 G.V5B = { V6, v6Opts, holeRod, isV6, init, reset, dead, scoped, free, tidy, fitOutline, sized, symmetric, noBail, backBed: (f, o) => { setHole(f.opt.hole_mm); return backBed(f, outline(f.opt.shape), o); }, setHole, hole: () => HOLE, pin: () => ({ x: PIN[0], y: PIN[1], r: PIN_R }), wand, logoStamp, setDisc: d => { DISC.xy = d.xy; }, build, shared, flip, meshOf, outlineCS, SHAPES: Object.keys(SHAPES), DEF,
   ZB, ZDT, STROKE, HEAD_T, T_RIM, DZ, FIELD, RIM_H, A_MAX,
-  EAR, earShapes: () => earList(), earBuild, earDie,
+  edt: edtIdx, RELEASE: { d: RCH_D, t: RCH_T }, EAR, earShapes: () => earList(), earBuild, earDie,
   get M() { return M; } };
 })(typeof window !== 'undefined' ? window : globalThis);
