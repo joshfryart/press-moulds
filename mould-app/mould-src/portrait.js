@@ -211,7 +211,7 @@ function renderLook() {
   box.append(el('p', 'hint', 'Found by themselves. Slide to change; 0 turns one off.'));
   const v = look || autoLook();
   for (const [k, label, aria] of LOOKS) { if ((k === 'marks' || k === 'stripe' || k === 'nose') && subject !== 'pet') continue;
-    const row = el('div', 'orow'), sl = el('input'); sl.type = 'range'; sl.min = 0; sl.max = k === 'depth' ? 200 : 100; sl.step = 1; sl.value = v[k]; sl.id = 'portraitLook_' + k; sl.setAttribute('aria-label', aria);
+    const row = el('div', 'orow'), sl = el('input'); sl.type = 'range'; sl.min = 0; sl.max = k === 'depth' || k === 'stripe' ? 200 : 100; sl.step = 1; sl.value = v[k]; sl.id = 'portraitLook_' + k; sl.setAttribute('aria-label', aria);
     sl.oninput = () => { look = Object.assign({}, look || autoLook(), { [k]: +sl.value }); lookChanged(); };
     const lb = el('label', '', label); lb.style.minWidth = '64px'; row.append(lb, sl); row.style.cssText = 'display:flex;gap:10px;align-items:center;margin:6px 0'; sl.style.flex = '1'; box.append(row); }
   const rs = el('div', 'chips'); rs.style.cssText = 'display:flex;gap:6px;justify-content:center;margin:2px 0 8px';

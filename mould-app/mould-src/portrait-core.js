@@ -66,6 +66,17 @@ function inputs(rgba, w, h) {
 }
 
 // ---------------------------------------------------------------- filters (scipy.ndimage style: reflect edges, truncate 4 sigma)
+function gaussBig(A, nx, ny, sig) {   // wide blurs: three box passes (near the same as gauss, far faster for big sigma)
+  if (!(sig > 4)) return gauss(A, nx, ny, sig);
+  const n = 3, wi = Math.sqrt(12 * sig * sig / n + 1); let wl = Math.floor(wi); if (wl % 2 === 0) wl--; const m = Math.round((12 * sig * sig - n * wl * wl - 4 * n * wl - 3 * n) / (-4 * wl - 4));
+  const refl = (i, L) => { while (i < 0 || i >= L) i = i < 0 ? -i - 1 : 2 * L - i - 1; return i; };
+  let S = Float64Array.from(A); const T = new Float64Array(nx * ny);
+  const pass = (src, dst, r, along) => { const L = along ? nx : ny, M = along ? ny : nx, st = along ? 1 : nx, ln = along ? nx : 1, k = 1 / (2 * r + 1);
+    for (let j = 0; j < M; j++) { const o = j * ln; let acc = 0; for (let i = -r; i <= r; i++) acc += src[o + refl(i, L) * st];
+      for (let i = 0; i < L; i++) { dst[o + i * st] = acc * k; acc += src[o + refl(i + r + 1, L) * st] - src[o + refl(i - r, L) * st]; } } };
+  for (let i = 0; i < n; i++) { const r = ((i < m ? wl : wl + 2) - 1) / 2; pass(S, T, r, true); pass(T, S, r, false); }
+  return S;
+}
 function gauss(A, nx, ny, sig) {
   if (!(sig > 0)) return Float64Array.from(A);
   const r = Math.floor(4 * sig + 0.5), w = new Float64Array(2 * r + 1); let s = 0;
@@ -320,7 +331,7 @@ function stripeLines(H, b, amt) {   // the blaze (a light stripe up the face, li
   const d = eyeGap(e), mx = Math.round((e.L.x + e.R.x) / 2), my = (e.L.y + e.R.y) / 2, O = Float64Array.from(H);
   const M = b.blaze !== undefined ? b.blaze : (b.blaze = (() => {   // low colour round a seed above the eyes, held to a box between the eyes
     const gs = gauss(b.sat, nx, ny, 2), y0 = Math.max(1, Math.round(my - 1.0 * d)), y1 = Math.min(ny - 2, Math.round(my + 0.45 * d)), x0 = Math.max(1, Math.round(mx - 0.45 * d)), x1 = Math.min(nx - 2, Math.round(mx + 0.45 * d));
-    const sy = Math.round(my - 0.45 * d); let sv = 0, sn = 0; for (let y = sy - 3; y <= sy + 3; y++) for (let x = mx - 3; x <= mx + 3; x++) { sv += gs[y * nx + x]; sn++; } sv /= sn;
+    const sy = clamp(Math.round(my - 0.45 * d), 3, ny - 4); if (mx < 3 || mx > nx - 4) return null; let sv = 0, sn = 0; for (let y = sy - 3; y <= sy + 3; y++) for (let x = mx - 3; x <= mx + 3; x++) { sv += gs[y * nx + x]; sn++; } sv /= sn;
     const vals = []; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) vals.push(gs[y * nx + x]); vals.sort((p, q) => p - q);
     const hi = vals[Math.floor(0.75 * vals.length)]; if (hi - sv < 0.2) return null;   // no clear light stripe: leave the face alone
     const t = sv + 0.25 * (hi - sv), F = new Float64Array(N), st = [sy * nx + mx]; F[st[0]] = 1; let area = 0;
@@ -343,7 +354,7 @@ function noseSkin(H, b, amt) {
   if (b.hr && !b.noseH) { let n = [0, 0, 0, 0, 0, 0]; for (let k = 0; k < N; k++) { if (b.hr[k] < 0.3) continue; const x = k % nx, y = (k - x) / nx; if (y < my + 0.3 * d || y > my + 1.5 * d || Math.abs(x - mx) > 0.6 * d) continue; const i = x < mx ? 0 : 3; n[i] += 1; n[i + 1] += x; n[i + 2] += y; }   // the nose from its two nostrils: the pad round and above them
     b.noseH = 1; b.nose = null; if (n[0] > 4 && n[3] > 4) { const lx = n[1] / n[0], ly = n[2] / n[0], rx = n[4] / n[3], ry = n[5] / n[3], sp = Math.hypot(rx - lx, ry - ly), cx = (lx + rx) / 2, cy = (ly + ry) / 2 - 0.25 * sp, ok = sp > 0.3 * d && sp < 0.75 * d && (ly + ry) / 2 > my + 0.55 * d, M2 = new Float64Array(N), M1 = new Float64Array(N), hb = gauss(b.hr, nx, ny, 3);
       if (ok) for (let k = 0; k < N; k++) { const x = k % nx, y = (k - x) / nx, el = ((x - cx) / (0.72 * sp)) ** 2 + ((y - cy) / (0.56 * sp)) ** 2; M1[k] = smooth3((el - 0.9) / 0.16) * smooth3((1.6 - el) / 0.5); M2[k] = smooth3((1 - el) / 0.4) * (1 - smooth3((hb[k] - 0.04) / 0.2)); } if (ok) { b.nose = M2; b.noseG = { x: cx, y0: (ly + ry) / 2, y1: (ly + ry) / 2 + 0.6 * sp, w: 0.035 * sp, P: M1 }; } } }   // a nostril pair the right size and place only (a raccoon's eye patches and a dog's nose tip fooled it); not on the nostrils' rims: they stay smooth and round
-  const M = b.nose; if (!M) return H;   // only a nose found from its two nostrils gets pebbles (a guess put them on a cat's cheek)
+  const M = b.nose; if (!M || !(amt > 0)) return H;   // only a nose found from its two nostrils gets pebbles (a guess put them on a cat's cheek)
   const P0 = new Float64Array(N); for (let k = 0; k < N; k++) { let h = (k * 2654435761) >>> 0; h ^= h >>> 15; h = Math.imul(h, 2246822519) >>> 0; h ^= h >>> 13; P0[k] = (h & 1023) / 1023 - 0.5; }
   const a = gauss(P0, nx, ny, 0.9), c = gauss(P0, nx, ny, 2.2); let sd = 0; for (let k = 0; k < N; k++) { a[k] -= c[k]; sd += a[k] * a[k]; } sd = Math.sqrt(sd / N) || 1;
   const O = Float64Array.from(H); for (let k = 0; k < N; k++) if (M[k] > 0.01 && H[k] > 0.05) O[k] = Math.max(0.02, H[k] + 0.007 * amt * M[k] * Math.max(-1.5, Math.min(1.5, a[k] / sd)));
@@ -625,15 +636,15 @@ function features(b, f = {}) {
   const calm = b.Hs ? Float64Array.from(b.Hs) : Float64Array.from(H);
   const zone = linesZone(b), ln = cleanLines(b), holes = b.holes && b.e ? (b.hr || (b.hr = roundHoles(b.holes, b.e))) : b.holes; for (let k = 0; k < N; k++) if (b.H[k] > 0.05) H[k] = Math.max(0.02, H[k] - 0.28 * F.lines * ln[k] * zone[k] - (holes ? (b.pet ? 1.0 : 0.45) * F.lines * holes[k] : 0) + 0.3 * F.edges * b.edges[k] * zone[k]);
   if (F.fur > 0) { const fine = b.fine || (b.fine = fineOf(b)); for (let k = 0; k < N; k++) if (b.H[k] > 0.05) H[k] = Math.max(0.02, H[k] + 0.07 * F.fur * fine[k]); }
-  if (F.depth > 0) { const g = gauss(H, nx, ny, 20), g2 = gauss(H, nx, ny, 2), w = gauss(Float64Array.from(H, (v, k) => v > 0.05 ? (b.mask ? b.mask[k] : 1) : 0), nx, ny, 6);   // only on the subject: the background stays calm   // more depth: the face's own shapes (cheeks, brow, muzzle, fur clumps) stand out more, like the hand-made Tank
+  if (F.depth > 0) { const g = gaussBig(H, nx, ny, 20), g2 = gauss(H, nx, ny, 2), w = gauss(Float64Array.from(H, (v, k) => v > 0.05 ? (b.mask ? b.mask[k] : 1) : 0), nx, ny, 6);   // only on the subject: the background stays calm   // more depth: the face's own shapes (cheeks, brow, muzzle, fur clumps) stand out more, like the hand-made Tank
     const hb = b.hr ? gauss(b.hr, nx, ny, 3) : null;   // not in the nostrils: they keep their curl
     for (let k = 0; k < N; k++) if (H[k] > 0.05) H[k] = Math.max(0.02, H[k] + F.depth * smooth3((w[k] - 0.5) / 0.5) * (hb ? 1 - smooth3((hb[k] - 0.02) / 0.1) : 1) * (g2[k] - g[k])); }   // the big shapes, not the photo's fine grain (that only made the cheeks blotchy)
   if (F.marks > 0) H = lightPatches(H, b.grey, b.near ? Float64Array.from(b.mask, (v, k) => v * b.near[k]) : b.mask, 0.35 * F.marks, b.sat);
   if (F.pupils > 0 && b.e) { const po = b.pet ? { hand: true, rmin: 0.075, rmax: 0.095, aw: 1.2, ah: 0.86, pf: 0.86, slit: true, deep: 0.75 * F.pupils, bead: Math.min(1, F.pupils), ball: F.pupils, lid: F.pupils, lidUp: 0.2, corner: 0.12 * F.pupils, brow: 0.12 * F.pupils, lift: 0.75, wallP: 2.6, passes: 1, glf: 0.3, dome: 0.4, groove: 0.15 * F.pupils, sock: 0.08 * F.pupils, calm } : { hand: true, rmin: 0.085, rmax: 0.1, aw: 2.1, ah: 0.85, pf: 0.45, iris: 0.08 * F.pupils, fold: 0.5, deep: 0.55 * F.pupils, flat: 0.5, ap: 0.1, lift: 1.0, groove: 0, bead: Math.min(1, F.pupils), dome: 0.5, glf: 0.32, glr: 3.4, ball: 0, lid: 0.5 * F.pupils, sock: 0, calm: F.pupils > 0.3 ? calm : null };
-    let p = pupils(H, b.grey, b.e, po); if (po.slit) { const t = Math.max(...p.found.map(f => f.tall)); if (t > 1.25) p = pupils(H, b.grey, b.e, { ...po, rmin: 0.1, rmax: 0.13, aw: 1.3, ah: 1.0, pf: 0.95, slitK: 2.5, inner: true, corner: 0.08 * F.pupils, brow: 0, deep: 0.5 * F.pupils, tallMin: t }); }   // a cat: a big round eye with a slit pupil   // both eyes alike: one slit pupil means both
-    if (po.hand && !(p.found[0].tall > 1.25)) p = pupils(H, b.grey, b.e, { ...po, rfix: (p.found[0].r + p.found[1].r) / 2 });   // both eyes the same size
+    let p = pupils(H, b.grey, b.e, po), cat = false; if (po.slit) { const t = Math.max(...p.found.map(f => f.tall)); if (t > 1.25) cat = true, p = pupils(H, b.grey, b.e, { ...po, rmin: 0.1, rmax: 0.13, aw: 1.3, ah: 1.0, pf: 0.95, slitK: 2.5, inner: true, corner: 0.08 * F.pupils, brow: 0, deep: 0.5 * F.pupils, tallMin: t }); }   // a cat: a big round eye with a slit pupil   // both eyes alike: one slit pupil means both
+    if (po.hand && !cat) p = pupils(H, b.grey, b.e, { ...po, rfix: (p.found[0].r + p.found[1].r) / 2 });   // both eyes the same size
     H = p.H; found = p.found; LFt = p.LF; for (let k = 0; k < N; k++) H[k] -= LFt[k]; }   // the eye's soft lift goes back on after the outline and background steps, so they don't stripe it
-  if (F.comb > 0) { const cb = b.comb || (b.comb = combOf(b)); for (let k = 0; k < N; k++) if (b.H[k] > 0.05) H[k] = Math.max(0.02, H[k] + 0.035 * F.comb * cb[k]); }   // after the eyes: the strokes run right up to the lids, like the hand-made
+  if (F.comb > 0) { const cb = b.comb || (b.comb = combOf(b)); for (let k = 0; k < N; k++) if (b.H[k] > 0.05) H[k] = Math.max(0.02 - (LFt ? LFt[k] : 0), H[k] + 0.035 * F.comb * cb[k]); }   // (the eye's lift is off here: clamp with it on, or the pupil floors get cut)   // after the eyes: the strokes run right up to the lids, like the hand-made
   if (F.stripe > 0) H = stripeLines(H, b, F.stripe);
   if (F.nose > 0) noseSkin(H, b, 0);   // finds the nose now; its pebbles go on last, past the top bend (which flattened them on the nose tip)
   if (F.outline > 0 && b.D) { const sl = silhouette(b), e = b.e, d = e ? eyeGap(e) : 0, cx = e ? (e.L.x + e.R.x) / 2 : 0, cy = e ? (e.L.y + e.R.y) / 2 : 0;
@@ -644,10 +655,10 @@ function features(b, f = {}) {
       for (let k = 0; k < N; k++) { const y = Math.floor(k / NX), low = e ? smooth3((y - ey - 1.0 * d) / (0.4 * d)) : 0, w = F.flat * (1 - smooth3(sl[k] / 0.6)) * (1 - low);   // not below the chin: chest and legs stay as they are
         H[k] = H[k] * (1 - w) + lv * w; } } }
   if (b.inph) { let lo = 1; for (let k = 0; k < N; k++) lo = Math.min(lo, b.inph[k]);   // where the crop runs past the photo: no streaks, only a soft fade
-    if (lo < 0.98) { const w = gauss(b.inph, nx, ny, 16), v = []; for (let k = 0; k < N; k += 2) if (b.inph[k] > 0.98 && H[k] > 0) v.push(H[k]);
+    if (lo < 0.98) { const w = b.inW || (b.inW = gaussBig(b.inph, nx, ny, 16)), v = []; for (let k = 0; k < N; k += 2) if (b.inph[k] > 0.98 && H[k] > 0) v.push(H[k]);
       const flat = v.length ? pctl(v, 25) : 0;   // the photo's own background level: far past the photo the relief settles onto it, flat
       const hw = new Float64Array(N); for (let k = 0; k < N; k++) hw[k] = H[k] * b.inph[k];
-      const A = gauss(hw, nx, ny, 70), B = gauss(b.inph, nx, ny, 70);   // near the photo's edge: the nearby heights carried on, blurred (no shelf)
+      const A = gaussBig(hw, nx, ny, 70), B = b.inB || (b.inB = gaussBig(b.inph, nx, ny, 70));   // near the photo's edge: the nearby heights carried on, blurred (no shelf)
       for (let k = 0; k < N; k++) { const t = smooth3((w[k] - 0.15) / 0.8), c = B[k] > 0.02 ? A[k] / B[k] : flat, f = smooth3(B[k] / 0.015), fill = f * c + (1 - f) * flat;
         H[k] = t * H[k] + (1 - t) * fill; } } }
   if (LFt) for (let k = 0; k < N; k++) H[k] += LFt[k];
