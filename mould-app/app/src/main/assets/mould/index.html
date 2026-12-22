@@ -3314,7 +3314,7 @@ function pupils(H, grey, e, o = {}) {
     for (let y = Math.floor(uy - r - 2); y <= uy + r + 2; y++) for (let x = Math.floor(ux - r - 2); x <= ux + r + 2; x++) {
       if (x < 0 || y < 0 || x >= nx || y >= ny) continue; const k = y * nx + x; if (!(H[k] > 0)) continue;
       const q = Math.hypot((x - ux) * (1 + tall), (y - uy - 0.25 * pr) / (1.15 + 0.5 * tall)) / pr, w = o.round ? Math.sqrt(Math.max(0, 1 - q * q)) : smooth3((1 - q) / (o.wall ?? 1));
-      const gl = Math.hypot(x - (ux - 0.3 * pr), y - (uy - 0.35 * pr)) / (0.22 * pr);
+      const gl = Math.hypot(x - (ux - 0.3 * pr), y - (uy - 0.35 * pr)) / ((o.glr ?? 0.22) * pr);   // the shine dot: bigger on pets so it survives a press
       O[k] = Math.max(0, O[k] - deep * w + bead * Math.max(0, 1 - gl * gl));
     }
     found.push({ x: ux, y: uy, r, tall: sy / sx });
@@ -3458,7 +3458,7 @@ function features(b, f = {}) {
   const zone = linesZone(b), ln = cleanLines(b); for (let k = 0; k < N; k++) if (b.H[k] > 0.05) H[k] = Math.max(0.02, H[k] - 0.28 * F.lines * ln[k] * zone[k] - (b.holes ? (b.pet ? 0.7 : 0.45) * F.lines * b.holes[k] : 0) + 0.3 * F.edges * b.edges[k]);
   if (F.fur > 0) { const fine = b.fine || (b.fine = fineOf(b)); for (let k = 0; k < N; k++) if (b.H[k] > 0.05) H[k] = Math.max(0.02, H[k] + 0.07 * F.fur * fine[k]); }
   if (F.marks > 0) H = lightPatches(H, b.grey, b.near ? Float64Array.from(b.mask, (v, k) => v * b.near[k]) : b.mask, 0.35 * F.marks, b.sat);
-  if (F.pupils > 0 && b.e) { const po = b.pet ? { rmax: 0.11, pupil: 0.7, round: true, rb: 0.95, slit: true, deep: 0.3 * F.pupils, bead: 0.11 * F.pupils, ball: 0.14 * F.pupils, lid: 0.1 * F.pupils, sock: 0.08 * F.pupils, calm } : { rmax: 0.11, deep: 0.2 * F.pupils, bead: 0.06 * F.pupils, ball: 0.06 * F.pupils, lid: 0.03 * F.pupils, calm: F.pupils > 0.3 ? calm : null };
+  if (F.pupils > 0 && b.e) { const po = b.pet ? { rmax: 0.11, pupil: 0.85, round: true, rb: 0.95, slit: true, deep: 0.45 * F.pupils, bead: 0.16 * F.pupils, glr: 0.28, ball: 0.14 * F.pupils, lid: 0.1 * F.pupils, sock: 0.08 * F.pupils, calm } : { rmax: 0.11, deep: 0.2 * F.pupils, bead: 0.06 * F.pupils, ball: 0.06 * F.pupils, lid: 0.03 * F.pupils, calm: F.pupils > 0.3 ? calm : null };
     let p = pupils(H, b.grey, b.e, po); if (po.slit) { const t = Math.max(...p.found.map(f => f.tall)); if (t > 1.25) p = pupils(H, b.grey, b.e, { ...po, tallMin: t }); }   // both eyes alike: one slit pupil means both
     H = p.H; found = p.found; }
   if (F.stripe > 0) H = stripeLines(H, b, F.stripe);
