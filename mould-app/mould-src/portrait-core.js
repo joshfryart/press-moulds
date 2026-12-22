@@ -536,9 +536,13 @@ function features(b, f = {}) {
     H = p.H; found = p.found; }
   if (F.stripe > 0) H = stripeLines(H, b, F.stripe);
   if (F.nose > 0) H = noseSkin(H, b, F.nose);
-  if (F.outline > 0 && b.D) { const sl = silhouette(b); for (let k = 0; k < N; k++) H[k] = H[k] * (1 - 0.3 * F.outline * (1 - sl[k])) + 0.22 * F.outline * sl[k]; }   // the whole head and ears stand up as one shape; behind it sinks
+  if (F.outline > 0 && b.D) { const sl = silhouette(b), e = b.e, d = e ? eyeGap(e) : 0, cx = e ? (e.L.x + e.R.x) / 2 : 0, cy = e ? (e.L.y + e.R.y) / 2 : 0;
+    for (let k = 0; k < N; k++) { const x = k % NX, y = (k - x) / NX, near = e ? smooth3((1.6 - Math.hypot((x - cx) / 1.3, y - cy) / d) / 0.45) : 1, s = 1 - (1 - sl[k]) * near;   // only the head's own edge: far off (body, table, chair) no step
+      H[k] = H[k] * (1 - 0.3 * F.outline * (1 - s)) + 0.22 * F.outline * s; } }   // the whole head and ears stand up as one shape; behind it sinks
   if (b.inph) { let lo = 1; for (let k = 0; k < N; k++) lo = Math.min(lo, b.inph[k]);   // where the crop runs past the photo: no streaks, only a soft fade
-    if (lo < 0.98) { const w = gauss(b.inph, nx, ny, 10), Hb = gauss(H, nx, ny, 14); for (let k = 0; k < N; k++) { const t = smooth3((w[k] - 0.2) / 0.75); H[k] = t * H[k] + (1 - t) * 0.9 * Hb[k]; } } }
+    if (lo < 0.98) { const w = gauss(b.inph, nx, ny, 16), v = []; for (let k = 0; k < N; k += 2) if (b.inph[k] > 0.98 && H[k] > 0) v.push(H[k]);
+      const flat = v.length ? pctl(v, 25) : 0;   // the photo's own background level: past the photo the relief settles onto it, flat
+      for (let k = 0; k < N; k++) { const t = smooth3((w[k] - 0.15) / 0.8); H[k] = t * H[k] + (1 - t) * flat; } } }
   if (f.edge === 'border') H = border(H, f.borderOpt || {});
   const kn = 0.82 * TOP, kw = TOP - kn;   // what rises past the top bends over softly (a hard cut left flat patches)
   for (let k = 0; k < N; k++) if (H[k] > kn) H[k] = kn + kw * Math.tanh((H[k] - kn) / kw);
