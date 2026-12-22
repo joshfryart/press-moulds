@@ -363,6 +363,11 @@ function noseSkin(H, b, amt) {
 function almond(X, Y, R) { X /= 1.55 * R; Y /= R; return (Math.abs(Y) + Math.sqrt(Y * Y + 4 * X * X)) / 2; }
 // pupils: a bowl with its deepest point low, and a small bead for the glint (top left, where the light comes from)
 function pupils(H, grey, e, o = {}) {
+  if (o.lift && o.calm) o = { ...o, calm: Float64Array.from(o.calm) };
+  let BD = null;   // how far each point is from the background, so the eye's lift fades out before the head's edge
+  if (o.lift && o.calm) { const nx = NX, ny = NY; BD = new Float32Array(nx * ny); for (let q = 0; q < nx * ny; q++) BD[q] = H[q] > 0 ? 1e9 : 0;
+    for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { const q = y * nx + x; if (x) BD[q] = Math.min(BD[q], BD[q - 1] + 1); if (y) BD[q] = Math.min(BD[q], BD[q - nx] + 1, x ? BD[q - nx - 1] + 1.41 : 1e9, x < nx - 1 ? BD[q - nx + 1] + 1.41 : 1e9); }
+    for (let y = ny - 1; y >= 0; y--) for (let x = nx - 1; x >= 0; x--) { const q = y * nx + x; if (x < nx - 1) BD[q] = Math.min(BD[q], BD[q + 1] + 1); if (y < ny - 1) BD[q] = Math.min(BD[q], BD[q + nx] + 1, x < nx - 1 ? BD[q + nx + 1] + 1.41 : 1e9, x ? BD[q + nx - 1] + 1.41 : 1e9); } }   // the lift works on its own copy, so a second pass starts clean
   const nx = NX, ny = NY, N = nx * ny, d = eyeGap(e), O = Float64Array.from(H), g = gauss(Float64Array.from(grey), nx, ny, 1), found = [];
   for (const p of [e.L, e.R]) {
     const R0 = Math.round(0.3 * d), cx = Math.round(p.x), cy = Math.round(p.y); let mean = 0, n = 0, mn = 1, mx2 = cx, my2 = cy;
@@ -378,7 +383,10 @@ function pupils(H, grey, e, o = {}) {
     if (o.hand) {   // the eye as done by hand for Tank: the calm skin closed over the opening, an eyeball sunk a little under the lids,
       // a big pupil bowl deepest low, the shine dot raised back up near the eyeball, a rolled upper lid and a fold above it
       const side = Math.sign((e.L.x + e.R.x) / 2 - p.x) || 1, k = d / 294, ir = r, a = (o.aw ?? 1.2) * ir, bh = (o.ah ?? 0.86) * ir, pr = (o.pf ?? 0.86) * ir, RB2 = 1.6 * ir, pcx = ux, pcy = uy - 0.16 * ir, ext = Math.ceil(a + 22 * k + 3);
-      const ec = Math.ceil(1.7 * (a + 20 * k) + 3);
+      const ec = Math.ceil(1.7 * (a + 20 * k) + 3), cc = Math.round(uy) * nx + Math.round(ux);
+      if (o.lift && o.calm && H[cc] > 0) { const want = Math.max(0, o.lift - o.calm[cc]), sg = 0.3 * d, el = Math.ceil(2.2 * sg);   // room for a deep pupil: the eye's mound comes up a little, softly, like the hand-made one
+        if (want > 0) for (let y = Math.floor(uy - el); y <= uy + el; y++) for (let x = Math.floor(ux - el); x <= ux + el; x++) { if (x < 0 || y < 0 || x >= nx || y >= ny) continue; const q = y * nx + x; if (!(H[q] > 0)) continue;
+          const g2 = Math.exp(-((x - ux) ** 2 + (y - uy) ** 2) / (sg * sg)) * smooth3((BD[q] - 0.04 * d) / (0.16 * d)); O[q] += want * g2; o.calm[q] += want * g2; } }   // fades out toward the head's edge
       if (o.calm) for (let y = Math.floor(uy - ec); y <= uy + ec; y++) for (let x = Math.floor(ux - ec); x <= ux + ec; x++) {   // smooth relief round and over the eye
         if (x < 0 || y < 0 || x >= nx || y >= ny) continue; const q = y * nx + x; if (!(H[q] > 0)) continue;
         const t = Math.hypot((x - ux) / (a + 20 * k), (y - uy) / (bh + 20 * k)); O[q] += smooth3((1.25 - t) / 0.5) * (o.calm[q] - O[q]) - sock * smooth3((1.6 - t) / 0.8); }
@@ -393,9 +401,9 @@ function pupils(H, grey, e, o = {}) {
         const dx = x - ux, dy = y - uy, dist = Math.hypot(dx, dy) + 1e-6, sb = 1 / Math.hypot(dx / dist / a, dy / dist / bh) - dist;   // + inside the opening
         const up = clamp((uy + 8 * k - y) / (16 * k), 0, 1), hb = O[q];
         const taper = 0.35 + 0.65 * clamp(1 - (Math.abs(dx) / (a + 4 * k)) ** 2, 0, 1);   // lids thin out toward the corners
-        let notch = 0; if (o.corner) for (const [sd, len, dip] of [[side, 0.4, 0.35], [-side, 0.55, 0.5]]) {   // corner lines: short ones running on from each corner, down and out, like Tank's
+        let notch = 0; if (o.corner) for (const [sd, len, dip] of (o.inner ? [[side, 0.3, 0.35], [-side, 0.25, 0.5]] : [[-side, 0.22, 0.5]])) {   // corner lines: short ones running on from each corner, down and out, like Tank's
           const x0 = ux + sd * 0.92 * a, y0 = uy + 0.12 * bh, x1 = x0 + sd * len * a, y1 = y0 + dip * len * a, vx = x1 - x0, vy = y1 - y0, t = clamp(((x - x0) * vx + (y - y0) * vy) / (vx * vx + vy * vy), 0, 1);
-          const dl = Math.hypot(x - x0 - t * vx, y - y0 - t * vy) / ((4.5 - 2 * t) * k); notch -= o.corner * (1 - 0.7 * t) * Math.exp(-dl * dl); }
+          const dl = Math.hypot(x - x0 - t * vx, y - y0 - t * vy) / ((4.5 - 2 * t) * k); notch -= o.corner * (1 - t) * Math.exp(-dl * dl); }
         if (o.brow) notch += o.brow * Math.exp(-(((x - ux + side * 0.15 * a) / (1.25 * a)) ** 2) - (((y - (uy - 1.9 * bh)) / (0.8 * bh)) ** 2));   // the brow mound over the eye
         const lidH = notch + lid * (Math.exp(-(((sb + 4.5 * k) / (4.6 * k)) ** 2)) * (0.03 + (o.lidUp ?? 0.12) * up) * taper - 0.05 * (o.fold ?? 1) * Math.exp(-(((sb + 15 * k) / (4 * k)) ** 2)) * up);
         const hw = Math.max(1.5 * k, 1.3), w = clamp((sb + hw) / (2 * hw), 0, 1);   // at least a couple of cells wide, so the rim doesn't step if (w <= 0) { O[q] = Math.max(0, hb + lidH); continue; }
@@ -403,7 +411,7 @@ function pupils(H, grey, e, o = {}) {
         const u2 = (x - pcx) * sq / pr, v2 = (y - pcy) / pr - ap, rr = Math.hypot(u2, v2) + 1e-6, cu = u2 / rr, cv = v2 / rr, tb = -ap * cv + Math.sqrt(Math.max(0, 1 - (ap * cu) ** 2));
         const pp = Math.hypot((x - pcx) * sq, y - pcy), pd = pp < pr ? clamp(rr / tb, 0, 1) * pr : pp, qq = clamp((pr + 2 * k - pd) / (pr + 2 * k), 0, 1);
         const irisD = (o.iris ?? 0) * smooth3((ir + 1 - dist) / 2);
-        let ev = bl - irisD - dp * (1 - (1 - qq) ** 1.6);
+        let ev = bl - irisD - dp * (1 - (1 - qq) ** (o.wallP ?? 1.6));
         const cx2 = x - gx, cy2 = y - gy, c = Math.hypot(cx2 * 0.8 + cy2 * 0.6, (cy2 * 0.8 - cx2 * 0.6) * 0.75), hl = bead * clamp(((o.glr ?? 4.4) * k - c) / (2.6 * k), 0, 1);
         ev = ev * (1 - hl) + (bl - 0.04) * hl;
         const v = (hb + lidH) * (1 - w) + (ev + notch) * w; O[q] = v > 0.06 ? v : 0.06 * Math.exp((v - 0.06) / 0.06); }   // a soft floor, no flat cut-off steps
@@ -575,8 +583,8 @@ function features(b, f = {}) {
   const zone = linesZone(b), ln = cleanLines(b), holes = b.holes && b.e ? (b.hr || (b.hr = roundHoles(b.holes, b.e))) : b.holes; for (let k = 0; k < N; k++) if (b.H[k] > 0.05) H[k] = Math.max(0.02, H[k] - 0.28 * F.lines * ln[k] * zone[k] - (holes ? (b.pet ? 1.0 : 0.45) * F.lines * holes[k] : 0) + 0.3 * F.edges * b.edges[k] * zone[k]);
   if (F.fur > 0) { const fine = b.fine || (b.fine = fineOf(b)); for (let k = 0; k < N; k++) if (b.H[k] > 0.05) H[k] = Math.max(0.02, H[k] + 0.07 * F.fur * fine[k]); }
   if (F.marks > 0) H = lightPatches(H, b.grey, b.near ? Float64Array.from(b.mask, (v, k) => v * b.near[k]) : b.mask, 0.35 * F.marks, b.sat);
-  if (F.pupils > 0 && b.e) { const po = b.pet ? { hand: true, rmin: 0.075, rmax: 0.095, aw: 1.2, ah: 0.86, pf: 0.86, slit: true, deep: 0.75 * F.pupils, bead: Math.min(1, F.pupils), ball: F.pupils, lid: F.pupils, lidUp: 0.2, corner: 0.14 * F.pupils, brow: 0.12 * F.pupils, sock: 0.08 * F.pupils, calm } : { hand: true, rmin: 0.085, rmax: 0.1, aw: 2.1, ah: 0.85, pf: 0.6, iris: 0, fold: 0.5, deep: 0.45 * F.pupils, bead: 0.35 * Math.min(1, F.pupils), glr: 3.4, ball: 0, lid: 0.5 * F.pupils, sock: 0, calm: F.pupils > 0.3 ? calm : null };
-    let p = pupils(H, b.grey, b.e, po); if (po.slit) { const t = Math.max(...p.found.map(f => f.tall)); if (t > 1.25) p = pupils(H, b.grey, b.e, { ...po, rmin: 0.1, rmax: 0.13, aw: 1.3, ah: 1.0, pf: 0.95, slitK: 2.5, corner: 0.08 * F.pupils, brow: 0, deep: 0.5 * F.pupils, tallMin: t }); }   // a cat: a big round eye with a slit pupil   // both eyes alike: one slit pupil means both
+  if (F.pupils > 0 && b.e) { const po = b.pet ? { hand: true, rmin: 0.075, rmax: 0.095, aw: 1.2, ah: 0.86, pf: 0.86, slit: true, deep: 0.75 * F.pupils, bead: Math.min(1, F.pupils), ball: F.pupils, lid: F.pupils, lidUp: 0.2, corner: 0.12 * F.pupils, brow: 0.12 * F.pupils, lift: 0.75, wallP: 2.6, sock: 0.08 * F.pupils, calm } : { hand: true, rmin: 0.085, rmax: 0.1, aw: 2.1, ah: 0.85, pf: 0.6, iris: 0, fold: 0.5, deep: 0.45 * F.pupils, bead: 0.35 * Math.min(1, F.pupils), glr: 3.4, ball: 0, lid: 0.5 * F.pupils, sock: 0, calm: F.pupils > 0.3 ? calm : null };
+    let p = pupils(H, b.grey, b.e, po); if (po.slit) { const t = Math.max(...p.found.map(f => f.tall)); if (t > 1.25) p = pupils(H, b.grey, b.e, { ...po, rmin: 0.1, rmax: 0.13, aw: 1.3, ah: 1.0, pf: 0.95, slitK: 2.5, inner: true, corner: 0.08 * F.pupils, brow: 0, deep: 0.5 * F.pupils, tallMin: t }); }   // a cat: a big round eye with a slit pupil   // both eyes alike: one slit pupil means both
     if (po.hand && !(p.found[0].tall > 1.25)) p = pupils(H, b.grey, b.e, { ...po, rfix: (p.found[0].r + p.found[1].r) / 2 });   // both eyes the same size
     H = p.H; found = p.found; }
   if (F.stripe > 0) H = stripeLines(H, b, F.stripe);
