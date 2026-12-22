@@ -3331,6 +3331,35 @@ function nearOf(D, mask, e) {
   for (let k = 0; k < N; k++) O[k] = smooth3((D[k] - lo) / (hi - lo || 1));
   return gauss(O, nx, ny, 3);
 }
+// the subject's whole outline (ears too) from the depth: nearer than the split, joined to the face, holes filled
+function silhouette(b, o = {}) {
+  if (b.sil && b.silG === (o.grow ?? 0.55)) return b.sil;
+  const nx = NX, ny = NY, N = nx * ny, D = gauss(b.D, nx, ny, 1.5), e = b.e, vals = [];
+  for (let k = 0; k < N; k += 3) vals.push(D[k]);
+  const lo = pctl(vals, 1), hi = pctl(vals, 99), hist = new Float64Array(64);
+  for (const v of vals) hist[clamp(Math.floor((v - lo) / (hi - lo || 1) * 64), 0, 63)]++;
+  let tot = vals.length, sum = 0; for (let i = 0; i < 64; i++) sum += i * hist[i];
+  let wB = 0, sB = 0, best = -1, th = 32; for (let i = 0; i < 64; i++) { wB += hist[i]; if (!wB) continue; const wF = tot - wB; if (!wF) break; sB += i * hist[i]; const mB = sB / wB, mF = (sum - sB) / wF, v = wB * wF * (mB - mF) ** 2; if (v > best) { best = v; th = i; } }
+  const t = lo + (th + 0.5) / 64 * (hi - lo), S = new Uint8Array(N);
+  for (let k = 0; k < N; k++) S[k] = D[k] > t ? 1 : 0;
+  const keep = new Uint8Array(N), st = [];   // the part joined to the face
+  const sx = Math.round(e ? (e.L.x + e.R.x) / 2 : nx / 2), sy = Math.round(e ? (e.L.y + e.R.y) / 2 + 0.6 * eyeGap(e) : ny / 2), s0 = clamp(sy, 0, ny - 1) * nx + clamp(sx, 0, nx - 1);
+  if (S[s0]) { st.push(s0); keep[s0] = 1; }
+  while (st.length) { const k = st.pop(), x = k % nx; for (const q of [x > 0 ? k - 1 : -1, x < nx - 1 ? k + 1 : -1, k - nx, k + nx]) if (q >= 0 && q < N && S[q] && !keep[q]) { keep[q] = 1; st.push(q); } }
+  const bgv = []; for (let k = 0; k < N; k += 3) if (D[k] <= t) bgv.push(D[k]);
+  const tl = bgv.length > 50 ? pctl(bgv, 50) + (o.grow ?? 0.55) * (t - pctl(bgv, 50)) : t;   // ears and other parts a bit further back, if joined to the head
+  const K0 = new Float64Array(N); for (let k = 0; k < N; k++) K0[k] = keep[k];
+  const near0 = gauss(K0, nx, ny, Math.max(3, 0.18 * (e ? eyeGap(e) : 100)));   // grow only a little way past the head (ears), not into the room
+  for (let k = 0; k < N; k++) { S[k] = D[k] > tl && near0[k] > 0.08 ? 1 : 0; if (keep[k]) st.push(k); }
+  while (st.length) { const k = st.pop(), x = k % nx; for (const q of [x > 0 ? k - 1 : -1, x < nx - 1 ? k + 1 : -1, k - nx, k + nx]) if (q >= 0 && q < N && S[q] && !keep[q]) { keep[q] = 1; st.push(q); } }
+  const out = new Uint8Array(N);   // fill holes: flood the outside from the edges
+  for (let x = 0; x < nx; x++) for (const y of [0, ny - 1]) { const k = y * nx + x; if (!keep[k] && !out[k]) { out[k] = 1; st.push(k); } }
+  for (let y = 0; y < ny; y++) for (const x of [0, nx - 1]) { const k = y * nx + x; if (!keep[k] && !out[k]) { out[k] = 1; st.push(k); } }
+  while (st.length) { const k = st.pop(), x = k % nx; for (const q of [x > 0 ? k - 1 : -1, x < nx - 1 ? k + 1 : -1, k - nx, k + nx]) if (q >= 0 && q < N && !keep[q] && !out[q]) { out[q] = 1; st.push(q); } }
+  const F = new Float64Array(N); for (let k = 0; k < N; k++) F[k] = out[k] ? 0 : 1;
+  const G = gauss(F, nx, ny, 2.5); for (let k = 0; k < N; k++) G[k] = smooth3((G[k] - 0.5) / 0.3 + 0.5);
+  b.sil = gauss(G, nx, ny, 1); b.silT = t; b.silG = o.grow ?? 0.55; return b.sil;
+}
 // slow part, once per photo: depth (whole, then close-ups), stretch out, the base relief. rgba: the crop picture (cw x ch);
 // eyes in grid cells; run(x) -> depth (518 x 518); o: { detail, pet, tiles, unstretch, say }
 async function prepare(rgba, cw, ch, e, run, o = {}) {
@@ -3350,7 +3379,7 @@ async function prepare(rgba, cw, ch, e, run, o = {}) {
   out.fine = fineOf(out); return out;
 }
 // fast part, again on every slider move. f: { lines, edges, marks, pupils } 0..1 each, edge: 'border' or 'plain'
-const LOOK = { person: { smooth: 0.3, lines: 0.35, edges: 0.15, marks: 0, pupils: 0.5, fur: 0.15 }, pet: { smooth: 0.85, lines: 0.6, edges: 0.5, marks: 0, pupils: 1, fur: 0.5 } };
+const LOOK = { person: { smooth: 0.3, lines: 0.35, edges: 0.15, marks: 0, pupils: 0.5, fur: 0.15 }, pet: { smooth: 0.85, lines: 0.6, edges: 0.5, marks: 0, pupils: 1, fur: 0.5, outline: 1 } };
 function features(b, f = {}) {
   const nx = NX, ny = NY, N = nx * ny, F = Object.assign({}, b.pet ? LOOK.pet : LOOK.person, f); let H = Float64Array.from(b.H), found = null;
   if (b.Hs && F.smooth > 0) for (let k = 0; k < N; k++) if (b.H[k] > 0) H[k] = Math.max(0, H[k] + F.smooth * (b.Hs[k] - H[k]));
@@ -3359,6 +3388,7 @@ function features(b, f = {}) {
   if (F.fur > 0) { const fine = b.fine || (b.fine = fineOf(b)); for (let k = 0; k < N; k++) if (b.H[k] > 0.05) H[k] = Math.max(0.02, H[k] + 0.07 * F.fur * fine[k]); }
   if (F.marks > 0) H = lightPatches(H, b.grey, b.near ? Float64Array.from(b.mask, (v, k) => v * b.near[k]) : b.mask, 0.35 * F.marks, b.sat);
   if (F.pupils > 0 && b.e) { const p = pupils(H, b.grey, b.e, b.pet ? { rmax: 0.1, pupil: 0.55, round: true, rb: 0.95, deep: 0.28 * F.pupils, bead: 0.09 * F.pupils, ball: 0.14 * F.pupils, lid: 0.07 * F.pupils, sock: 0.08 * F.pupils, calm } : { rmax: 0.11, deep: 0.2 * F.pupils, bead: 0.06 * F.pupils, ball: 0.06 * F.pupils, lid: 0.03 * F.pupils, calm: F.pupils > 0.3 ? calm : null }); H = p.H; found = p.found; }
+  if (F.outline > 0 && b.D) { const sl = silhouette(b); for (let k = 0; k < N; k++) H[k] = H[k] * (1 - 0.3 * F.outline * (1 - sl[k])) + 0.22 * F.outline * sl[k]; }   // the whole head and ears stand up as one shape; behind it sinks
   if (f.edge === 'border') H = border(H, f.borderOpt || {});
   const kn = 0.82 * TOP, kw = TOP - kn;   // what rises past the top bends over softly (a hard cut left flat patches)
   for (let k = 0; k < N; k++) if (H[k] > kn) H[k] = kn + kw * Math.tanh((H[k] - kn) / kw);
@@ -3418,7 +3448,7 @@ function toLayer(H, T) {
   return P;
 }
 
-G.MouldPortraitCore = { cropRGBA, NX, NY, PX, TOP, DSIZE, CROP, cropFor, eyesOf, cropEyes, toCrop, toPhoto, inside, resize, inputs, gauss, bilateral, slopeFix, poisson, sculpt, finish, photoNotes, subjectShare, toLayer, pctl, opening, closing, tileBoxes, tileInput, fuseTiles, unstretch, finishWhole, lightPatches, pupils, border, makeHeight, prepare, features, darkLines, darkHoles, depthEdges, fineOf, LOOK };
+G.MouldPortraitCore = { cropRGBA, NX, NY, PX, TOP, DSIZE, CROP, cropFor, eyesOf, cropEyes, toCrop, toPhoto, inside, resize, inputs, gauss, bilateral, slopeFix, poisson, sculpt, finish, photoNotes, subjectShare, toLayer, pctl, opening, closing, tileBoxes, tileInput, fuseTiles, unstretch, finishWhole, lightPatches, pupils, border, makeHeight, prepare, features, darkLines, darkHoles, depthEdges, fineOf, silhouette, LOOK };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 </script>
@@ -6672,7 +6702,7 @@ async function make() {
   } finally { if (my === job) { busy = false; render(); } }
 }
 // the fast part: the slider values on top of the slow part, then the clay picture
-const LOOKS = [['smooth', 'Soften', 'Iron out small lumps'], ['lines', 'Lines', 'Mouth, lid and nostril lines'], ['edges', 'Outlines', 'Jaw, lip and ear outlines'], ['marks', 'Light fur', 'Light patches of fur raised'], ['fur', 'Texture', 'Fur and hair strands from the photo'], ['pupils', 'Pupils', 'Pupil bowls with a shine bead']];
+const LOOKS = [['smooth', 'Soften', 'Iron out small lumps'], ['lines', 'Lines', 'Mouth, lid and nostril lines'], ['edges', 'Outlines', 'Jaw, lip and ear outlines'], ['marks', 'Light fur', 'Light patches of fur raised'], ['fur', 'Texture', 'Fur and hair strands from the photo'], ['pupils', 'Pupils', 'Pupil bowls with a shine bead'], ['outline', 'Head edge', 'Head and ears raised as one shape']];
 const autoLook = () => { const a = P.LOOK[subject], o = {}; for (const [k] of LOOKS) o[k] = Math.round((a[k] || 0) * 100); return o; };
 function build() {
   if (!base) return; const v = look || autoLook(), f = { edge };
