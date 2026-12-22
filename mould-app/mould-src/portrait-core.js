@@ -501,7 +501,7 @@ function floorOf(T) {
   if (floorC.has(T)) return floorC.get(T);
   const g = Float64Array.from(T.cut, c => 1 - c), b = gauss(g, T.w, T.h, 3 / 0.05), lo = new Float32Array(T.N); let bm = 0;
   for (let k = 0; k < T.N; k++) bm = Math.max(bm, b[k]);
-  for (let k = 0; k < T.N; k++) lo[k] = -(1 - Math.max(g[k], smooth3((b[k] / (bm || 1) - 0.12) / 0.7)));   // about 6 mm of soft rise below the tunnel
+  for (let k = 0; k < T.N; k++) lo[k] = -(1 - Math.max(g[k], smooth3((b[k] / (bm || 1) - 0.08) / 0.42)));   // about 6 mm of soft rise below the tunnel
   floorC.set(T, lo); return lo;
 }
 function toLayer(H, T) {
