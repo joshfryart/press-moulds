@@ -315,48 +315,24 @@ function lightPatches(H, grey, mask, up = 0.2, sat = null) {
   return O;
 }
 // the edge of a light blaze up the forehead as one clean long groove (Tank's stripe), not the ragged colour edge
-function stripeLines(H, b, amt) {   // the blaze's two edges: traced row by row up the forehead, then drawn as two fine grooves
-  const nx = NX, ny = NY, e = b.e; if (!e || !b.sat) return H;
-  const d = eyeGap(e), mx = (e.L.x + e.R.x) / 2, my = (e.L.y + e.R.y) / 2, O = Float64Array.from(H);
-  const T = b.blaze || (b.blaze = (() => {   // walk up from between the eyes: the blaze is the low-colour band, its edges where the colour comes back
-    const gs = gauss(b.sat, nx, ny, 2), at = (x, y) => gs[clamp(Math.round(y), 0, ny - 1) * nx + clamp(Math.round(x), 0, nx - 1)];
-    const half = Math.round(0.5 * d), out = { L: [], R: [] }; let c = mx;
-    const row = (y) => { let mn = 9, cx = c; for (let x = Math.round(c - 0.2 * d); x <= c + 0.2 * d; x++) { const v = at(x, y); if (v < mn) { mn = v; cx = x; } }
-      const o = (at(c - half, y) + at(c + half, y)) / 2, t = mn + 0.5 * (o - mn); if (o - mn < 0.12) return null;
-      let l = cx, r = cx; while (l > cx - 0.45 * d && at(l, y) < t) l--; while (r < cx + 0.45 * d && at(r, y) < t) r++;
-      if (l <= cx - 0.45 * d || r >= cx + 0.45 * d || r - l < 0.06 * d) return null;
-      const sub = (x0, x1) => { const v0 = at(x0, y), v1 = at(x1, y); return x0 + (t - v0) / ((v1 - v0) || 1) * (x1 - x0); };   // edge to a fraction of a pixel
-      return { l: sub(l, l + 1), r: sub(r - 1, r), c: (l + r) / 2, s: clamp((o - mn) / 0.35, 0, 1) }; };
-    const y0 = Math.round(my - 0.45 * d), rows = new Map(), seed = row(y0);   // start where the band is surest, then follow each edge up and down
-    if (seed) for (const dir of [-1, 1]) { c = seed.c; let pl = seed.l, pr = seed.r, missL = 0, missR = 0;
-      for (let y = y0; dir < 0 ? y > my - 1.4 * d : y < my + 0.15 * d; y += dir) { if (y < 1 || y > ny - 2 || (missL > 5 && missR > 5)) break; const q = row(y);
-        if (!q || b.mask[y * nx + Math.round(c)] < 0.5) { missL++; missR++; continue; }
-        const okL = missL <= 5 && Math.abs(q.l - pl) < 0.035 * d * (1 + missL), okR = missR <= 5 && Math.abs(q.r - pr) < 0.035 * d * (1 + missR);
-        if (okL) { pl = q.l; missL = 0; } else missL++; if (okR) { pr = q.r; missR = 0; } else missR++;
-        if (okL || okR) { c = 0.7 * c + 0.3 * q.c; rows.set(y, { l: okL ? q.l : NaN, r: okR ? q.r : NaN, s: q.s }); } } }
-    const ys = [...rows.keys()].sort((p, q) => p - q);
-    const fit = (ys, xs, w) => {   // weighted x = a + b·t + c·t², t = (y - my) / d
-      const M = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], v = [0, 0, 0];
-      ys.forEach((y, i) => { if (!w[i]) return; const t = (y - my) / d, f = [1, t, t * t]; for (let p = 0; p < 3; p++) { v[p] += w[i] * f[p] * xs[i]; for (let q = 0; q < 3; q++) M[p][q] += w[i] * f[p] * f[q]; } });
-      for (let p = 0; p < 3; p++) M[p][p] += 1e-6; M[2][2] += 0.02 * M[0][0];  const A = M.map((r, i) => [...r, v[i]]);   // nearly straight: a gentle bend at most
-      for (let p = 0; p < 3; p++) { let m = p; for (let q = p + 1; q < 3; q++) if (Math.abs(A[q][p]) > Math.abs(A[m][p])) m = q; [A[p], A[m]] = [A[m], A[p]];
-        for (let q = 0; q < 3; q++) if (q !== p) { const f = A[q][p] / A[p][p]; for (let r = p; r < 4; r++) A[q][r] -= f * A[p][r]; } }
-      const cf = A.map((r, i) => r[3] / r[i]); return (y) => { const t = (y - my) / d; return cf[0] + cf[1] * t + cf[2] * t * t; }; };
-    for (const S of ['L', 'R']) { const xs = ys.map(y => S === 'L' ? rows.get(y).l : rows.get(y).r); let w = xs.map(v => isNaN(v) ? 0 : 1), f = null; const has = w.slice();
-      for (let it = 0; it < 4 && ys.length > 12; it++) { f = fit(ys, xs, w); const tol = (it < 2 ? 0.08 : 0.05) * d; w = ys.map((y, i) => has[i] && Math.abs(xs[i] - f(y)) < tol ? 1 : 0); }
-      if (!f) continue; const ok = ys.filter((y, i) => w[i]); if (ok.length < 0.12 * d) continue;   // a short scrap is no stripe
-      let y0 = ok[0], y1 = ok[ok.length - 1];   // the longest run that follows the curve
-      { let best = 0, run = 0, st = ys[0], gap = 0; for (let i = 0; i < ys.length; i++) { if (w[i]) { if (!run) st = ys[i]; run = ys[i] - st + 1; gap = 0; if (run > best) { best = run; y0 = st; y1 = ys[i]; } } else if (++gap > 6) run = 0; } }
-      if (y1 - y0 < 0.2 * d) continue;   // too little of the edge found: no line at all
-      const y2 = Math.round(my + 0.35 * d);   // carry the gentle curve on down beside the nose bridge, as drawn by hand
-      for (let y = y0; y <= y2; y++) { const q = rows.get(y), end = Math.min(y - y0, y2 - y); out[S].push({ y, x: f(y), s: (q && y <= y1 ? Math.max(0.8, q.s) : 0.85) * smooth3(end / (0.15 * d)) }); } }
-    return out; })());
-  const R = new Map(T.R.map(p => [p.y, p]));   // a soft step between two fur levels: the blaze stands a little proud of the fur either side
-  for (const p of T.L) { const q = R.get(p.y); if (!q || q.x - p.x < 0.08 * d) continue; const s0 = Math.min(p.s, q.s); if (s0 < 0.02) continue;
-    for (let x = Math.floor(p.x - 6); x <= q.x + 6; x++) { if (x < 0 || x >= nx) continue; const k = p.y * nx + x; if (!(H[k] > 0.05)) continue;
-      const eyeOff = Math.min(Math.hypot(x - e.L.x, p.y - e.L.y), Math.hypot(x - e.R.x, p.y - e.R.y)) / d, eye = smooth3((eyeOff - 0.15) / 0.12);
-      const band = 1 / (1 + Math.exp(-(x - p.x) / 1.4)) - 1 / (1 + Math.exp(-(x - q.x) / 1.4));
-      O[k] = O[k] + 0.08 * amt * s0 * eye * band; } }
+function stripeLines(H, b, amt) {   // the blaze (a light stripe up the face, like Tank's): found as one region, then raised a little as a soft step
+  const nx = NX, ny = NY, N = nx * ny, e = b.e; if (!e || !b.sat) return H;
+  const d = eyeGap(e), mx = Math.round((e.L.x + e.R.x) / 2), my = (e.L.y + e.R.y) / 2, O = Float64Array.from(H);
+  const M = b.blaze !== undefined ? b.blaze : (b.blaze = (() => {   // low colour round a seed above the eyes, held to a box between the eyes
+    const gs = gauss(b.sat, nx, ny, 2), y0 = Math.max(1, Math.round(my - 1.0 * d)), y1 = Math.min(ny - 2, Math.round(my + 0.45 * d)), x0 = Math.max(1, Math.round(mx - 0.45 * d)), x1 = Math.min(nx - 2, Math.round(mx + 0.45 * d));
+    const sy = Math.round(my - 0.45 * d); let sv = 0, sn = 0; for (let y = sy - 3; y <= sy + 3; y++) for (let x = mx - 3; x <= mx + 3; x++) { sv += gs[y * nx + x]; sn++; } sv /= sn;
+    const vals = []; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) vals.push(gs[y * nx + x]); vals.sort((p, q) => p - q);
+    const hi = vals[Math.floor(0.75 * vals.length)]; if (hi - sv < 0.2) return null;   // no clear light stripe: leave the face alone
+    const t = sv + 0.25 * (hi - sv), F = new Float64Array(N), st = [sy * nx + mx]; F[st[0]] = 1; let area = 0;
+    while (st.length) { const k = st.pop(), x = k % nx, y = (k - x) / nx; area++;
+      for (const q of [k - 1, k + 1, k - nx, k + nx]) { const qx = q % nx, qy = (q - qx) / nx; if (qx < x0 || qx > x1 || qy < y0 || qy > y1 || F[q] || gs[q] >= t) continue; F[q] = 1; st.push(q); } }
+    if (area > 0.45 * (x1 - x0 + 1) * (y1 - y0 + 1) || area < 0.1 * d * d) return null;   // spilled over the whole face, or only a speck
+    let G = gauss(F, nx, ny, 4); for (let k = 0; k < N; k++) G[k] = G[k] > 0.5 ? 1 : 0;   // round off the spurs
+    G = gauss(G, nx, ny, 3); const yb = Math.max(...Array.from({ length: y1 - y0 + 1 }, (_, i) => y0 + i).filter(y => { for (let x = x0; x <= x1; x++) if (F[y * nx + x]) return true; return false; }));
+    for (let y = 0; y < ny; y++) { const f = smooth3((yb - y) / (0.3 * d)); for (let x = 0; x < nx; x++) G[y * nx + x] *= f; }   // fades out toward the nose, like the hand-made one
+    return G; })());
+  if (!M) return H;
+  for (let k = 0; k < N; k++) if (H[k] > 0 && M[k] > 0) O[k] = H[k] + 0.2 * amt * M[k];
   return O;
 }
 function otsu(vals) { let lo = Infinity, hi = -Infinity; for (const v of vals) { if (v < lo) lo = v; if (v > hi) hi = v; } const B = 64, hist = new Float64Array(B), w = (hi - lo) || 1;
@@ -547,7 +523,7 @@ async function prepare(rgba, cw, ch, e, run, o = {}) {
   out.fine = fineOf(out); return out;
 }
 // fast part, again on every slider move. f: { lines, edges, marks, pupils } 0..1 each, edge: 'border' or 'plain'
-const LOOK = { person: { smooth: 0.3, lines: 0.35, edges: 0.15, marks: 0, pupils: 0.5, fur: 0.15 }, pet: { smooth: 0.85, lines: 0.6, edges: 0.5, marks: 0, pupils: 1, fur: 0.5, outline: 1, stripe: 0, nose: 0 } };
+const LOOK = { person: { smooth: 0.3, lines: 0.35, edges: 0.15, marks: 0, pupils: 0.5, fur: 0.15 }, pet: { smooth: 0.85, lines: 0.6, edges: 0.5, marks: 0, pupils: 1, fur: 0.5, outline: 1, stripe: 1, nose: 0 } };
 function features(b, f = {}) {
   const nx = NX, ny = NY, N = nx * ny, F = Object.assign({}, b.pet ? LOOK.pet : LOOK.person, f); let H = Float64Array.from(b.H), found = null;
   if (b.Hs && F.smooth > 0) for (let k = 0; k < N; k++) if (b.H[k] > 0) H[k] = Math.max(0, H[k] + F.smooth * (b.Hs[k] - H[k]));
