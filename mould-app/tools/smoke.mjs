@@ -405,8 +405,9 @@ if (!(await p.locator('#plateGh').count())) errs.push('plate has no Send to GitH
   const pic = await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 320; c.height = 240; const g = c.getContext('2d');
     g.fillStyle = '#eee'; g.fillRect(0, 0, 320, 240); g.fillStyle = '#333'; g.beginPath(); g.arc(110, 120, 60, 0, 7); g.fill();
     g.strokeStyle = '#555'; g.lineWidth = 14; g.beginPath(); g.arc(230, 120, 45, 0, 7); g.stroke(); return c.toDataURL('image/png').split(',')[1]; });
+  await p.click('#fromPhoto'); await p.waitForSelector('#pickLines', { timeout: 5000 }).catch(() => errs.push('photo pick did not show'));
   const fc2 = p.waitForEvent('filechooser');
-  await p.click('#fromPhoto');
+  await p.click('#pickLines');
   await (await fc2).setFiles({ name: 'drawing.png', mimeType: 'image/png', buffer: Buffer.from(pic, 'base64') });
   await p.waitForSelector('#traceView', { timeout: 10000 }).catch(() => errs.push('trace view did not show'));
   await p.waitForTimeout(800);
