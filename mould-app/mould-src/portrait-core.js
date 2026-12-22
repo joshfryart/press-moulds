@@ -357,7 +357,7 @@ function noseSkin(H, b, amt) {
   const d = eyeGap(e), mx = (e.L.x + e.R.x) / 2, my = (e.L.y + e.R.y) / 2;
   if (b.hr && !b.noseH) { const seen = new Uint8Array(N), cs = [];   // the nose from its two nostrils: the two biggest holes in the nose zone, side by side
     for (let k0 = 0; k0 < N; k0++) { if (seen[k0] || b.hr[k0] < 0.3) continue; const st = [k0]; seen[k0] = 1; let c = 0, sx = 0, sy = 0;
-      while (st.length) { const k = st.pop(), x = k % nx, y = (k - x) / nx; c++; sx += x; sy += y; for (const q of [k - 1, k + 1, k - nx, k + nx]) if (q >= 0 && q < N && !seen[q] && b.hr[q] >= 0.3) { seen[q] = 1; st.push(q); } }
+      while (st.length) { const k = st.pop(), x = k % nx, y = (k - x) / nx; c++; sx += x; sy += y; for (const q of [x > 0 ? k - 1 : -1, x < nx - 1 ? k + 1 : -1, k - nx, k + nx]) if (q >= 0 && q < N && !seen[q] && b.hr[q] >= 0.3) { seen[q] = 1; st.push(q); } }
       const x = sx / c, y = sy / c; if (c > 4 && y > my + 0.3 * d && y < my + 1.5 * d && Math.abs(x - mx) < 0.6 * d) cs.push({ c, x, y }); }
     cs.sort((p, q) => q.c - p.c);
     b.noseH = 1; b.nose = null; if (cs.length >= 2) { const [A, B] = cs[0].x < cs[1].x ? [cs[0], cs[1]] : [cs[1], cs[0]], lx = A.x, ly = A.y, rx = B.x, ry = B.y, sp = Math.hypot(rx - lx, ry - ly), cx = (lx + rx) / 2, cy = (ly + ry) / 2 - 0.2 * sp;
