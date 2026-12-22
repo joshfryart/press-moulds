@@ -3392,6 +3392,26 @@ function fineOf(b) {
       for (const q of [b.e.L, b.e.R]) v *= smooth3((Math.hypot(x - q.x, y - q.y) / (0.3 * d) - 1) / 0.5); } O[k] = v; }
   return O;
 }
+// fur strokes like the hand-made Tank's: fine even lines combed along the way the fur runs (from the photo; where the photo can't tell, away from the nose)
+function combOf(b) {
+  const nx = NX, ny = NY, N = nx * ny, g = Float64Array.from(b.grey), gs = gauss(g, nx, ny, 2), jxx = new Float64Array(N), jyy = new Float64Array(N), jxy = new Float64Array(N);
+  for (let y = 1; y < ny - 1; y++) for (let x = 1; x < nx - 1; x++) { const k = y * nx + x, gx = gs[k + 1] - gs[k - 1], gy = gs[k + nx] - gs[k - nx]; jxx[k] = gx * gx; jyy[k] = gy * gy; jxy[k] = gx * gy; }
+  const Sxx = gauss(jxx, nx, ny, 16), Syy = gauss(jyy, nx, ny, 16), Sxy = gauss(jxy, nx, ny, 16), e = b.e, d = e ? eyeGap(e) : 100;
+  const ncx = e ? (e.L.x + e.R.x) / 2 : nx / 2, ncy = e ? (e.L.y + e.R.y) / 2 + 0.95 * d : ny / 2, vx = new Float64Array(N), vy = new Float64Array(N);
+  for (let k = 0; k < N; k++) { const x = k % nx, y = (k - x) / nx, l1 = Sxx[k] + Syy[k], co = l1 > 1e-12 ? Math.hypot(Sxx[k] - Syy[k], 2 * Sxy[k]) / l1 : 0, th = 0.5 * Math.atan2(2 * Sxy[k], Sxx[k] - Syy[k]) + Math.PI / 2;
+    let rx = x - ncx, ry = y - ncy; const rl = Math.hypot(rx, ry) || 1; rx /= rl; ry /= rl; let tx = Math.cos(th), ty = Math.sin(th); if (tx * rx + ty * ry < 0) { tx = -tx; ty = -ty; }   // fur points away from the nose
+    const w = smooth3((co - 0.15) / 0.4); let ux = w * tx + (1 - w) * rx, uy = w * ty + (1 - w) * ry; const ul = Math.hypot(ux, uy) || 1; vx[k] = ux / ul; vy[k] = uy / ul; }
+  let sd = 12345; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647, nz = new Float64Array(N); for (let k = 0; k < N; k++) nz[k] = rnd() - 0.5;
+  const ns = gauss(nz, nx, ny, 0.8), O = new Float64Array(N), L = 18, m = b.near ? Float64Array.from(b.mask, (v, k) => v * b.near[k]) : b.mask;
+  for (let k = 0; k < N; k++) { if (m[k] < 0.3) continue; const x0 = k % nx, y0 = (k - x0) / nx; let s = ns[k], w = 1;
+    for (const sg of [1, -1]) { let x = x0, y = y0; for (let t = 1; t <= L; t++) { const q = (Math.round(y) * nx + Math.round(x)); x += sg * vx[q]; y += sg * vy[q]; if (x < 0 || y < 0 || x > nx - 1 || y > ny - 1) break; const wt = 1 - t / (L + 1); s += wt * ns[Math.round(y) * nx + Math.round(x)]; w += wt; } }
+    O[k] = s / w; }
+  const vals = []; for (let k = 0; k < N; k++) if (m[k] > 0.5) vals.push(Math.abs(O[k])); const p = (vals.length ? pctl(vals, 95) : 1) || 1;
+  for (let k = 0; k < N; k++) { let v = clamp(O[k] / p, -1, 1) * clamp(m[k] * 2 - 0.6, 0, 1); if (e) { const x = k % nx, y = (k - x) / nx;
+      for (const q of [e.L, e.R]) v *= smooth3((Math.hypot(x - q.x, y - q.y) / (0.3 * d) - 1) / 0.5);
+      v *= smooth3((Math.hypot((x - ncx) / 1.3, y - ncy) / (0.42 * d) - 1) / 0.4); } O[k] = v; }   // not on the eyes or the nose
+  return O;
+}
 // pets: the photo's lines joined up and the faint bits dropped, so a mouth reads as one clean line, not a ragged scribble
 function cleanLines(b) {
   if (!b.pet || true) return b.lines; if (b.lnC) return b.lnC; const g = gauss(b.lines, NX, NY, 1.2), O = new Float64Array(NX * NY); let m = 0;
@@ -3489,13 +3509,14 @@ async function prepare(rgba, cw, ch, e, run, o = {}) {
   out.fine = fineOf(out); return out;
 }
 // fast part, again on every slider move. f: { lines, edges, marks, pupils } 0..1 each, edge: 'border' or 'plain'
-const LOOK = { person: { smooth: 0.3, lines: 0.5, edges: 0.15, marks: 0, pupils: 1, fur: 0.15, depth: 0.5, safe: 0.5 }, pet: { smooth: 0.85, lines: 0.6, edges: 0.5, marks: 0, pupils: 1, fur: 0.3, depth: 1.2, outline: 1, stripe: 1, nose: 0, flat: 0.85, safe: 0.5 } };
+const LOOK = { person: { smooth: 0.3, lines: 0.5, edges: 0.15, marks: 0, pupils: 1, fur: 0.15, comb: 0, depth: 0.3, safe: 0.5 }, pet: { smooth: 0.85, lines: 0.6, edges: 0.5, marks: 0, pupils: 1, fur: 0.3, comb: 0.7, depth: 1.2, outline: 1, stripe: 1, nose: 0, flat: 0.85, safe: 0.5 } };
 function features(b, f = {}) {
   const nx = NX, ny = NY, N = nx * ny, F = Object.assign({}, b.pet ? LOOK.pet : LOOK.person, f); let H = Float64Array.from(b.H), found = null, LFt = null;
   if (b.Hs && F.smooth > 0) for (let k = 0; k < N; k++) if (b.H[k] > 0) H[k] = Math.max(0, H[k] + F.smooth * (b.Hs[k] - H[k]));
   const calm = b.Hs ? Float64Array.from(b.Hs) : Float64Array.from(H);
   const zone = linesZone(b), ln = cleanLines(b), holes = b.holes && b.e ? (b.hr || (b.hr = roundHoles(b.holes, b.e))) : b.holes; for (let k = 0; k < N; k++) if (b.H[k] > 0.05) H[k] = Math.max(0.02, H[k] - 0.28 * F.lines * ln[k] * zone[k] - (holes ? (b.pet ? 1.0 : 0.45) * F.lines * holes[k] : 0) + 0.3 * F.edges * b.edges[k] * zone[k]);
   if (F.fur > 0) { const fine = b.fine || (b.fine = fineOf(b)); for (let k = 0; k < N; k++) if (b.H[k] > 0.05) H[k] = Math.max(0.02, H[k] + 0.07 * F.fur * fine[k]); }
+  if (F.comb > 0) { const cb = b.comb || (b.comb = combOf(b)); for (let k = 0; k < N; k++) if (b.H[k] > 0.05) H[k] = Math.max(0.02, H[k] + 0.035 * F.comb * cb[k]); }
   if (F.depth > 0) { const g = gauss(H, nx, ny, 20), w = gauss(Float64Array.from(H, (v, k) => v > 0.05 ? (b.mask ? b.mask[k] : 1) : 0), nx, ny, 6);   // only on the subject: the background stays calm   // more depth: the face's own shapes (cheeks, brow, muzzle, fur clumps) stand out more, like the hand-made Tank
     for (let k = 0; k < N; k++) if (H[k] > 0.05) H[k] = Math.max(0.02, H[k] + F.depth * smooth3((w[k] - 0.5) / 0.5) * (H[k] - g[k])); }
   if (F.marks > 0) H = lightPatches(H, b.grey, b.near ? Float64Array.from(b.mask, (v, k) => v * b.near[k]) : b.mask, 0.35 * F.marks, b.sat);
@@ -6846,7 +6867,7 @@ async function make() {
   } finally { if (my === job) { busy = false; render(); } }
 }
 // the fast part: the slider values on top of the slow part, then the clay picture
-const LOOKS = [['smooth', 'Soften', 'Iron out small lumps'], ['depth', 'Depth', 'How far cheeks, brow, muzzle and fur stand out'], ['lines', 'Lines', 'Mouth, lid and nostril lines'], ['edges', 'Outlines', 'Jaw, lip and ear outlines'], ['marks', 'Light fur', 'Light patches of fur raised'], ['fur', 'Texture', 'Fur and hair strands from the photo'], ['pupils', 'Pupils', 'Pupil bowls with a shine bead'], ['outline', 'Head edge', 'Head and ears raised as one shape'], ['stripe', 'Stripe', 'A light stripe up the face, raised a little'], ['nose', 'Nose skin', 'Fine pebbled skin on the nose'], ['flat', 'Background', 'Flatten what is behind the head'], ['safe', 'Clay-safe', 'Fill grooves too thin for clay to reach']];
+const LOOKS = [['smooth', 'Soften', 'Iron out small lumps'], ['depth', 'Depth', 'How far cheeks, brow, muzzle and fur stand out'], ['comb', 'Fur strokes', 'Fine fur lines combed the way the fur runs (pets)'], ['lines', 'Lines', 'Mouth, lid and nostril lines'], ['edges', 'Outlines', 'Jaw, lip and ear outlines'], ['marks', 'Light fur', 'Light patches of fur raised'], ['fur', 'Texture', 'Fur and hair strands from the photo'], ['pupils', 'Pupils', 'Pupil bowls with a shine bead'], ['outline', 'Head edge', 'Head and ears raised as one shape'], ['stripe', 'Stripe', 'A light stripe up the face, raised a little'], ['nose', 'Nose skin', 'Fine pebbled skin on the nose'], ['flat', 'Background', 'Flatten what is behind the head'], ['safe', 'Clay-safe', 'Fill grooves too thin for clay to reach']];
 const autoLook = () => { const a = P.LOOK[subject], o = {}; for (const [k] of LOOKS) o[k] = Math.round((a[k] || 0) * 100); return o; };
 function build() {
   if (!base) return; const v = look || autoLook(), f = { edge };
