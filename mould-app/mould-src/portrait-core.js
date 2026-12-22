@@ -479,7 +479,7 @@ function fineOf(b) {
     Ol[k] = w ? s / w : 0; }
   O.set(Ol); vals.length = 0; for (let k = 0; k < N; k++) if (m[k] > 0.5) vals.push(Math.abs(O[k])); const p2 = (vals.length ? pctl(vals, 98) : 1) || 1;
   for (let k = 0; k < N; k++) { let v = clamp(O[k] / p2, -1, 1); if (d) { const x = k % nx, y = (k / nx) | 0;
-      for (const q of [b.e.L, b.e.R]) v *= smooth3((Math.hypot(x - q.x, y - q.y) / (0.3 * d) - 1) / 0.5); } O[k] = v; }
+      for (const q of [b.e.L, b.e.R]) v *= smooth3((Math.hypot(x - q.x, y - q.y) / (0.24 * d) - 1) / 0.25); } O[k] = v; }
   return O;
 }
 // fur strokes like the hand-made Tank's: fine even lines combed along the way the fur runs (from the photo; where the photo can't tell, away from the nose)
@@ -492,15 +492,16 @@ function combOf(b) {
     let rx = x - ncx, ry = y - ncy; const rl = Math.hypot(rx, ry) || 1; rx /= rl; ry /= rl; let tx = Math.cos(th), ty = Math.sin(th); if (tx * rx + ty * ry < 0) { tx = -tx; ty = -ty; }   // fur points away from the nose
     const w = smooth3((co - 0.15) / 0.4); let ux = w * tx + (1 - w) * rx, uy = w * ty + (1 - w) * ry; const ul = Math.hypot(ux, uy) || 1; vx[k] = ux / ul; vy[k] = uy / ul; }
   let sd = 12345; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647, nz = new Float64Array(N); for (let k = 0; k < N; k++) nz[k] = rnd() - 0.5;
-  const ns = gauss(nz, nx, ny, 0.8), O = new Float64Array(N), L = 18, m = b.near ? Float64Array.from(b.mask, (v, k) => v * b.near[k]) : b.mask;
+  const ns = gauss(nz, nx, ny, 0.8), O = new Float64Array(N), L = 18, m = b.mask;   // the whole head, evenly (near-only left the upper cheeks bare)
   for (let k = 0; k < N; k++) { if (m[k] < 0.3) continue; const x0 = k % nx, y0 = (k - x0) / nx; let s = ns[k], w = 1;
     for (const sg of [1, -1]) { let x = x0, y = y0; for (let t = 1; t <= L; t++) { const q = (Math.round(y) * nx + Math.round(x)); x += sg * vx[q]; y += sg * vy[q]; if (x < 0 || y < 0 || x > nx - 1 || y > ny - 1) break; const wt = 1 - t / (L + 1); s += wt * ns[Math.round(y) * nx + Math.round(x)]; w += wt; } }
     O[k] = s / w; }
+  { const lo = gauss(O, nx, ny, 3); for (let k = 0; k < N; k++) O[k] -= lo[k]; }   // thin strokes, no blotches
   const vals = []; for (let k = 0; k < N; k++) if (m[k] > 0.5) vals.push(Math.abs(O[k])); const p = (vals.length ? pctl(vals, 95) : 1) || 1;
   const me = gauss(Float64Array.from(m, v => v > 0.5 ? 1 : 0), nx, ny, 8);   // fades out toward the head's edge: the outline stays clean
   for (let k = 0; k < N; k++) { let v = clamp(O[k] / p, -1, 1) * smooth3((me[k] - 0.55) / 0.35); if (e) { const x = k % nx, y = (k - x) / nx;
       for (const q of [e.L, e.R]) v *= smooth3((Math.hypot(x - q.x, y - q.y) / (0.3 * d) - 1) / 0.5);
-      v *= smooth3((Math.hypot((x - ncx) / 1.3, y - ncy) / (0.42 * d) - 1) / 0.4); } O[k] = v; }   // not on the eyes or the nose
+      v *= smooth3((Math.hypot((x - ncx) / 1.3, y - ncy) / (0.25 * d) - 1) / 0.3); } O[k] = v; }   // not on the eyes or the nose pad: up to them, like the hand-made
   return O;
 }
 // pets: the photo's lines joined up and the faint bits dropped, so a mouth reads as one clean line, not a ragged scribble
@@ -624,7 +625,6 @@ function features(b, f = {}) {
   const calm = b.Hs ? Float64Array.from(b.Hs) : Float64Array.from(H);
   const zone = linesZone(b), ln = cleanLines(b), holes = b.holes && b.e ? (b.hr || (b.hr = roundHoles(b.holes, b.e))) : b.holes; for (let k = 0; k < N; k++) if (b.H[k] > 0.05) H[k] = Math.max(0.02, H[k] - 0.28 * F.lines * ln[k] * zone[k] - (holes ? (b.pet ? 1.0 : 0.45) * F.lines * holes[k] : 0) + 0.3 * F.edges * b.edges[k] * zone[k]);
   if (F.fur > 0) { const fine = b.fine || (b.fine = fineOf(b)); for (let k = 0; k < N; k++) if (b.H[k] > 0.05) H[k] = Math.max(0.02, H[k] + 0.07 * F.fur * fine[k]); }
-  if (F.comb > 0) { const cb = b.comb || (b.comb = combOf(b)); for (let k = 0; k < N; k++) if (b.H[k] > 0.05) H[k] = Math.max(0.02, H[k] + 0.035 * F.comb * cb[k]); }
   if (F.depth > 0) { const g = gauss(H, nx, ny, 20), w = gauss(Float64Array.from(H, (v, k) => v > 0.05 ? (b.mask ? b.mask[k] : 1) : 0), nx, ny, 6);   // only on the subject: the background stays calm   // more depth: the face's own shapes (cheeks, brow, muzzle, fur clumps) stand out more, like the hand-made Tank
     const hb = b.hr ? gauss(b.hr, nx, ny, 3) : null;   // not in the nostrils: they keep their curl
     for (let k = 0; k < N; k++) if (H[k] > 0.05) H[k] = Math.max(0.02, H[k] + F.depth * smooth3((w[k] - 0.5) / 0.5) * (hb ? 1 - smooth3((hb[k] - 0.02) / 0.1) : 1) * (H[k] - g[k])); }
@@ -633,6 +633,7 @@ function features(b, f = {}) {
     let p = pupils(H, b.grey, b.e, po); if (po.slit) { const t = Math.max(...p.found.map(f => f.tall)); if (t > 1.25) p = pupils(H, b.grey, b.e, { ...po, rmin: 0.1, rmax: 0.13, aw: 1.3, ah: 1.0, pf: 0.95, slitK: 2.5, inner: true, corner: 0.08 * F.pupils, brow: 0, deep: 0.5 * F.pupils, tallMin: t }); }   // a cat: a big round eye with a slit pupil   // both eyes alike: one slit pupil means both
     if (po.hand && !(p.found[0].tall > 1.25)) p = pupils(H, b.grey, b.e, { ...po, rfix: (p.found[0].r + p.found[1].r) / 2 });   // both eyes the same size
     H = p.H; found = p.found; LFt = p.LF; for (let k = 0; k < N; k++) H[k] -= LFt[k]; }   // the eye's soft lift goes back on after the outline and background steps, so they don't stripe it
+  if (F.comb > 0) { const cb = b.comb || (b.comb = combOf(b)); for (let k = 0; k < N; k++) if (b.H[k] > 0.05) H[k] = Math.max(0.02, H[k] + 0.035 * F.comb * cb[k]); }   // after the eyes: the strokes run right up to the lids, like the hand-made
   if (F.stripe > 0) H = stripeLines(H, b, F.stripe);
   if (F.nose > 0) noseSkin(H, b, 0);   // finds the nose now; its pebbles go on last, past the top bend (which flattened them on the nose tip)
   if (F.outline > 0 && b.D) { const sl = silhouette(b), e = b.e, d = e ? eyeGap(e) : 0, cx = e ? (e.L.x + e.R.x) / 2 : 0, cy = e ? (e.L.y + e.R.y) / 2 : 0;
