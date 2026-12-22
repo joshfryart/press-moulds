@@ -129,6 +129,10 @@ class MouldBridge(private val act: MainActivity) {
     @JavascriptInterface fun isNight(): Boolean = act.isNight()
     /** Bake timer alarm at epoch ms; returns "exact" or "close". */
     @JavascriptInterface fun bakeAlarm(at: Double, text: String): String { act.askNotify(); return BakeAlarm.set(act, at.toLong(), text) }
+    // Portraits: one-time download of the depth model and its runtime (checked by SHA-256), read back in chunks; face finding on the phone
+    @JavascriptInterface fun modelStatus(url: String, sha: String): String = Models.status(act, url, sha)
+    @JavascriptInterface fun modelChunk(sha: String, off: Double, len: Int): String = Models.chunk(act, sha, off.toLong(), len)
+    @JavascriptInterface fun faces(b64jpeg: String): String = Models.faces(b64jpeg)
     @JavascriptInterface fun bakeCancel() { BakeAlarm.cancel(act) }
     @JavascriptInterface fun setBars(dark: Boolean) { act.runOnUiThread { act.setBars(dark) } }
 

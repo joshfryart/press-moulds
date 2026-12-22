@@ -102,6 +102,14 @@ body:not([data-page=library]) .fab { display: none; }
 .tile.hot { background: var(--accent); border-color: transparent; color: var(--on-accent); } .tile.hot .ic, .tile.hot small { color: var(--on-accent); }
 .sect { font: var(--t-label); font-size: .9375rem; margin: 16px 2px 0; }
 #traceCard:not(.on) { display: none; }
+#photoPick:not(.on), #portraitCard:not(.on) { display: none; }
+.pick2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px 0 4px; }
+.pick2 .opt { border: 1px solid var(--outline); border-radius: 16px; background: var(--surface); color: var(--ink); padding: 14px 12px; min-height: 84px; text-align: left; display: flex; flex-direction: column; gap: 4px; justify-content: center; }
+.pick2 .opt b { font: 650 1rem/1.2 Bric, sans-serif; }
+.pick2 .opt small { color: var(--muted); font-size: .8125rem; }
+.pick2 .opt:active { filter: brightness(.95); }
+.hint.ctr { text-align: center; }
+.hint.warn { color: var(--ink); background: var(--surface-2); border-radius: 10px; padding: 8px 10px; }
 #varsCard:has(#vars:empty) { display: none; }
 .row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
 .row3 .big { margin: 0; min-height: 48px; padding: 8px 6px; font-size: .9375rem; }
@@ -318,9 +326,11 @@ body:has(#market) .nav { display: none; }
   <div class="sect">Start from</div>
   <div class="tiles">
     <button class="tile hot" id="rand"><svg class="ic"><use href="#i-dice"/></svg>Random<small>a new design</small></button>
-    <button class="tile" id="fromPhoto"><svg class="ic"><use href="#i-photo"/></svg>Photo<small>trace one</small></button>
+    <button class="tile" id="fromPhoto"><svg class="ic"><use href="#i-photo"/></svg>Photo<small>portrait or trace</small></button>
     <button class="tile" id="fromEvolve"><svg class="ic"><use href="#i-spark"/></svg>Evolve<small>6 variations</small></button>
   </div>
+  <div class="card slim" id="photoPick"></div>
+  <div class="card" id="portraitCard"></div>
   <div class="card slim" id="traceCard"></div>
   <div class="card" id="varsCard"><div class="eqbar" style="margin:0"><h2 style="margin:0">Evolve</h2><div class="sp"></div><button class="chip" id="varsGo"><svg class="ic"><use href="#i-spark"/></svg>Show 6 more</button></div><div id="vars"></div></div>
   <div class="sect">Examples</div>

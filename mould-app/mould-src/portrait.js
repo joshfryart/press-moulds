@@ -1,0 +1,237 @@
+/* Portrait: a photo of a person becomes a raised portrait on the v6 pendant, like a coin (round 7 of the portrait loop).
+   Everything happens on the phone. The photo is read into memory, the face is found (Android's face finder), the depth tool
+   (Depth Anything V2 Small, run by ONNX Runtime) guesses how far each part of the face is, and portrait-core.js sculpts the relief.
+   The photo is never saved or sent; only the relief becomes the design. The depth tool is downloaded once (about 38 MB). */
+(function (G) {
+'use strict';
+if (typeof document === 'undefined' || !G.MouldUI) return;
+const P = G.MouldPortraitCore, C = G.MouldPenCore, UI = G.MouldUI, P5 = G.V5B;
+const $ = (s, r) => (r || document).querySelector(s);
+const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const app = () => G.MouldApp;
+const BASE = 'https://raw.githubusercontent.com/joshfryart/press-moulds/2d38ebcfe779918965afefecee513f7335ef43ac/';
+const FILES = [
+  { name: 'ort-wasm-simd-threaded.wasm', sha: '207d02be4591c156b0a98f024f3d58005b5b04c92274d759fb390338c63559ea', size: 11246032 },
+  { name: 'portrait-depth-w8.onnx', sha: '39f7d771f21161c34678419508f1098072cd6331713588430ed36578bfa57a6b', size: 27121493 },
+];
+const AMP = 0.8;                          // the Draw blank's full height: 0 mm of relief sits at -0.8, the face top at +0.8
+const MAXPX = 1600, GW = 280, GH = 320;   // photo kept in memory up to 1600 px; guide drawn at 280 x 320 (CSS px)
+
+let photo = null;     // { cv, w, h, data } the photo, in memory only
+let crop = null;      // { x, y, w, h } in photo pixels (shape 28:32, the pendant's)
+let faceSay = '';     // what the face finder found
+let job = 0, busy = false, result = null, session = null, tool = null;
+let stepTxt = '';
+
+// ---------- the depth tool: two files, downloaded once (the app keeps them; checked by SHA-256)
+async function getFile(f, onp) {
+  const a = app();
+  if (a && a.modelStatus) {
+    let s;
+    for (;;) { s = JSON.parse(a.modelStatus(BASE + f.name, f.sha)); if (s.state === 'ready') break; if (s.state === 'error') throw new Error(s.err || 'download failed'); onp(s.got || 0); await sleep(350); }
+    onp(f.size); const n = s.total, out = new Uint8Array(n), CH = 1 << 20;
+    for (let off = 0; off < n; off += CH) { const b = atob(a.modelChunk(f.sha, off, CH)); if (!b.length) throw new Error('could not read the file'); for (let i = 0; i < b.length; i++) out[off + i] = b.charCodeAt(i); if ((off / CH) % 4 === 3) await sleep(0); }
+    return out;
+  }
+  const r = await fetch(BASE + f.name); if (!r.ok) throw new Error('HTTP ' + r.status);     // in a browser (tests): straight from the repo
+  const out = new Uint8Array(await r.arrayBuffer()); onp(f.size);
+  if (G.crypto && crypto.subtle) { const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', out))].map(b => b.toString(16).padStart(2, '0')).join(''); if (h !== f.sha) throw new Error('the file did not check out'); }
+  return out;
+}
+async function moduleUrl(text) {   // a Blob URL where the page may import one (it can't on some file pages), else a data URL
+  const blob = t => URL.createObjectURL(new Blob([t], { type: 'text/javascript' }));
+  try { const u = blob('export default 1;'), m = await import(/* webpackIgnore: true */ u); URL.revokeObjectURL(u); if (m.default === 1) return blob(text); } catch (e) { }
+  return 'data:text/javascript;base64,' + btoa(unescape(encodeURIComponent(text)));
+}
+async function depthTool(say) {
+  if (session) return session;
+  if (!tool) tool = (async () => {
+    const got = [0, 0], all = FILES[0].size + FILES[1].size;
+    const tick = () => say(`Getting the portrait tool (first time only): ${Math.round((got[0] + got[1]) / 1e6)} of ${Math.round(all / 1e6)} MB`);
+    const wasm = await getFile(FILES[0], n => { got[0] = n; tick(); });
+    const model = await getFile(FILES[1], n => { got[1] = n; tick(); });
+    say('Starting the portrait tool');
+    const ort = G.ort; ort.env.wasm.numThreads = 1; ort.env.wasm.proxy = false; ort.env.wasm.wasmBinary = wasm;
+    ort.env.wasm.wasmPaths = { mjs: await moduleUrl(G.ORT_GLUE) };     // ONNX Runtime starts only once, so pick a way that loads first
+    return session = await ort.InferenceSession.create(model, { executionProviders: ['wasm'] });
+  })();
+  try { return await tool; } catch (e) { tool = null; throw e; }
+}
+
+// ---------- photo in, face found
+function load(file) {
+  if (!file) return;
+  const url = URL.createObjectURL(file), im = new Image();
+  im.onload = () => {
+    const k = Math.min(1, MAXPX / Math.max(im.naturalWidth, im.naturalHeight)), w = Math.max(16, Math.round(im.naturalWidth * k)), h = Math.max(16, Math.round(im.naturalHeight * k));
+    const cv = el('canvas'); cv.width = w; cv.height = h; const c = cv.getContext('2d'); c.drawImage(im, 0, 0, w, h); URL.revokeObjectURL(url);
+    photo = { cv, w, h, data: c.getImageData(0, 0, w, h).data }; result = null;
+    findFace(); render();
+  };
+  im.onerror = () => { URL.revokeObjectURL(url); UI.toast('Could not open that photo'); };
+  im.src = url;
+}
+function plainCrop() {             // no face found: the middle of the photo, as big as fits
+  const h = Math.min(photo.h, photo.w * 32 / 28) * 0.9, w = h * 28 / 32;
+  return { x: (photo.w - w) / 2, y: (photo.h - h) / 2, w, h };
+}
+function findFace() {
+  crop = plainCrop(); faceSay = '';
+  const a = app();
+  if (!a || !a.faces) { faceSay = 'Move and size the photo so the face fills the oval, eyes on the two marks.'; return; }
+  let best = null;
+  try {
+    const k = Math.min(1, 640 / Math.max(photo.w, photo.h)), w = Math.max(2, Math.round(photo.w * k) & ~1), h = Math.max(2, Math.round(photo.h * k));
+    const cv = el('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').drawImage(photo.cv, 0, 0, w, h);
+    const found = JSON.parse(a.faces(cv.toDataURL('image/jpeg', 0.9).split(',')[1]) || '[]');
+    for (const f of found) if (f.c >= 0.3 && f.d > 4 && (!best || f.d * f.c > best.d * best.c)) best = f;
+    if (best) { best = { x: best.x / k, y: best.y / k, d: best.d / k, n: found.length }; }
+  } catch (e) { best = null; }
+  if (!best) { faceSay = "I couldn't find a face. Move and size the photo so the face fills the oval, eyes on the two marks."; return; }
+  crop = P.cropFor(best.x, best.y, best.d);
+  faceSay = best.n > 1 ? 'Found more than one face; I picked the biggest. Move the photo if it is the wrong one.' : 'Found the face. Move or size the photo if the eyes are off the marks.';
+}
+
+// ---------- the guide: the photo under the pendant shape, the face oval and two eye marks
+let veil = null;
+function veilCanvas() {
+  if (veil) return veil;
+  const m = P.inside(), cv = el('canvas'); cv.width = P.NX; cv.height = P.NY; const c = cv.getContext('2d'), id = c.createImageData(P.NX, P.NY);
+  for (let k = 0; k < m.length; k++) { id.data[4 * k] = 20; id.data[4 * k + 1] = 26; id.data[4 * k + 2] = 22; id.data[4 * k + 3] = m[k] ? 0 : 170; }
+  c.putImageData(id, 0, 0); return veil = cv;
+}
+function drawGuide() {
+  const cv = $('#portraitView'); if (!cv || !photo) return;
+  const W = cv.width, H = cv.height, c = cv.getContext('2d'), s = W / crop.w;
+  c.fillStyle = '#777'; c.fillRect(0, 0, W, H);
+  c.drawImage(photo.cv, -crop.x * s, -crop.y * s, photo.w * s, photo.h * s);
+  c.drawImage(veilCanvas(), 0, 0, W, H);
+  const g = W / P.NX;
+  c.lineWidth = Math.max(1.5, 2 * g * 2); c.setLineDash([6 * g * 2, 5 * g * 2]); c.strokeStyle = 'rgba(255,255,255,.9)';
+  c.beginPath(); c.ellipse(280 * g, 360 * g, 125 * g, 165 * g, 0, 0, 2 * Math.PI); c.stroke(); c.setLineDash([]);
+  const ey = (0.5 - P.CROP.DY / P.CROP.H) * P.NY * g, dx = 0.5 / P.CROP.H * P.NY * g;   // eye spacing is 1/5.11 of the crop height
+  c.fillStyle = 'rgba(255,255,255,.95)'; c.strokeStyle = 'rgba(0,0,0,.5)'; c.lineWidth = 1.5;
+  for (const sx of [-1, 1]) { c.beginPath(); c.arc(280 * g + sx * dx, ey, 4 * W / 280, 0, 2 * Math.PI); c.fill(); c.stroke(); }
+}
+function moveBy(dx, dy) { if (!crop || busy) return; const s = crop.w / $('#portraitView').clientWidth; crop.x -= dx * s; crop.y -= dy * s; result = null; drawGuide(); showResult(); }
+function sizeTo(h) {
+  if (!crop || busy) return; const cx = crop.x + crop.w / 2, cy = crop.y + crop.h / 2, lim = Math.max(photo.w, photo.h) * 2;
+  h = Math.max(40, Math.min(lim, h)); crop = { x: cx - h * 14 / 32, y: cy - h / 2, w: h * 28 / 32, h }; result = null; drawGuide(); showResult();
+  const sl = $('#portraitSize'); if (sl) sl.value = sizeVal();
+}
+const sizeVal = () => Math.round(100 * Math.log(crop.h / photo.h) / Math.log(4)) + 100;   // 0..150 slider: photo height x 1/4 .. x 2.8
+function hookGestures(cv) {
+  const pts = new Map(); let pinch = null;
+  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), h: crop.h }; } });
+  cv.addEventListener('pointermove', e => {
+    const p = pts.get(e.pointerId); if (!p) return; e.preventDefault();
+    if (pts.size === 1) { moveBy(e.clientX - p[0], e.clientY - p[1]); pts.set(e.pointerId, [e.clientX, e.clientY]); return; }
+    pts.set(e.pointerId, [e.clientX, e.clientY]); if (pinch) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (d > 10) sizeTo(pinch.h * pinch.d / d); }
+  });
+  const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.style.touchAction = 'none';
+}
+
+// ---------- make it
+async function make() {
+  if (busy || !photo) return;
+  const my = ++job; busy = true; result = null; render();
+  const say = t => { stepTxt = t; const s = $('#portraitStep'); if (s) s.textContent = t; };
+  const pause = () => sleep(30);
+  try {
+    say('Getting the photo ready'); await pause();
+    const oh = Math.max(230, Math.min(720, Math.round(crop.h))), cr = P.cropRGBA(photo.data, photo.w, photo.h, crop, oh);
+    const inp = P.inputs(cr.rgba, cr.w, cr.h), notes = P.photoNotes(inp.grey, P.NX, P.NY, crop.h / P.CROP.H);
+    const s = await depthTool(say);
+    say('Reading the depth of the face'); await pause();
+    const ort = G.ort, out = await s.run({ [s.inputNames[0]]: new ort.Tensor('float32', inp.x, [1, 3, P.DSIZE, P.DSIZE]) });
+    const dep = out[s.outputNames[0]].data;
+    const words = { depth: 'Shaping the face', detail: 'Adding the fine detail', solve: 'Building the relief', shape: 'Keeping the slopes pressable', finish: 'Rounding the face', smooth: 'Smoothing the last bits' };
+    const step = async w => { say(words[w] || 'Working'); await pause(); };
+    const sc = await P.sculpt(dep, inp.grey, step), H = await P.finish(sc.H, step);
+    if (my !== job) return;
+    const T = C.template({ ptype: 'pendant', top: 'full' }, P5), d = new C.Doc(T, AMP);
+    d.L.name = 'Portrait'; d.L.p.set(P.toLayer(H, T)); d.L.a.fill(1); d.touch();
+    const share = P.subjectShare(sc.mask);
+    if (share < 0.5) notes.push('The depth tool saw little of a person in the oval. A photo with plain space behind the person works best.');
+    result = { d, art: C.toArt(d, 'portrait' + Date.now()), notes };
+    say('');
+  } catch (e) {
+    if (my !== job) return;
+    say(''); UI.toast('The portrait did not work: ' + (e && e.message ? e.message : 'something went wrong'));
+    result = null; G.__portraitErr = String(e && e.message || e);
+  } finally { if (my === job) { busy = false; render(); } }
+}
+function showResult() {
+  const box = $('#portraitResult'); if (!box) return; box.replaceChildren();
+  if (!result) return;
+  const { d } = result, cv = el('canvas'); cv.width = d.w; cv.height = d.h; cv.id = 'portraitShade';
+  cv.style.cssText = 'width:100%;max-width:280px;display:block;margin:10px auto 4px;';
+  const c = cv.getContext('2d'), img = c.createImageData(d.w, d.h); d.flat([0, 0, d.w, d.h]); C.shade(d, img, [0, 0, d.w, d.h], { tint: false }); c.putImageData(img, 0, 0);
+  box.append(cv, el('p', 'hint ctr', 'Clay look, lit from the top left. Face 1.6 mm high from the plain back.'));
+  for (const n of result.notes) box.append(el('p', 'hint warn', n));
+  const use = el('button', 'big', 'Use this portrait'); use.id = 'portraitUse';
+  use.onclick = () => { UI.useArt(result.art, { amp: AMP }); close(); UI.toast('The portrait is the design now. Undo brings the old one back'); };
+  const again = el('button', 'big ghost', 'Change the crop'); again.onclick = () => { result = null; render(); $('#portraitView').scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+  box.append(use, again);
+}
+function close() { job++; busy = false; photo = null; crop = null; result = null; const c = $('#portraitCard'); if (c) c.classList.remove('on'); render(); }
+
+// ---------- screen
+function render() {
+  const host = $('#portraitCard'); if (!host) return;
+  host.replaceChildren();
+  const top = el('div', 'eqbar'); top.style.margin = '0';
+  top.append(el('h2', '', 'Portrait from a photo')); top.append(el('div', 'sp'));
+  const x = el('button', 'chip', 'Close'); x.onclick = close; top.append(x); host.append(top);
+  host.append(el('p', 'hint', 'The photo stays on this phone. Never saved, never sent. Only the relief is kept.'));
+  const inp = el('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.style.display = 'none'; inp.id = 'portraitFile';
+  inp.onchange = () => { load(inp.files && inp.files[0]); inp.value = ''; };
+  const pick = el('button', photo ? 'big ghost' : 'big', photo ? 'Pick another photo' : 'Take or pick a photo'); pick.id = 'portraitPick'; pick.onclick = () => inp.click(); pick.disabled = busy;
+  host.append(inp);
+  if (!photo) { host.append(el('p', 'hint', 'Best: one person looking at the camera, face lit evenly, plain space behind.'), pick); return; }
+  const cv = el('canvas'); cv.id = 'portraitView'; const dpr = Math.min(2, G.devicePixelRatio || 1); cv.width = GW * dpr; cv.height = GH * dpr;
+  cv.style.cssText = `width:100%;max-width:${GW}px;aspect-ratio:${GW}/${GH};display:block;margin:10px auto 4px;border-radius:14px;`;
+  cv.setAttribute('aria-label', 'The photo under the pendant shape. Drag to move, pinch to size.');
+  hookGestures(cv); host.append(cv);
+  const fs = el('p', 'hint ctr'); fs.id = 'portraitFace'; fs.textContent = faceSay; host.append(fs);
+  const row = el('div', 'orow'), sl = el('input'); sl.type = 'range'; sl.min = 0; sl.max = 150; sl.step = 1; sl.value = sizeVal(); sl.id = 'portraitSize'; sl.setAttribute('aria-label', 'Photo size');
+  sl.oninput = () => sizeTo(photo.h * Math.pow(4, (sl.value - 100) / 100)); sl.disabled = busy;
+  row.append(el('label', '', 'Size'), sl); row.style.cssText = 'display:flex;gap:10px;align-items:center;margin:6px 0'; sl.style.flex = '1'; host.append(row);
+  const go = el('button', 'big', busy ? 'Working…' : result ? 'Make it again' : 'Make portrait'); go.id = 'portraitGo'; go.disabled = busy; go.onclick = make;
+  const step = el('p', 'hint ctr'); step.id = 'portraitStep'; step.textContent = busy ? stepTxt : '';
+  step.setAttribute('aria-live', 'polite');
+  const res = el('div'); res.id = 'portraitResult';
+  host.append(go, step, res, pick);
+  drawGuide(); showResult();
+}
+function openPortrait() {
+  const c = $('#portraitCard'); c.classList.add('on'); $('#photoPick').classList.remove('on'); render();
+  c.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (!photo) { const f = $('#portraitFile'); if (f) f.click(); }
+}
+function openTrace() {
+  $('#photoPick').classList.remove('on');
+  const c = $('#traceCard'); c.classList.add('on');
+  const d = c.querySelector('details'); if (d) d.open = true;
+  const f = $('#traceFile'); if (f) f.click();
+  c.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function renderPick() {
+  const host = $('#photoPick'); if (!host) return; host.replaceChildren();
+  host.append(el('h2', '', 'What is in the photo?'));
+  const g = el('div', 'pick2');
+  const a = el('button', 'opt'); a.id = 'pickPerson'; a.append(el('b', '', 'A person'), el('small', '', 'Raised portrait, like a coin')); a.onclick = openPortrait;
+  const b = el('button', 'opt'); b.id = 'pickLines'; b.append(el('b', '', 'Lines from a drawing'), el('small', '', 'Trace outlines or bands')); b.onclick = openTrace;
+  g.append(a, b); host.append(g);
+  host.append(el('p', 'hint', 'The photo stays on this phone. Never saved, never sent.'));
+}
+renderPick(); render();
+const tile = $('#fromPhoto');
+if (tile) tile.onclick = () => {
+  const p = $('#photoPick'); p.classList.add('on'); p.scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
+G.MouldPortrait = { open: openPortrait, state: () => ({ photo: !!photo, crop, busy, result: !!result, err: G.__portraitErr || '' }) };
+})(typeof window !== 'undefined' ? window : globalThis);

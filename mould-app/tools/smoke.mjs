@@ -472,6 +472,35 @@ if (!(await p.locator('#plateGh').count())) errs.push('plate has no Send to GitH
   await p.click('#nav button[data-nav="draw"]'); await p.waitForTimeout(600); const n = await p.locator('#p-draw [data-rec]').count();
   await p.click('#penKeep'); await p.waitForTimeout(500); const open = await p.evaluate(() => !!MouldPen.doc()); await p.evaluate(() => MouldBack()); await p.waitForTimeout(800); const pg = await p.evaluate(() => document.body.dataset.page + (MouldPen.doc() ? ' still open' : ''));
   console.log('drawings kept:', n, '| reopened:', open, '| back to:', pg); if (n !== 2 || !open || pg !== 'draw') errs.push('Draw section flow'); }
+// Portrait: a drawn face (no real photo) becomes a raised portrait pendant; the photo is never stored
+{ await p.click('#nav button[data-nav="design"]'); await p.click('#steps button[data-p="design"]'); await p.waitForTimeout(400);
+  const face = await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 600; c.height = 800; const g = c.getContext('2d');
+    g.fillStyle = '#8fa7b8'; g.fillRect(0, 0, 600, 800); g.fillStyle = '#5a3d2b'; g.beginPath(); g.ellipse(300, 330, 190, 230, 0, 0, 7); g.fill();
+    g.fillStyle = '#d9a982'; g.beginPath(); g.ellipse(300, 400, 160, 210, 0, 0, 7); g.fill(); g.fillRect(240, 580, 120, 140);
+    g.fillStyle = '#fff'; for (const x of [235, 365]) { g.beginPath(); g.ellipse(x, 360, 30, 14, 0, 0, 7); g.fill(); }
+    g.fillStyle = '#332'; for (const x of [235, 365]) { g.beginPath(); g.arc(x, 360, 10, 0, 7); g.fill(); }
+    g.strokeStyle = '#a0705a'; g.lineWidth = 8; g.beginPath(); g.moveTo(300, 380); g.lineTo(285, 450); g.lineTo(312, 455); g.stroke();
+    g.strokeStyle = '#9a4b4b'; g.lineWidth = 10; g.beginPath(); g.arc(300, 470, 50, 0.3, 2.8); g.stroke(); return c.toDataURL('image/png').split(',')[1]; });
+  await p.click('#fromPhoto'); await p.waitForSelector('#pickPerson', { timeout: 5000 }).catch(() => errs.push('photo pick did not show'));
+  await p.locator('#photoPick').screenshot({ path: process.argv[3] + '/34-photo-pick.png' }).catch(() => {});
+  await p.click('#pickPerson'); await p.waitForSelector('#portraitPick', { timeout: 5000 }).catch(() => errs.push('portrait card did not show'));
+  const fc3 = p.waitForEvent('filechooser'); await p.click('#portraitPick');
+  await (await fc3).setFiles({ name: 'face.png', mimeType: 'image/png', buffer: Buffer.from(face, 'base64') });
+  await p.waitForSelector('#portraitView', { timeout: 10000 }).catch(() => errs.push('portrait view did not show'));
+  await p.waitForTimeout(600); await p.locator('#portraitCard').screenshot({ path: process.argv[3] + '/35-portrait-crop.png' }).catch(() => {});
+  const t0 = Date.now(); await p.click('#portraitGo');
+  const ok = await p.waitForSelector('#portraitUse', { timeout: 420000 }).then(() => true).catch(() => false);
+  const perr = await p.evaluate(() => window.__portraitErr ? String(window.__portraitErr.stack || window.__portraitErr) : '');
+  console.log('portrait made:', ok, ((Date.now() - t0) / 1000).toFixed(1) + ' s', perr ? '| err: ' + perr : '');
+  if (!ok || perr) errs.push('portrait failed: ' + (perr || 'no result'));
+  await p.locator('#portraitCard').screenshot({ path: process.argv[3] + '/36-portrait-result.png' }).catch(() => {});
+  if (ok) { await p.click('#portraitUse'); await p.waitForTimeout(500);
+    await p.waitForFunction(() => document.querySelector('#busy')?.style.display === 'none', null, { timeout: 120000 }).catch(() => {}); await p.waitForTimeout(1500);
+    const st = await p.evaluate(() => JSON.parse(localStorage.getItem('mould.v5b')));
+    console.log('portrait used:', st.ptype, st.top, st.amp_mm, !!st.art);
+    if (!st.art || st.ptype !== 'pendant' || st.top !== 'full') errs.push('portrait not used as design');
+    await p.screenshot({ path: process.argv[3] + '/37-portrait-design.png' }); }
+  const ls = await p.evaluate(() => JSON.stringify(localStorage)); if (/data:image\/(png|jpeg)/.test(ls)) errs.push('portrait photo kept in storage'); }
 console.log("errors:", errs);
 if (errs.length || dl.length < 3) process.exit(1);
 await b.close();

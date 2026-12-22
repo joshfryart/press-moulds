@@ -15,7 +15,10 @@ assert mf.rstrip().endswith('export default Module;')
 mf = mf.rstrip()[:-len('export default Module;')] + 'window.__mfFactory = Module; if (window.__mfReady) window.__mfReady(Module);'
 scripts = '<script>window.V5B_DISC = %s; window.MF_WASM = "%s";</script>\n' % (json.dumps({'xy': disc['xy'], 'pin': disc['pin']}), wasm)
 scripts += '<script>window.CARD_LOGO = "data:image/png;base64,%s";</script>\n' % base64.b64encode((d / 'card_logo.png').read_bytes()).decode()
-scripts += ''.join('<script>\n%s\n</script>\n' % (d / f).read_text() for f in ('earshapes.js', 'core.js', 'random.js', 'gl.js', 'v5b.js', 'pen-core.js', 'mix.js', 'evolve.js', 'ui.js', 'lib.js', 'make.js', 'bake.js', 'trace.js', 'pen.js', 'money.js', 'plate.js', 'market.js', 'cards.js', 'year.js', 'gh.js'))
+# portraits: ONNX Runtime Web (MIT) runs the depth tool; its loader goes in as text and is started from a Blob URL
+scripts += '<script>\n%s\n</script>\n' % (d / 'vendor' / 'ort.wasm.min.js').read_text()
+scripts += '<script>window.ORT_GLUE = %s;</script>\n' % json.dumps((d / 'vendor' / 'ort-glue.mjs').read_text()).replace('</', '<\\/')
+scripts += ''.join('<script>\n%s\n</script>\n' % (d / f).read_text() for f in ('earshapes.js', 'core.js', 'random.js', 'gl.js', 'v5b.js', 'pen-core.js', 'portrait-core.js', 'mix.js', 'evolve.js', 'ui.js', 'lib.js', 'make.js', 'bake.js', 'trace.js', 'pen.js', 'portrait.js', 'money.js', 'plate.js', 'market.js', 'cards.js', 'year.js', 'gh.js'))
 scripts += '<script type="module">\n%s\n</script>\n' % mf
 html = html.replace('/*FONTS*/', fonts).replace('<!--SCRIPTS-->', scripts)
 out.parent.mkdir(parents=True, exist_ok=True); out.write_text(html)
