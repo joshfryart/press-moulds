@@ -153,7 +153,7 @@ function hookGestures(cv) {
   const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null;
     if (drag && !pts.size) { const c0 = drag.c; drag = null;
       if (P.toCrop(c0, eyes.R).u < P.toCrop(c0, eyes.L).u) eyes = { L: eyes.R, R: eyes.L };   // dots crossed over: keep L on the left, so the face stays upright
-      const fs = $('#portraitFace'); if (fs) fs.textContent = 'Eyes marked. The photo turned and sized to fit them.'; changed(); } };
+      faceSay = 'Eyes marked. The photo turned and sized to fit them.'; const fs = $('#portraitFace'); if (fs) fs.textContent = faceSay; changed(); } };   // kept in faceSay so a redraw (detail pick) keeps it
   cv.addEventListener('lostpointercapture', up);
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   cv.style.touchAction = 'none';
