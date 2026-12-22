@@ -365,8 +365,9 @@ for (const n of ['Crosshatch disc', 'Kelvin wake', 'Bouncy spiral']) {
 }
 // Send to GitHub: fetch is mocked, nothing goes to the network
 await p.evaluate(() => {
-  window.__gh = [];
+  window.__gh = []; const realFetch = window.fetch;
   window.fetch = async (u, o = {}) => {
+    if (!String(u).startsWith('https://api.github.com/')) return realFetch(u, o);   // only GitHub's API is mocked (the portrait tool downloads for real)
     const b = o.body ? JSON.parse(o.body) : null, path = u.replace('https://api.github.com/repos/joshfryart/press-moulds', '');
     window.__gh.push([o.method || 'GET', path, b && Array.isArray(b.tree) ? b.tree.map(t => t.path) : null, (o.headers || {}).Authorization]);
     const r = path === '' ? { default_branch: 'main' } : /git\/ref\//.test(path) ? { object: { sha: 'c0' } } : /git\/commits\/c0/.test(path) ? { tree: { sha: 't0' } }
@@ -490,7 +491,8 @@ if (!(await p.locator('#plateGh').count())) errs.push('plate has no Send to GitH
   await p.waitForSelector('#portraitView', { timeout: 10000 }).catch(() => errs.push('portrait view did not show'));
   await p.waitForTimeout(600); await p.locator('#portraitCard').screenshot({ path: process.argv[3] + '/35-portrait-crop.png' }).catch(() => {});
   const t0 = Date.now(); await p.click('#portraitGo');
-  const ok = await p.waitForSelector('#portraitUse', { timeout: 420000 }).then(() => true).catch(() => false);
+  await p.waitForFunction(() => document.querySelector('#portraitUse') || window.__portraitErr, null, { timeout: 420000, polling: 1000 }).catch(() => {});
+  const ok = (await p.locator('#portraitUse').count()) > 0;
   const perr = await p.evaluate(() => window.__portraitErr ? String(window.__portraitErr.stack || window.__portraitErr) : '');
   console.log('portrait made:', ok, ((Date.now() - t0) / 1000).toFixed(1) + ' s', perr ? '| err: ' + perr : '');
   if (!ok || perr) errs.push('portrait failed: ' + (perr || 'no result'));
