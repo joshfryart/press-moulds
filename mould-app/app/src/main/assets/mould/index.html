@@ -3382,8 +3382,8 @@ function cropRGBA(src, sw, sh, c, oh) {
 
 // ---------------------------------------------------------------- onto the pen studio's blank (v6, art over the band) as a drawing layer
 // heights -1..1 on the template cells: 0 mm -> -1 (0.8 mm below the plain face), 1.8 mm -> +1, so the relief uses the whole
-// depth the pendant allows. Over the cord tunnel nothing may cut in, so there the floor rises to 0 on a wide soft ramp, and only
-// what sits below it is lifted (a forehead over the tunnel keeps its relief; no flat band with an edge).
+// depth the pendant allows. Over the cord tunnel nothing may cut in, so there the floor rises to 0 on a wide soft ramp (about
+// 6 mm, like Tank's), and the relief above it is squeezed to fit: no flat band, no edge.
 const floorC = new WeakMap();
 function floorOf(T) {
   if (floorC.has(T)) return floorC.get(T);
@@ -3398,8 +3398,7 @@ function toLayer(H, T) {
     const x = T.x0 + (i + 0.5) * 0.05, y = T.y1 - (j + 0.5) * 0.05, fx = x / PX + NX / 2 - 0.5, fy = NY / 2 - 0.5 - (y - 2) / PX;
     const c = Math.floor(fx), r = Math.floor(fy), u = fx - c, v = fy - r, g = (cc, rr) => H[clamp(rr, 0, NY - 1) * NX + clamp(cc, 0, NX - 1)];
     const h = (g(c, r) * (1 - u) + g(c + 1, r) * u) * (1 - v) + (g(c, r + 1) * (1 - u) + g(c + 1, r + 1) * u) * v, k = j * T.w + i;
-    const a = -1 + 2 * h / TOP, m = lo[k] > -1 ? a + smooth3((lo[k] + 1) / 0.15) * (lo[k] + 0.08 * Math.log1p(Math.exp(Math.min(30, (a - lo[k]) / 0.08))) - a) : a;   // only what sits low is lifted, softly
-    P[k] = T.live[k] > 0 ? clamp(Math.max(a, m), -T.cut[k], 1) : 0;
+    P[k] = T.live[k] > 0 ? clamp(lo[k] + (1 - lo[k]) * h / TOP, -T.cut[k], 1) : 0;   // squeezed, so the detail stays
   }
   return P;
 }
