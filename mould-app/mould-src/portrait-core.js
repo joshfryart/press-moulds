@@ -524,7 +524,7 @@ async function prepare(rgba, cw, ch, e, run, o = {}) {
   out.fine = fineOf(out); return out;
 }
 // fast part, again on every slider move. f: { lines, edges, marks, pupils } 0..1 each, edge: 'border' or 'plain'
-const LOOK = { person: { smooth: 0.3, lines: 0.5, edges: 0.25, marks: 0, pupils: 1, fur: 0.15 }, pet: { smooth: 0.85, lines: 0.6, edges: 0.5, marks: 0, pupils: 1, fur: 0.3, outline: 1, stripe: 1, nose: 0, flat: 0.85 } };
+const LOOK = { person: { smooth: 0.3, lines: 0.5, edges: 0.25, marks: 0, pupils: 1, fur: 0.15, safe: 0.5 }, pet: { smooth: 0.85, lines: 0.6, edges: 0.5, marks: 0, pupils: 1, fur: 0.3, outline: 1, stripe: 1, nose: 0, flat: 0.85, safe: 0.5 } };
 function features(b, f = {}) {
   const nx = NX, ny = NY, N = nx * ny, F = Object.assign({}, b.pet ? LOOK.pet : LOOK.person, f); let H = Float64Array.from(b.H), found = null;
   if (b.Hs && F.smooth > 0) for (let k = 0; k < N; k++) if (b.H[k] > 0) H[k] = Math.max(0, H[k] + F.smooth * (b.Hs[k] - H[k]));
@@ -551,6 +551,13 @@ function features(b, f = {}) {
       const A = gauss(hw, nx, ny, 70), B = gauss(b.inph, nx, ny, 70);   // near the photo's edge: the nearby heights carried on, blurred (no shelf)
       for (let k = 0; k < N; k++) { const t = smooth3((w[k] - 0.15) / 0.8), c = B[k] > 0.02 ? A[k] / B[k] : flat, f = smooth3(B[k] / 0.015), fill = f * c + (1 - f) * flat;
         H[k] = t * H[k] + (1 - t) * fill; } } }
+  if (F.safe > 0) { const r = 5, mx1 = (A, f) => { const T = new Float64Array(N), O = new Float64Array(N);   // press-safe: slots and grooves too narrow for clay to fill are partly filled
+      for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) { let m = A[y * NX + x]; for (let i = Math.max(0, x - r); i <= Math.min(NX - 1, x + r); i++) m = f(m, A[y * NX + i]); T[y * NX + x] = m; }
+      for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) { let m = T[y * NX + x]; for (let j = Math.max(0, y - r); j <= Math.min(NY - 1, y + r); j++) m = f(m, T[j * NX + x]); O[y * NX + x] = m; } return O; };
+    const C = gauss(mx1(mx1(H, Math.max), Math.min), NX, NY, 1.5); const e = b.e, d = e ? eyeGap(e) : 1;
+    for (let k = 0; k < N; k++) if (C[k] > H[k]) { const x = k % NX, y = (k - x) / NX, eye = e ? Math.min(Math.hypot(x - e.L.x, y - e.L.y), Math.hypot(x - e.R.x, y - e.R.y)) / d : 9;
+      const keep = Math.max(1 - smooth3((eye - 0.3) / 0.15), b.holes ? clamp(b.holes[k] * 3, 0, 1) : 0);   // the eyes and nostrils keep their depth: those are meant to be deep
+      H[k] += F.safe * (1 - keep) * (C[k] - H[k]); } }
   if (f.edge === 'border') H = border(H, f.borderOpt || {});
   const kn = 0.82 * TOP, kw = TOP - kn;   // what rises past the top bends over softly (a hard cut left flat patches)
   for (let k = 0; k < N; k++) if (H[k] > kn) H[k] = kn + kw * Math.tanh((H[k] - kn) / kw);
