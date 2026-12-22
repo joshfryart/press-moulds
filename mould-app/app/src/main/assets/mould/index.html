@@ -3241,7 +3241,7 @@ function stripeLines(H, b, amt) {   // the blaze's two edges: traced row by row 
     const fit = (ys, xs, w) => {   // weighted x = a + b·t + c·t², t = (y - my) / d
       const M = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], v = [0, 0, 0];
       ys.forEach((y, i) => { if (!w[i]) return; const t = (y - my) / d, f = [1, t, t * t]; for (let p = 0; p < 3; p++) { v[p] += w[i] * f[p] * xs[i]; for (let q = 0; q < 3; q++) M[p][q] += w[i] * f[p] * f[q]; } });
-      for (let p = 0; p < 3; p++) M[p][p] += 1e-6; M[2][2] += 0.5 * M[0][0];  const A = M.map((r, i) => [...r, v[i]]);   // nearly straight: a gentle bend at most
+      for (let p = 0; p < 3; p++) M[p][p] += 1e-6; M[2][2] += 0.1 * M[0][0];  const A = M.map((r, i) => [...r, v[i]]);   // nearly straight: a gentle bend at most
       for (let p = 0; p < 3; p++) { let m = p; for (let q = p + 1; q < 3; q++) if (Math.abs(A[q][p]) > Math.abs(A[m][p])) m = q; [A[p], A[m]] = [A[m], A[p]];
         for (let q = 0; q < 3; q++) if (q !== p) { const f = A[q][p] / A[p][p]; for (let r = p; r < 4; r++) A[q][r] -= f * A[p][r]; } }
       const cf = A.map((r, i) => r[3] / r[i]); return (y) => { const t = (y - my) / d; return cf[0] + cf[1] * t + cf[2] * t * t; }; };
@@ -3250,13 +3250,13 @@ function stripeLines(H, b, amt) {   // the blaze's two edges: traced row by row 
       if (!f) continue; const ok = ys.filter((y, i) => w[i]); if (ok.length < 0.12 * d) continue;   // a short scrap is no stripe
       let y0 = ok[0], y1 = ok[ok.length - 1];   // the longest run that follows the curve
       { let best = 0, run = 0, st = ys[0], gap = 0; for (let i = 0; i < ys.length; i++) { if (w[i]) { if (!run) st = ys[i]; run = ys[i] - st + 1; gap = 0; if (run > best) { best = run; y0 = st; y1 = ys[i]; } } else if (++gap > 6) run = 0; } }
-      const y2 = Math.round(Math.max(y1, Math.min(y1 + Math.max(0.7 * (y1 - y0), 0.25 * d), my - 0.25 * d)));   // carry the straight line on down toward the eyes, as drawn by hand
-      for (let y = y0; y <= y2; y++) { const q = rows.get(y), end = Math.min(y - y0, y2 - y); out[S].push({ y, x: f(y), s: (q && y <= y1 ? Math.max(0.6, q.s) : 0.6) * smooth3(end / 12) }); } }
+      const y2 = Math.round(Math.max(y1, Math.min(y1 + Math.max(0.7 * (y1 - y0), 0.25 * d), my - 0.1 * d)));   // carry the straight line on down toward the eyes, as drawn by hand
+      for (let y = y0; y <= y2; y++) { const q = rows.get(y), end = Math.min(y - y0, y2 - y); out[S].push({ y, x: f(y), s: (q && y <= y1 ? Math.max(0.8, q.s) : 0.85) * smooth3(end / 14) }); } }
     return out; })());
   for (const S of ['L', 'R']) for (const p of T[S]) { if (p.s < 0.02) continue;
-    for (let x = Math.floor(p.x - 3); x <= p.x + 3; x++) { if (x < 0 || x >= nx) continue; const k = p.y * nx + x; if (!(H[k] > 0.05)) continue;
-      const eyeOff = Math.min(Math.hypot(x - e.L.x, p.y - e.L.y), Math.hypot(x - e.R.x, p.y - e.R.y)) / d, eye = smooth3((eyeOff - 0.22) / 0.15);
-      O[k] = Math.max(0.02, O[k] - 0.21 * amt * p.s * eye * Math.exp(-(((x - p.x) / 1.3) ** 2))); } }
+    for (let x = Math.floor(p.x - 5); x <= p.x + 5; x++) { if (x < 0 || x >= nx) continue; const k = p.y * nx + x; if (!(H[k] > 0.05)) continue;
+      const eyeOff = Math.min(Math.hypot(x - e.L.x, p.y - e.L.y), Math.hypot(x - e.R.x, p.y - e.R.y)) / d, eye = smooth3((eyeOff - 0.13) / 0.1);
+      O[k] = Math.max(0.02, O[k] - 0.16 * amt * p.s * eye * Math.exp(-(((x - p.x) / 1.9) ** 2))); } }
   return O;
 }
 // an almond round the eye (pointed corners, wider than tall): 1 on its edge, less inside. R: its half height
@@ -3268,9 +3268,11 @@ function pupils(H, grey, e, o = {}) {
     const R0 = Math.round(0.3 * d), cx = Math.round(p.x), cy = Math.round(p.y); let mean = 0, n = 0, mn = 1, mx2 = cx, my2 = cy;
     for (let y = cy - R0; y <= cy + R0; y++) for (let x = cx - R0; x <= cx + R0; x++) { if (x < 0 || y < 0 || x >= nx || y >= ny) continue; const v = g[y * nx + x]; mean += v; n++;
       if ((x - cx) ** 2 + (y - cy) ** 2 < (0.12 * d) ** 2 && v < mn) { mn = v; mx2 = x; my2 = y; } }
-    mean /= n || 1; const cut = mn + 0.5 * (mean - mn); let area = 0, ax = 0, ay = 0;     // the dark spot round the darkest point near the dot
+    mean /= n || 1; const cut = mn + 0.5 * (mean - mn); let area = 0, ax = 0, ay = 0, axx = 0, ayy = 0;     // the dark spot round the darkest point near the dot
     for (let y = cy - R0; y <= cy + R0; y++) for (let x = cx - R0; x <= cx + R0; x++) { if (x < 0 || y < 0 || x >= nx || y >= ny) continue;
-      if ((x - mx2) ** 2 + (y - my2) ** 2 < (0.22 * d) ** 2 && g[y * nx + x] < cut) { area++; ax += x; ay += y; } }
+      if ((x - mx2) ** 2 + (y - my2) ** 2 < (0.22 * d) ** 2 && g[y * nx + x] < cut) { area++; ax += x; ay += y; axx += x * x; ayy += y * y; } }
+    const sx = area ? Math.sqrt(Math.max(1, axx / area - (ax / area) ** 2)) : 1, sy = area ? Math.sqrt(Math.max(1, ayy / area - (ay / area) ** 2)) : 1;
+    const tall = o.slit ? clamp((Math.max(sy / sx, o.tallMin || 0) - 1.25) / 0.5, 0, 1) * 1.2 : 0;   // a cat's pupil is taller than wide: narrow the bowl to match
     const r = clamp(Math.sqrt(area / Math.PI), (o.rmin || 0.06) * d, (o.rmax || 0.16) * d), ux = area ? ax / area : mx2, uy = area ? ay / area : my2;
     const deep = o.deep ?? 0.22, bead = o.bead ?? 0.07, ball = o.ball ?? 0, lid = o.lid ?? 0, sock = o.sock ?? 0, RB = (o.rb ?? 1.12) * r;
     if (o.calm) { const RC = 2.2 * r; for (let y = Math.floor(uy - RC - 2); y <= uy + RC + 2; y++) for (let x = Math.floor(ux - RC - 2); x <= ux + RC + 2; x++) {   // round the eye: the smooth relief, not the photo's rings
@@ -3285,11 +3287,11 @@ function pupils(H, grey, e, o = {}) {
     const pr = (o.pupil ?? 1) * r;   // the pupil: a bowl with a steep wall, deepest point a quarter down
     for (let y = Math.floor(uy - r - 2); y <= uy + r + 2; y++) for (let x = Math.floor(ux - r - 2); x <= ux + r + 2; x++) {
       if (x < 0 || y < 0 || x >= nx || y >= ny) continue; const k = y * nx + x; if (!(H[k] > 0)) continue;
-      const q = Math.hypot(x - ux, (y - uy - 0.25 * pr) / 1.15) / pr, w = o.round ? Math.sqrt(Math.max(0, 1 - q * q)) : smooth3((1 - q) / (o.wall ?? 1));
+      const q = Math.hypot((x - ux) * (1 + tall), (y - uy - 0.25 * pr) / (1.15 + 0.5 * tall)) / pr, w = o.round ? Math.sqrt(Math.max(0, 1 - q * q)) : smooth3((1 - q) / (o.wall ?? 1));
       const gl = Math.hypot(x - (ux - 0.3 * pr), y - (uy - 0.35 * pr)) / (0.22 * pr);
       O[k] = Math.max(0, O[k] - deep * w + bead * Math.max(0, 1 - gl * gl));
     }
-    found.push({ x: ux, y: uy, r });
+    found.push({ x: ux, y: uy, r, tall: sy / sx });
   }
   return { H: O, found };
 }
@@ -3430,7 +3432,9 @@ function features(b, f = {}) {
   const zone = linesZone(b), ln = cleanLines(b); for (let k = 0; k < N; k++) if (b.H[k] > 0.05) H[k] = Math.max(0.02, H[k] - 0.28 * F.lines * ln[k] * zone[k] - (b.holes ? (b.pet ? 0.7 : 0.45) * F.lines * b.holes[k] : 0) + 0.3 * F.edges * b.edges[k]);
   if (F.fur > 0) { const fine = b.fine || (b.fine = fineOf(b)); for (let k = 0; k < N; k++) if (b.H[k] > 0.05) H[k] = Math.max(0.02, H[k] + 0.07 * F.fur * fine[k]); }
   if (F.marks > 0) H = lightPatches(H, b.grey, b.near ? Float64Array.from(b.mask, (v, k) => v * b.near[k]) : b.mask, 0.35 * F.marks, b.sat);
-  if (F.pupils > 0 && b.e) { const p = pupils(H, b.grey, b.e, b.pet ? { rmax: 0.1, pupil: 0.55, round: true, rb: 0.95, deep: 0.28 * F.pupils, bead: 0.09 * F.pupils, ball: 0.14 * F.pupils, lid: 0.07 * F.pupils, sock: 0.08 * F.pupils, calm } : { rmax: 0.11, deep: 0.2 * F.pupils, bead: 0.06 * F.pupils, ball: 0.06 * F.pupils, lid: 0.03 * F.pupils, calm: F.pupils > 0.3 ? calm : null }); H = p.H; found = p.found; }
+  if (F.pupils > 0 && b.e) { const po = b.pet ? { rmax: 0.11, pupil: 0.7, round: true, rb: 0.95, slit: true, deep: 0.3 * F.pupils, bead: 0.11 * F.pupils, ball: 0.14 * F.pupils, lid: 0.1 * F.pupils, sock: 0.08 * F.pupils, calm } : { rmax: 0.11, deep: 0.2 * F.pupils, bead: 0.06 * F.pupils, ball: 0.06 * F.pupils, lid: 0.03 * F.pupils, calm: F.pupils > 0.3 ? calm : null };
+    let p = pupils(H, b.grey, b.e, po); if (po.slit) { const t = Math.max(...p.found.map(f => f.tall)); if (t > 1.25) p = pupils(H, b.grey, b.e, { ...po, tallMin: t }); }   // both eyes alike: one slit pupil means both
+    H = p.H; found = p.found; }
   if (F.stripe > 0) H = stripeLines(H, b, F.stripe);
   if (F.outline > 0 && b.D) { const sl = silhouette(b); for (let k = 0; k < N; k++) H[k] = H[k] * (1 - 0.3 * F.outline * (1 - sl[k])) + 0.22 * F.outline * sl[k]; }   // the whole head and ears stand up as one shape; behind it sinks
   if (f.edge === 'border') H = border(H, f.borderOpt || {});
