@@ -364,10 +364,12 @@ function almond(X, Y, R) { X /= 1.55 * R; Y /= R; return (Math.abs(Y) + Math.sqr
 // pupils: a bowl with its deepest point low, and a small bead for the glint (top left, where the light comes from)
 function pupils(H, grey, e, o = {}) {
   if (o.lift && o.calm) o = { ...o, calm: Float64Array.from(o.calm) };
+  const LF = new Float64Array(NX * NY);   // how much each point was lifted, so press-safe can look past it
   let BD = null;   // how far each point is from the background, so the eye's lift fades out before the head's edge
   if (o.lift && o.calm) { const nx = NX, ny = NY; BD = new Float32Array(nx * ny); for (let q = 0; q < nx * ny; q++) BD[q] = H[q] > 0 ? 1e9 : 0;
     for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { const q = y * nx + x; if (x) BD[q] = Math.min(BD[q], BD[q - 1] + 1); if (y) BD[q] = Math.min(BD[q], BD[q - nx] + 1, x ? BD[q - nx - 1] + 1.41 : 1e9, x < nx - 1 ? BD[q - nx + 1] + 1.41 : 1e9); }
-    for (let y = ny - 1; y >= 0; y--) for (let x = nx - 1; x >= 0; x--) { const q = y * nx + x; if (x < nx - 1) BD[q] = Math.min(BD[q], BD[q + 1] + 1); if (y < ny - 1) BD[q] = Math.min(BD[q], BD[q + nx] + 1, x < nx - 1 ? BD[q + nx + 1] + 1.41 : 1e9, x ? BD[q + nx - 1] + 1.41 : 1e9); } }   // the lift works on its own copy, so a second pass starts clean
+    for (let y = ny - 1; y >= 0; y--) for (let x = nx - 1; x >= 0; x--) { const q = y * nx + x; if (x < nx - 1) BD[q] = Math.min(BD[q], BD[q + 1] + 1); if (y < ny - 1) BD[q] = Math.min(BD[q], BD[q + nx] + 1, x < nx - 1 ? BD[q + nx + 1] + 1.41 : 1e9, x ? BD[q + nx - 1] + 1.41 : 1e9); }
+    const dd = eyeGap(e); for (let q = 0; q < nx * ny; q++) BD[q] = smooth3((BD[q] - 0.03 * dd) / (0.1 * dd)); BD = gauss(BD, nx, ny, 4); }   // a soft fade, not the mask's stair steps   // the lift works on its own copy, so a second pass starts clean
   const nx = NX, ny = NY, N = nx * ny, d = eyeGap(e), O = Float64Array.from(H), g = gauss(Float64Array.from(grey), nx, ny, 1), found = [];
   for (const p of [e.L, e.R]) {
     const R0 = Math.round(0.3 * d), cx = Math.round(p.x), cy = Math.round(p.y); let mean = 0, n = 0, mn = 1, mx2 = cx, my2 = cy;
@@ -386,7 +388,8 @@ function pupils(H, grey, e, o = {}) {
       const ec = Math.ceil(1.7 * (a + 20 * k) + 3), cc = Math.round(uy) * nx + Math.round(ux);
       if (o.lift && o.calm && H[cc] > 0) { const want = Math.max(0, o.lift - o.calm[cc]), sg = 0.3 * d, el = Math.ceil(2.2 * sg);   // room for a deep pupil: the eye's mound comes up a little, softly, like the hand-made one
         if (want > 0) for (let y = Math.floor(uy - el); y <= uy + el; y++) for (let x = Math.floor(ux - el); x <= ux + el; x++) { if (x < 0 || y < 0 || x >= nx || y >= ny) continue; const q = y * nx + x; if (!(H[q] > 0)) continue;
-          const g2 = Math.exp(-((x - ux) ** 2 + (y - uy) ** 2) / (sg * sg)) * smooth3((BD[q] - 0.04 * d) / (0.16 * d)); O[q] += want * g2; o.calm[q] += want * g2; } }   // fades out toward the head's edge
+          const g2 = Math.exp(-((x - ux) ** 2 + (y - uy) ** 2) / (sg * sg)) * BD[q]; O[q] += want * g2;   // and stays under the top, where the knee would flatten its fur into streaks
+          o.calm[q] += want * g2; LF[q] += want * g2; } }   // fades out toward the head's edge
       if (o.calm) for (let y = Math.floor(uy - ec); y <= uy + ec; y++) for (let x = Math.floor(ux - ec); x <= ux + ec; x++) {   // smooth relief round and over the eye
         if (x < 0 || y < 0 || x >= nx || y >= ny) continue; const q = y * nx + x; if (!(H[q] > 0)) continue;
         const t = Math.hypot((x - ux) / (a + 20 * k), (y - uy) / (bh + 20 * k)); O[q] += smooth3((1.25 - t) / 0.5) * (o.calm[q] - O[q]) - sock * smooth3((1.6 - t) / 0.8); }
@@ -412,9 +415,15 @@ function pupils(H, grey, e, o = {}) {
         const pp = Math.hypot((x - pcx) * sq, y - pcy), pd = pp < pr ? clamp(rr / tb, 0, 1) * pr : pp, qq = clamp((pr + 2 * k - pd) / (pr + 2 * k), 0, 1);
         const irisD = (o.iris ?? 0) * smooth3((ir + 1 - dist) / 2);
         let ev = bl - irisD - dp * (1 - (1 - qq) ** (o.wallP ?? 1.6));
-        const cx2 = x - gx, cy2 = y - gy, c = Math.hypot(cx2 * 0.8 + cy2 * 0.6, (cy2 * 0.8 - cx2 * 0.6) * 0.75), hl = bead * clamp(((o.glr ?? 4.4) * k - c) / (2.6 * k), 0, 1);
+        const cx2 = x - gx, cy2 = y - gy, c = Math.hypot(cx2 * 0.8 + cy2 * 0.6, (cy2 * 0.8 - cx2 * 0.6) * 0.75), hl = bead * clamp((Math.max((o.glr ?? 4.4) * k, 2.4) - c) / Math.max(2.6 * k, 1.5), 0, 1);   // never smaller than a couple of cells, so it prints
         ev = ev * (1 - hl) + (bl - 0.04) * hl;
         const v = (hb + lidH) * (1 - w) + (ev + notch) * w; O[q] = v > 0.06 ? v : 0.06 * Math.exp((v - 0.06) / 0.06); }   // a soft floor, no flat cut-off steps
+      { const R = Math.ceil(a + 8 * k + 2), x0 = Math.max(1, Math.floor(ux - R)), x1 = Math.min(nx - 2, Math.ceil(ux + R)), y0 = Math.max(1, Math.floor(uy - R)), y1 = Math.min(ny - 2, Math.ceil(uy + R)), W = x1 - x0 + 1;   // one light smoothing pass over the eye: no chipped rims
+        for (let pass = 0; pass < (o.passes ?? 1); pass++) { const T = new Float64Array(W * (y1 - y0 + 1));
+          for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const q = y * nx + x; let sm = 0, sw = 0;
+            for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const q2 = q + j * nx + i; if (!(H[q2] > 0)) continue; const wt = (2 - Math.abs(i)) * (2 - Math.abs(j)); sm += wt * O[q2]; sw += wt; }
+            T[(y - y0) * W + x - x0] = sw ? sm / sw : O[q]; }
+          for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const q = y * nx + x; if (!(H[q] > 0)) continue; const t = Math.hypot((x - ux) / R, (y - uy) / R), f = smooth3((1 - t) / 0.25); O[q] += f * (T[(y - y0) * W + x - x0] - O[q]); } } }
       found.push({ x: ux, y: uy, r, tall: sy / sx }); continue; }
     if (o.calm) { const RC = 2.2 * r; for (let y = Math.floor(uy - RC - 2); y <= uy + RC + 2; y++) for (let x = Math.floor(ux - RC - 2); x <= ux + RC + 2; x++) {   // round the eye: the smooth relief, not the photo's rings
       if (x < 0 || y < 0 || x >= nx || y >= ny) continue; const k = y * nx + x; if (!(H[k] > 0)) continue;
@@ -434,7 +443,7 @@ function pupils(H, grey, e, o = {}) {
     }
     found.push({ x: ux, y: uy, r, tall: sy / sx });
   }
-  return { H: O, found };
+  return { H: O, found, LF };
 }
 // slim border like Tank's: the face shrinks a little and fades out just inside a flat topped rim with a crisp inner fall
 function border(H, o = {}) {
@@ -577,7 +586,7 @@ async function prepare(rgba, cw, ch, e, run, o = {}) {
 // fast part, again on every slider move. f: { lines, edges, marks, pupils } 0..1 each, edge: 'border' or 'plain'
 const LOOK = { person: { smooth: 0.3, lines: 0.5, edges: 0.15, marks: 0, pupils: 1, fur: 0.15, safe: 0.5 }, pet: { smooth: 0.85, lines: 0.6, edges: 0.5, marks: 0, pupils: 1, fur: 0.3, outline: 1, stripe: 1, nose: 0, flat: 0.85, safe: 0.5 } };
 function features(b, f = {}) {
-  const nx = NX, ny = NY, N = nx * ny, F = Object.assign({}, b.pet ? LOOK.pet : LOOK.person, f); let H = Float64Array.from(b.H), found = null;
+  const nx = NX, ny = NY, N = nx * ny, F = Object.assign({}, b.pet ? LOOK.pet : LOOK.person, f); let H = Float64Array.from(b.H), found = null, LFt = null;
   if (b.Hs && F.smooth > 0) for (let k = 0; k < N; k++) if (b.H[k] > 0) H[k] = Math.max(0, H[k] + F.smooth * (b.Hs[k] - H[k]));
   const calm = b.Hs ? Float64Array.from(b.Hs) : Float64Array.from(H);
   const zone = linesZone(b), ln = cleanLines(b), holes = b.holes && b.e ? (b.hr || (b.hr = roundHoles(b.holes, b.e))) : b.holes; for (let k = 0; k < N; k++) if (b.H[k] > 0.05) H[k] = Math.max(0.02, H[k] - 0.28 * F.lines * ln[k] * zone[k] - (holes ? (b.pet ? 1.0 : 0.45) * F.lines * holes[k] : 0) + 0.3 * F.edges * b.edges[k] * zone[k]);
@@ -586,7 +595,7 @@ function features(b, f = {}) {
   if (F.pupils > 0 && b.e) { const po = b.pet ? { hand: true, rmin: 0.075, rmax: 0.095, aw: 1.2, ah: 0.86, pf: 0.86, slit: true, deep: 0.75 * F.pupils, bead: Math.min(1, F.pupils), ball: F.pupils, lid: F.pupils, lidUp: 0.2, corner: 0.12 * F.pupils, brow: 0.12 * F.pupils, lift: 0.75, wallP: 2.6, sock: 0.08 * F.pupils, calm } : { hand: true, rmin: 0.085, rmax: 0.1, aw: 2.1, ah: 0.85, pf: 0.45, iris: 0, fold: 0.5, deep: 0.55 * F.pupils, wallP: 2.6, lift: 1.0, bead: 0.35 * Math.min(1, F.pupils), glr: 3.4, ball: 0, lid: 0.5 * F.pupils, sock: 0, calm: F.pupils > 0.3 ? calm : null };
     let p = pupils(H, b.grey, b.e, po); if (po.slit) { const t = Math.max(...p.found.map(f => f.tall)); if (t > 1.25) p = pupils(H, b.grey, b.e, { ...po, rmin: 0.1, rmax: 0.13, aw: 1.3, ah: 1.0, pf: 0.95, slitK: 2.5, inner: true, corner: 0.08 * F.pupils, brow: 0, deep: 0.5 * F.pupils, tallMin: t }); }   // a cat: a big round eye with a slit pupil   // both eyes alike: one slit pupil means both
     if (po.hand && !(p.found[0].tall > 1.25)) p = pupils(H, b.grey, b.e, { ...po, rfix: (p.found[0].r + p.found[1].r) / 2 });   // both eyes the same size
-    H = p.H; found = p.found; }
+    H = p.H; found = p.found; LFt = p.LF; for (let k = 0; k < N; k++) H[k] -= LFt[k]; }   // the eye's soft lift goes back on after the outline and background steps, so they don't stripe it
   if (F.stripe > 0) H = stripeLines(H, b, F.stripe);
   if (F.nose > 0) H = noseSkin(H, b, F.nose);
   if (F.outline > 0 && b.D) { const sl = silhouette(b), e = b.e, d = e ? eyeGap(e) : 0, cx = e ? (e.L.x + e.R.x) / 2 : 0, cy = e ? (e.L.y + e.R.y) / 2 : 0;
@@ -603,17 +612,22 @@ function features(b, f = {}) {
       const A = gauss(hw, nx, ny, 70), B = gauss(b.inph, nx, ny, 70);   // near the photo's edge: the nearby heights carried on, blurred (no shelf)
       for (let k = 0; k < N; k++) { const t = smooth3((w[k] - 0.15) / 0.8), c = B[k] > 0.02 ? A[k] / B[k] : flat, f = smooth3(B[k] / 0.015), fill = f * c + (1 - f) * flat;
         H[k] = t * H[k] + (1 - t) * fill; } } }
+  if (LFt) for (let k = 0; k < N; k++) H[k] += LFt[k];
   if (F.safe > 0) { const r = 5, mx1 = (A, f) => { const T = new Float64Array(N), O = new Float64Array(N);   // press-safe: slots and grooves too narrow for clay to fill are partly filled
       for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) { let m = A[y * NX + x]; for (let i = Math.max(0, x - r); i <= Math.min(NX - 1, x + r); i++) m = f(m, A[y * NX + i]); T[y * NX + x] = m; }
       for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) { let m = T[y * NX + x]; for (let j = Math.max(0, y - r); j <= Math.min(NY - 1, y + r); j++) m = f(m, T[j * NX + x]); O[y * NX + x] = m; } return O; };
-    const C = gauss(mx1(mx1(H, Math.max), Math.min), NX, NY, 1.5); const e = b.e, d = e ? eyeGap(e) : 1;
+    const H0 = LFt ? Float64Array.from(H, (v, k) => v - LFt[k]) : H, C = gauss(mx1(mx1(H0, Math.max), Math.min), NX, NY, 1.5); if (LFt) for (let k = 0; k < N; k++) C[k] += LFt[k]; const e = b.e, d = e ? eyeGap(e) : 1;   // the eye's soft lift is no groove: look past it
     for (let k = 0; k < N; k++) if (C[k] > H[k]) { const x = k % NX, y = (k - x) / NX, eye = e ? Math.min(Math.hypot(x - e.L.x, y - e.L.y), Math.hypot(x - e.R.x, y - e.R.y)) / d : 9;
       const keep = Math.max(1 - smooth3((eye - 0.3) / 0.15), b.hr ? clamp(b.hr[k] * 3, 0, 1) : 0);   // the eyes and nostrils keep their depth: those are meant to be deep
       H[k] += F.safe * (1 - keep) * (C[k] - H[k]); } }
   if (f.edge === 'border') H = border(H, f.borderOpt || {});
   const kn = 0.82 * TOP, kw = TOP - kn;   // what rises past the top bends over softly (a hard cut left flat patches)
   for (let k = 0; k < N; k++) if (H[k] > kn) H[k] = kn + kw * Math.tanh((H[k] - kn) / kw);
-  H = slopeFix(H, nx, ny, 55, 30); const ins = inside(); for (let k = 0; k < N; k++) H[k] = clamp(H[k], 0, TOP) * ins[k];
+  H = slopeFix(H, nx, ny, 55, 30);
+  if (found) for (const f of found) { const R = Math.ceil(3.2 * f.r + 4), x0 = Math.max(1, Math.floor(f.x - R)), x1 = Math.min(nx - 2, Math.ceil(f.x + R)), y0 = Math.max(1, Math.floor(f.y - R)), y1 = Math.min(ny - 2, Math.ceil(f.y + R)), W = x1 - x0 + 1;   // after the slope limit: soften the creases it leaves round the eye, so the rim isn't stepped
+    for (let pass = 0; pass < 1; pass++) { const T = new Float64Array(W * (y1 - y0 + 1));
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const q = y * nx + x; let sm = 0, sw = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const q2 = q + j * nx + i; if (!(H[q2] > 0)) continue; const wt = (2 - Math.abs(i)) * (2 - Math.abs(j)); sm += wt * H[q2]; sw += wt; } T[(y - y0) * W + x - x0] = sw ? sm / sw : H[q]; }
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const q = y * nx + x; if (!(H[q] > 0)) continue; const t = Math.hypot(x - f.x, y - f.y) / R; H[q] += smooth3((1 - t) / 0.3) * (T[(y - y0) * W + x - x0] - H[q]); } } } const ins = inside(); for (let k = 0; k < N; k++) H[k] = clamp(H[k], 0, TOP) * ins[k];
   return { H, eyes: found };
 }
 async function makeHeight(rgba, cw, ch, e, run, o = {}) { const b = await prepare(rgba, cw, ch, e, run, o); return Object.assign(features(b, o), { base: b, D: b.D, mask: b.mask }); }
