@@ -3505,14 +3505,15 @@ function cropRGBA(src, sw, sh, c, oh) {
 
 // ---------------------------------------------------------------- onto the pen studio's blank (v6, art over the band) as a drawing layer
 // heights -1..1 on the template cells: 0 mm -> -1 (0.8 mm below the plain face), 1.8 mm -> +1, so the relief uses the whole
-// depth the pendant allows. Over the cord tunnel nothing may cut in, so there the floor rises to 0 on a wide soft ramp (about
-// 6 mm, like Tank's), and the relief above it is squeezed to fit: no flat band, no edge.
+// depth the pendant allows. Over the cord tunnel nothing may cut in, so there the floor rises to 0 on a straight, gentle ramp
+// (9 mm, level across the width so no curve shows on the forehead), and the relief above it is squeezed to fit: no flat band, no edge.
 const floorC = new WeakMap();
 function floorOf(T) {
   if (floorC.has(T)) return floorC.get(T);
-  const g = Float64Array.from(T.cut, c => 1 - c), b = gauss(g, T.w, T.h, 3 / 0.05), lo = new Float32Array(T.N); let bm = 0;
-  for (let k = 0; k < T.N; k++) bm = Math.max(bm, b[k]);
-  for (let k = 0; k < T.N; k++) lo[k] = -(1 - Math.max(g[k], smooth3((b[k] / (bm || 1) - 0.08) / 0.42)));   // about 6 mm of soft rise below the tunnel
+  // a straight, gentle rise up to the tunnel, the same across the whole width: no curve for the eye to catch
+  let jb = 0; for (let k = 0; k < T.N; k++) if (T.live[k] > 0 && T.cut[k] < 0.5) jb = Math.max(jb, Math.floor(k / T.w));
+  const L = 9 / 0.05, lo = new Float32Array(T.N);
+  for (let k = 0; k < T.N; k++) lo[k] = -(1 - Math.max(1 - T.cut[k], smooth3((jb + L - Math.floor(k / T.w)) / L)));
   floorC.set(T, lo); return lo;
 }
 function toLayer(H, T) {
