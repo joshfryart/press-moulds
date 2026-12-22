@@ -490,6 +490,13 @@ if (!(await p.locator('#plateGh').count())) errs.push('plate has no Send to GitH
   await (await fc3).setFiles({ name: 'face.png', mimeType: 'image/png', buffer: Buffer.from(face, 'base64') });
   await p.waitForSelector('#portraitView', { timeout: 10000 }).catch(() => errs.push('portrait view did not show'));
   await p.waitForTimeout(600); await p.locator('#portraitCard').screenshot({ path: process.argv[3] + '/35-portrait-crop.png' }).catch(() => {});
+  // own eye mark: drag the L dot a little (the photo turns to fit), lean the head, pick More detail
+  { const b = await p.locator('#portraitView').boundingBox(), ex = b.x + b.width * (0.5 - 0.5 / 5.11 * 32 / 28), ey = b.y + b.height * (0.5 - 0.28 / 5.11);
+    await p.mouse.move(ex, ey); await p.mouse.down(); await p.mouse.move(ex + 4, ey + 12, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(200); }
+  await p.locator('#portraitTilt').fill('8'); await p.click('#portraitCard button[data-detail="1.4"]'); await p.waitForTimeout(300);
+  const pst = await p.evaluate(() => [document.querySelector('#portraitFace').textContent, document.querySelector('#portraitTiltN').textContent, document.querySelector('#portraitCard button[data-detail="1.4"]').className]);
+  console.log('portrait marks:', pst.join(' | ')); if (!/Eyes marked/.test(pst[0]) || pst[1] !== '8° right' || !/\bon\b/.test(pst[2])) errs.push('portrait eye mark, tilt or detail: ' + pst.join(' | '));
+  await p.locator('#portraitCard').screenshot({ path: process.argv[3] + '/35b-portrait-marked.png' }).catch(() => {});
   const t0 = Date.now(); await p.click('#portraitGo');
   await p.waitForFunction(() => document.querySelector('#portraitUse') || window.__portraitErr, null, { timeout: 420000, polling: 1000 }).catch(() => {});
   const ok = (await p.locator('#portraitUse').count()) > 0;

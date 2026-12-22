@@ -19,7 +19,11 @@ const AMP = 0.8;                          // the Draw blank's full height: 0 mm 
 const MAXPX = 1600, GW = 280, GH = 320;   // photo kept in memory up to 1600 px; guide drawn at 280 x 320 (CSS px)
 
 let photo = null;     // { cv, w, h, data } the photo, in memory only
-let crop = null;      // { x, y, w, h } in photo pixels (shape 28:32, the pendant's)
+let crop = null;      // { x, y, w, h, a } in photo pixels (shape 28:32, the pendant's; a = its turn)
+let eyes = null;      // { L, R } the eyes in photo pixels, as seen on screen (the user can drag each)
+let view = { tilt: 0, zoom: 1, off: [0, 0] };   // the user's own lean, size and shift on top of the eyes
+let detail = 1;       // 1 = round 7's detail; 1.4 More, 1.8 Most (fine lines from the photo's light)
+let drag = null;      // an eye being dragged: { k: 'L' | 'R', c: the crop when it started }
 let faceSay = '';     // what the face finder found
 let job = 0, busy = false, result = null, session = null, tool = null;
 let stepTxt = '';
@@ -75,14 +79,14 @@ function load(file) {
   im.onerror = () => { URL.revokeObjectURL(url); UI.toast('Could not open that photo'); };
   im.src = url;
 }
-function plainCrop() {             // no face found: the middle of the photo, as big as fits
-  const h = Math.min(photo.h, photo.w * 32 / 28) * 0.9, w = h * 28 / 32;
-  return { x: (photo.w - w) / 2, y: (photo.h - h) / 2, w, h };
-}
+function setEyes(ex, ey, d) { eyes = { L: { x: ex - d / 2, y: ey }, R: { x: ex + d / 2, y: ey } }; view = { tilt: 0, zoom: 1, off: [0, 0] }; recrop(); }
+function recrop() { crop = P.cropEyes(eyes.L, eyes.R, view); }
+const MARK = 'Drag the L and R dots onto the eyes. The photo turns so the eyes sit level.';
 function findFace() {
-  crop = plainCrop(); faceSay = '';
+  { const h = Math.min(photo.h, photo.w * 32 / 28) * 0.9, d = h / P.CROP.H; setEyes(photo.w / 2, photo.h / 2 - P.CROP.DY * d, d); }   // no face found: the middle of the photo
+  faceSay = '';
   const a = app();
-  if (!a || !a.faces) { faceSay = 'Move and size the photo so the face fills the oval, eyes on the two marks.'; return; }
+  if (!a || !a.faces) { faceSay = MARK; return; }
   let best = null;
   try {
     const k = Math.min(1, 640 / Math.max(photo.w, photo.h)), w = Math.max(2, Math.round(photo.w * k) & ~1), h = Math.max(2, Math.round(photo.h * k));
@@ -91,9 +95,9 @@ function findFace() {
     for (const f of found) if (f.c >= 0.3 && f.d > 4 && (!best || f.d * f.c > best.d * best.c)) best = f;
     if (best) { best = { x: best.x / k, y: best.y / k, d: best.d / k, n: found.length }; }
   } catch (e) { best = null; }
-  if (!best) { faceSay = "I couldn't find a face. Move and size the photo so the face fills the oval, eyes on the two marks."; return; }
-  crop = P.cropFor(best.x, best.y, best.d);
-  faceSay = best.n > 1 ? 'Found more than one face; I picked the biggest. Move the photo if it is the wrong one.' : 'Found the face. Move or size the photo if the eyes are off the marks.';
+  if (!best) { faceSay = "I couldn't find a face. " + MARK; return; }
+  setEyes(best.x, best.y, best.d);
+  faceSay = best.n > 1 ? 'Found more than one face; I picked the biggest. If it is the wrong one, drag the L and R dots onto the right eyes.' : 'Found the face. If the L and R dots are off the eyes, drag them on.';
 }
 
 // ---------- the guide: the photo under the pendant shape, the face oval and two eye marks
@@ -106,33 +110,48 @@ function veilCanvas() {
 }
 function drawGuide() {
   const cv = $('#portraitView'); if (!cv || !photo) return;
-  const W = cv.width, H = cv.height, c = cv.getContext('2d'), s = W / crop.w;
+  const cr = drag ? drag.c : crop, W = cv.width, H = cv.height, c = cv.getContext('2d'), s = W / cr.w;
   c.fillStyle = '#777'; c.fillRect(0, 0, W, H);
-  c.drawImage(photo.cv, -crop.x * s, -crop.y * s, photo.w * s, photo.h * s);
+  c.save(); c.translate(W / 2, H / 2); c.scale(s, s); c.rotate(-(cr.a || 0)); c.translate(-(cr.x + cr.w / 2), -(cr.y + cr.h / 2));
+  c.drawImage(photo.cv, 0, 0); c.restore();
   c.drawImage(veilCanvas(), 0, 0, W, H);
   const g = W / P.NX;
   c.lineWidth = Math.max(1.5, 2 * g * 2); c.setLineDash([6 * g * 2, 5 * g * 2]); c.strokeStyle = 'rgba(255,255,255,.9)';
   c.beginPath(); c.ellipse(280 * g, 360 * g, 125 * g, 165 * g, 0, 0, 2 * Math.PI); c.stroke(); c.setLineDash([]);
-  const ey = (0.5 - P.CROP.DY / P.CROP.H) * P.NY * g, dx = 0.5 / P.CROP.H * P.NY * g;   // eye spacing is 1/5.11 of the crop height
-  c.fillStyle = 'rgba(255,255,255,.95)'; c.strokeStyle = 'rgba(0,0,0,.5)'; c.lineWidth = 1.5;
-  for (const sx of [-1, 1]) { c.beginPath(); c.arc(280 * g + sx * dx, ey, 4 * W / 280, 0, 2 * Math.PI); c.fill(); c.stroke(); }
+  const r = 9 * W / 280;   // the two eye dots, where the user put them
+  for (const k of ['L', 'R']) {
+    const q = P.toCrop(cr, eyes[k]), x = q.u * W, y = q.v * H;
+    c.beginPath(); c.arc(x, y, r, 0, 2 * Math.PI); c.fillStyle = drag && drag.k === k ? 'rgba(255,200,60,.55)' : 'rgba(255,255,255,.25)'; c.fill();
+    c.lineWidth = 2 * W / 280; c.strokeStyle = '#fff'; c.stroke(); c.beginPath(); c.arc(x, y, 1.6 * W / 280, 0, 2 * Math.PI); c.fillStyle = '#fff'; c.fill();
+    c.font = `600 ${11 * W / 280}px sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 3 * W / 280; c.strokeStyle = 'rgba(0,0,0,.6)';
+    c.strokeText(k, x, y - r - 8 * W / 280); c.fillStyle = '#fff'; c.fillText(k, x, y - r - 8 * W / 280);
+  }
 }
-function moveBy(dx, dy) { if (!crop || busy) return; const s = crop.w / $('#portraitView').clientWidth; crop.x -= dx * s; crop.y -= dy * s; result = null; drawGuide(); showResult(); }
-function sizeTo(h) {
-  if (!crop || busy) return; const cx = crop.x + crop.w / 2, cy = crop.y + crop.h / 2, lim = Math.max(photo.w, photo.h) * 2;
-  h = Math.max(40, Math.min(lim, h)); crop = { x: cx - h * 14 / 32, y: cy - h / 2, w: h * 28 / 32, h }; result = null; drawGuide(); showResult();
-  const sl = $('#portraitSize'); if (sl) sl.value = sizeVal();
-}
-const sizeVal = () => Math.round(100 * Math.log(crop.h / photo.h) / Math.log(4)) + 100;   // 0..150 slider: photo height x 1/4 .. x 2.8
+function changed() { recrop(); result = null; drawGuide(); showResult(); syncSliders(); }
+function syncSliders() { const a = $('#portraitSize'), b = $('#portraitTilt'), t = $('#portraitTiltN');
+  if (a) a.value = Math.round(100 / view.zoom); if (b) b.value = Math.round(view.tilt * 180 / Math.PI); if (t) t.textContent = tiltWords(); }
+const tiltWords = () => { const d = Math.round(view.tilt * 180 / Math.PI); return d ? Math.abs(d) + '° ' + (d > 0 ? 'right' : 'left') : 'level'; };
+function moveBy(dx, dy) { if (!crop || busy) return; const v = $('#portraitView'); view.off = [view.off[0] - dx / v.clientWidth * 28 / 32, view.off[1] - dy / v.clientHeight]; changed(); }
+function zoomTo(z) { if (!crop || busy) return; view.zoom = Math.max(0.5, Math.min(2, z)); changed(); }
 function hookGestures(cv) {
   const pts = new Map(); let pinch = null;
-  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), h: crop.h }; } });
+  const at = e => { const b = cv.getBoundingClientRect(); return { u: (e.clientX - b.left) / b.width, v: (e.clientY - b.top) / b.height, b }; };
+  cv.addEventListener('pointerdown', e => {
+    if (busy || !crop) return; cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pts.size === 1) {   // on an eye dot (within a fingertip): drag that eye; anywhere else: move the photo
+      const { u, v, b } = at(e); let k = null, best = 26;
+      for (const n of ['L', 'R']) { const q = P.toCrop(crop, eyes[n]), dd = Math.hypot((q.u - u) * b.width, (q.v - v) * b.height); if (dd < best) { best = dd; k = n; } }
+      if (k) { drag = { k, c: crop }; drawGuide(); }
+    } else { if (drag) { drag = null; recrop(); drawGuide(); } const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: view.zoom }; }
+  });
   cv.addEventListener('pointermove', e => {
     const p = pts.get(e.pointerId); if (!p) return; e.preventDefault();
+    if (drag) { const { u, v } = at(e); eyes[drag.k] = P.toPhoto(drag.c, Math.max(0, Math.min(1, u)), Math.max(0, Math.min(1, v))); result = null; drawGuide(); return; }
     if (pts.size === 1) { moveBy(e.clientX - p[0], e.clientY - p[1]); pts.set(e.pointerId, [e.clientX, e.clientY]); return; }
-    pts.set(e.pointerId, [e.clientX, e.clientY]); if (pinch) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (d > 10) sizeTo(pinch.h * pinch.d / d); }
+    pts.set(e.pointerId, [e.clientX, e.clientY]); if (pinch) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (d > 10) zoomTo(pinch.z * pinch.d / d); }
   });
-  const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; };
+  const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null;
+    if (drag && !pts.size) { drag = null; const fs = $('#portraitFace'); if (fs) fs.textContent = 'Eyes marked. The photo turned and sized to fit them.'; changed(); } };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   cv.style.touchAction = 'none';
 }
@@ -153,7 +172,7 @@ async function make() {
     const dep = out[s.outputNames[0]].data;
     const words = { depth: 'Shaping the face', detail: 'Adding the fine detail', solve: 'Building the relief', shape: 'Keeping the slopes pressable', finish: 'Rounding the face', smooth: 'Smoothing the last bits' };
     const step = async w => { say(words[w] || 'Working'); await pause(); };
-    const sc = await P.sculpt(dep, inp.grey, step), H = await P.finish(sc.H, step);
+    const sc = await P.sculpt(dep, inp.grey, step, { detail }), H = await P.finish(sc.H, step);
     if (my !== job) return;
     const T = C.template({ ptype: 'pendant', top: 'full' }, P5), d = new C.Doc(T, AMP);
     d.L.name = 'Portrait'; d.L.p.set(P.toLayer(H, T)); d.L.a.fill(1); d.touch();
@@ -197,12 +216,28 @@ function render() {
   if (!photo) { host.append(el('p', 'hint', 'Best: one person looking at the camera, face lit evenly, plain space behind.'), pick); return; }
   const cv = el('canvas'); cv.id = 'portraitView'; const dpr = Math.min(2, G.devicePixelRatio || 1); cv.width = GW * dpr; cv.height = GH * dpr;
   cv.style.cssText = `width:100%;max-width:${GW}px;aspect-ratio:${GW}/${GH};display:block;margin:10px auto 4px;border-radius:14px;`;
-  cv.setAttribute('aria-label', 'The photo under the pendant shape. Drag to move, pinch to size.');
+  cv.setAttribute('aria-label', 'The photo under the pendant shape. Drag the L and R dots onto the eyes, drag the photo to move it, pinch to size.');
   hookGestures(cv); host.append(cv);
   const fs = el('p', 'hint ctr'); fs.id = 'portraitFace'; fs.textContent = faceSay; host.append(fs);
-  const row = el('div', 'orow'), sl = el('input'); sl.type = 'range'; sl.min = 0; sl.max = 150; sl.step = 1; sl.value = sizeVal(); sl.id = 'portraitSize'; sl.setAttribute('aria-label', 'Photo size');
-  sl.oninput = () => sizeTo(photo.h * Math.pow(4, (sl.value - 100) / 100)); sl.disabled = busy;
-  row.append(el('label', '', 'Size'), sl); row.style.cssText = 'display:flex;gap:10px;align-items:center;margin:6px 0'; sl.style.flex = '1'; host.append(row);
+  const slider = (id, label, min, max, val, aria, on, tail) => {
+    const row = el('div', 'orow'), sl = el('input'); sl.type = 'range'; sl.min = min; sl.max = max; sl.step = 1; sl.value = val; sl.id = id; sl.setAttribute('aria-label', aria);
+    sl.oninput = () => on(+sl.value); sl.disabled = busy; const lb = el('label', '', label); lb.style.minWidth = '64px';
+    row.append(lb, sl); if (tail) row.append(tail); row.style.cssText = 'display:flex;gap:10px;align-items:center;margin:6px 0'; sl.style.flex = '1'; host.append(row);
+  };
+  slider('portraitSize', 'Face size', 50, 200, Math.round(100 / view.zoom), 'Face size', v => zoomTo(100 / v));
+  const tn = el('span', 'hint', tiltWords()); tn.id = 'portraitTiltN'; tn.style.cssText = 'min-width:54px;text-align:right;margin:0';
+  slider('portraitTilt', 'Head tilt', -30, 30, Math.round(view.tilt * 180 / Math.PI), 'Head tilt in degrees', v => { if (busy) return; view.tilt = v * Math.PI / 180; changed(); }, tn);
+  const fix = el('div', 'chips'); fix.style.cssText = 'display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:2px 0 8px';
+  const chip = (t, f) => { const b = el('button', 'chip', t); b.disabled = busy; b.onclick = f; fix.append(b); return b; };
+  chip('Turn photo 90°', () => { const m = { x: (eyes.L.x + eyes.R.x) / 2, y: (eyes.L.y + eyes.R.y) / 2 }, r = p => ({ x: m.x - (p.y - m.y), y: m.y + (p.x - m.x) });
+    eyes = { L: r(eyes.L), R: r(eyes.R) }; changed(); }).id = 'portraitTurn';
+  chip('Reset', () => { view = { tilt: 0, zoom: 1, off: [0, 0] }; changed(); }).id = 'portraitReset';
+  host.append(fix);
+  const dr = el('div', 'chips'); dr.style.cssText = 'display:flex;gap:6px;justify-content:center;align-items:center;flex-wrap:wrap;margin:2px 0 8px';
+  dr.append(el('span', 'hint', 'Detail'));
+  for (const [t, v] of [['Smooth', 1], ['More', 1.4], ['Most', 1.8]]) { const b = el('button', 'chip' + (detail === v ? ' on' : ''), t); b.disabled = busy; b.dataset.detail = v;
+    b.setAttribute('aria-pressed', detail === v ? 'true' : 'false'); b.onclick = () => { detail = v; result = null; render(); }; dr.append(b); }
+  host.append(dr);
   const go = el('button', 'big', busy ? 'Working…' : result ? 'Make it again' : 'Make portrait'); go.id = 'portraitGo'; go.disabled = busy; go.onclick = make;
   const step = el('p', 'hint ctr'); step.id = 'portraitStep'; step.textContent = busy ? stepTxt : '';
   step.setAttribute('aria-live', 'polite');

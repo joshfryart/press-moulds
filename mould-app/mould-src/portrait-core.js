@@ -23,6 +23,18 @@ const CROP = { H: 5.11, DY: 0.28 };
 function cropFor(ex, ey, d) { const h = CROP.H * d, w = h * 28 / 32; return { x: ex - w / 2, y: ey + CROP.DY * d - h / 2, w, h }; }
 // and back: the eyes a crop expects (to draw the guide)
 function eyesOf(c) { const d = c.h / CROP.H; return { ex: c.x + c.w / 2, ey: c.y + c.h / 2 - CROP.DY * d, d }; }
+// From the two eyes the user marked (as seen on screen: L left, R right): the crop turns with the eye line, so a tilted head
+// comes out straight. tilt (radians, + leans the head clockwise in the pendant), zoom (x crop size) and off (crop-height units,
+// along the turned crop) let the user set it differently. a is the crop's turn (radians).
+function cropEyes(L, R, o = {}) {
+  const dx = R.x - L.x, dy = R.y - L.y, d = Math.max(1, Math.hypot(dx, dy)), a = Math.atan2(dy, dx) - (o.tilt || 0);
+  const h = CROP.H * d * (o.zoom || 1), w = h * 28 / 32, co = Math.cos(a), si = Math.sin(a), off = o.off || [0, 0];
+  const X = off[0] * h, Y = CROP.DY * d + off[1] * h, cx = (L.x + R.x) / 2 + co * X - si * Y, cy = (L.y + R.y) / 2 + si * X + co * Y;
+  return { x: cx - w / 2, y: cy - h / 2, w, h, a };
+}
+// photo point <-> crop point (0..1 across, 0..1 down), for drawing the guide and finding what a finger touched
+function toCrop(c, p) { const a = c.a || 0, co = Math.cos(a), si = Math.sin(a), X = p.x - c.x - c.w / 2, Y = p.y - c.y - c.h / 2; return { u: (co * X + si * Y) / c.w + 0.5, v: (-si * X + co * Y) / c.h + 0.5 }; }
+function toPhoto(c, u, v) { const a = c.a || 0, co = Math.cos(a), si = Math.sin(a), X = (u - 0.5) * c.w, Y = (v - 0.5) * c.h; return { x: c.x + c.w / 2 + co * X - si * Y, y: c.y + c.h / 2 + si * X + co * Y }; }
 
 // ---------------------------------------------------------------- resampling like Pillow (bicubic a = -0.5, wider kernel when shrinking)
 function weights(sn, dn) {
@@ -154,7 +166,8 @@ function fwd(D, nx, ny) { const gx = new Float64Array(nx * ny), gy = new Float64
 
 // ---------------------------------------------------------------- round 7
 // dep: depth model output (518 x 518, larger = nearer); grey: photo on the grid (0..1). say(text) reports the step.
-async function sculpt(dep, grey, say = () => {}) {
+async function sculpt(dep, grey, say = () => {}, o = {}) {
+  const det = o.detail || 1;   // 1 = round 7; more lifts the fine lines from the photo's light and smooths less
   const nx = NX, ny = NY, N = nx * ny, ins = inside(), th = 0.42, top = TOP;
   await say('depth'); const d = resize(dep, DSIZE, DSIZE, nx, ny, false);
   let lo = Infinity, hi = -Infinity; for (const v of d) { if (v < lo) lo = v; if (v > hi) hi = v; }
@@ -167,9 +180,9 @@ async function sculpt(dep, grey, say = () => {}) {
   const a = 0.06;
   for (let k = 0; k < N; k++) { const mag = Math.hypot(gx[k], gy[k]) + 1e-9, att = Math.log1p(mag / a) * a / mag; gx[k] *= att; gy[k] *= att; }
   await say('detail');
-  const sm = bilateral(grey, nx, ny, 0.07, 4);
+  const sm = det > 1 ? bilateral(grey, nx, ny, 0.07 / det, 4 / det) : bilateral(grey, nx, ny, 0.07, 4);
   const s1 = gauss(sm, nx, ny, 1.5), s14 = gauss(sm, nx, ny, 14), g1 = gauss(grey, nx, ny, 1), g4 = gauss(grey, nx, ny, 4), band = new Float64Array(N);
-  for (let k = 0; k < N; k++) { const mid = s1[k] - s14[k]; let fine = g1[k] - g4[k]; if (Math.abs(fine) <= 0.02) fine *= 0.3; band[k] = Math.tanh(mid * 6) / 6 + 0.45 * Math.tanh(fine * 8) / 8; }
+  for (let k = 0; k < N; k++) { const mid = s1[k] - s14[k]; let fine = g1[k] - g4[k]; if (Math.abs(fine) <= 0.02) fine *= 0.3; band[k] = det * Math.tanh(mid * 6) / 6 + 0.45 * det * det * Math.tanh(fine * 8) / 8; }
   const [bx, by] = fwd(band, nx, ny);
   for (let k = 0; k < N; k++) { const w = m[k] * 0.9; gx[k] += bx[k] * w; gy[k] += by[k] * w; }
   await say('solve');
@@ -231,8 +244,11 @@ function subjectShare(mask) { let n = 0, s = 0; for (let y = 0; y < NY; y++) for
 // the crop as its own picture, edges repeated where the crop runs off the photo (bilinear, out h rows, w = h * 28 / 32)
 function cropRGBA(src, sw, sh, c, oh) {
   oh = Math.max(32, Math.round(oh)); const ow = Math.round(oh * 28 / 32), out = new Uint8ClampedArray(ow * oh * 4), kx = c.w / ow, ky = c.h / oh;
-  for (let j = 0; j < oh; j++) { const fy = clamp(c.y + (j + 0.5) * ky - 0.5, 0, sh - 1), y0 = Math.floor(fy), y1 = Math.min(y0 + 1, sh - 1), v = fy - y0;
-    for (let i = 0; i < ow; i++) { const fx = clamp(c.x + (i + 0.5) * kx - 0.5, 0, sw - 1), x0 = Math.floor(fx), x1 = Math.min(x0 + 1, sw - 1), u = fx - x0, q = (j * ow + i) * 4;
+  const a = c.a || 0, co = Math.cos(a), si = Math.sin(a), cx = c.x + c.w / 2 - 0.5, cy = c.y + c.h / 2 - 0.5;   // turned crops sample along the turn
+  for (let j = 0; j < oh; j++) { const Y = (j + 0.5) * ky - c.h / 2;
+    for (let i = 0; i < ow; i++) { const X = (i + 0.5) * kx - c.w / 2, q = (j * ow + i) * 4;
+      const fx = clamp(cx + co * X - si * Y, 0, sw - 1), fy = clamp(cy + si * X + co * Y, 0, sh - 1);
+      const x0 = Math.floor(fx), x1 = Math.min(x0 + 1, sw - 1), u = fx - x0, y0 = Math.floor(fy), y1 = Math.min(y0 + 1, sh - 1), v = fy - y0;
       for (let ch = 0; ch < 3; ch++) { const a = src[(y0 * sw + x0) * 4 + ch], b = src[(y0 * sw + x1) * 4 + ch], d = src[(y1 * sw + x0) * 4 + ch], e = src[(y1 * sw + x1) * 4 + ch];
         out[q + ch] = (a * (1 - u) + b * u) * (1 - v) + (d * (1 - u) + e * u) * v; }
       out[q + 3] = 255; } }
@@ -261,5 +277,5 @@ function toLayer(H, T) {
   return P;
 }
 
-G.MouldPortraitCore = { cropRGBA, NX, NY, PX, TOP, DSIZE, CROP, cropFor, eyesOf, inside, resize, inputs, gauss, bilateral, slopeFix, poisson, sculpt, finish, photoNotes, subjectShare, toLayer, pctl, opening, closing };
+G.MouldPortraitCore = { cropRGBA, NX, NY, PX, TOP, DSIZE, CROP, cropFor, eyesOf, cropEyes, toCrop, toPhoto, inside, resize, inputs, gauss, bilateral, slopeFix, poisson, sculpt, finish, photoNotes, subjectShare, toLayer, pctl, opening, closing };
 })(typeof window !== 'undefined' ? window : globalThis);

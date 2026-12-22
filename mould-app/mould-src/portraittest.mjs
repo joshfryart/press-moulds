@@ -10,6 +10,20 @@ const { NX, NY, DSIZE } = P;
 const c = P.cropFor(223, 100.5, 45), e = P.eyesOf(c);
 if (Math.abs(e.ex - 223) > 1e-9 || Math.abs(e.ey - 100.5) > 1e-9 || Math.abs(e.d - 45) > 1e-9) fail('crop round trip');
 if (Math.abs(c.w / c.h - 28 / 32) > 1e-9) fail('crop shape');
+// marked eyes: level eyes give the same crop as the face finder's rule; a tilted pair turns the crop so both eyes land on the marks
+{ const a = P.cropEyes({ x: 200.5, y: 100.5 }, { x: 245.5, y: 100.5 });
+  for (const k of ['x', 'y', 'w', 'h']) if (Math.abs(a[k] - c[k]) > 1e-9) fail('level eyes crop ' + k);
+  const th = 0.4, L = { x: 300 - 30 * Math.cos(th), y: 200 - 30 * Math.sin(th) }, R = { x: 300 + 30 * Math.cos(th), y: 200 + 30 * Math.sin(th) };
+  const t2 = P.cropEyes(L, R), qL = P.toCrop(t2, L), qR = P.toCrop(t2, R), eu = 0.5 / P.CROP.H * 32 / 28, ev = 0.5 - P.CROP.DY / P.CROP.H;
+  if (Math.abs(t2.a - th) > 1e-9 || Math.abs(qL.u - (0.5 - eu)) > 1e-9 || Math.abs(qR.u - (0.5 + eu)) > 1e-9 || Math.abs(qL.v - ev) > 1e-9 || Math.abs(qR.v - ev) > 1e-9) fail('tilted eyes crop');
+  const back = P.toPhoto(t2, qL.u, qL.v); if (Math.hypot(back.x - L.x, back.y - L.y) > 1e-9) fail('crop point round trip');
+  const t3 = P.cropEyes(L, R, { tilt: 0.1, zoom: 1.5, off: [0.1, -0.05] }); if (Math.abs(t3.a - 0.3) > 1e-9 || Math.abs(t3.h - 1.5 * a.h * 60 / 45) > 1e-6) fail('tilt and zoom');
+  // a turned crop samples the turned picture: a bar along the eye line comes out level
+  const W2 = 400, H2 = 400, im = new Uint8ClampedArray(W2 * H2 * 4).fill(255);
+  for (let y = 0; y < H2; y++) for (let x = 0; x < W2; x++) { const X = x - 300, Y = y - 200, along = X * Math.cos(th) + Y * Math.sin(th), across = -X * Math.sin(th) + Y * Math.cos(th); if (Math.abs(across) < 3 && Math.abs(along) < 40) im.fill(0, (y * W2 + x) * 4, (y * W2 + x) * 4 + 3); }
+  const o = P.cropRGBA(im, W2, H2, t2, 320), row = Math.round(ev * o.h); let dark = 0, off = 0;
+  for (let i = 0; i < o.w; i++) { if (o.rgba[(row * o.w + i) * 4] < 128) dark++; if (o.rgba[((row + 12) * o.w + i) * 4] < 128) off++; }
+  if (dark < 0.15 * o.w || off > 0) fail('turned crop ' + dark + ' ' + off); }
 // a made-up photo: light head on a dark ground, two eyes and a mouth
 const W = 210, H = 240, rgba = new Uint8ClampedArray(W * H * 4);
 for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const q = (y * W + x) * 4, r = ((x - 105) / 62) ** 2 + ((y - 115) / 80) ** 2;
