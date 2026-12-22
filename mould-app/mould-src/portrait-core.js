@@ -544,8 +544,9 @@ function roundHoles(O, e) {
   for (let k0 = 0; k0 < N; k0++) { if (seen[k0] || R[k0] < 0.08) continue; const comp = [k0], st = [k0]; seen[k0] = 1; let x0 = nx, x1 = 0, y0 = ny, y1 = 0;
     while (st.length) { const k = st.pop(), x = k % nx, y = (k - x) / nx; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
       for (const q of [k - 1, k + 1, k - nx, k + nx]) if (q >= 0 && q < N && !seen[q] && R[q] >= 0.08) { seen[q] = 1; st.push(q); comp.push(q); } }
-    const size = Math.max(x1 - x0, y1 - y0) / d;
-    if (size > 0.5) for (const k of comp) R[k] = 0; }
+    const size = Math.max(x1 - x0, y1 - y0) / d; let sx = 0, sy = 0; for (const k of comp) { const x = k % nx; sx += x; sy += (k - x) / nx; } sx /= comp.length; sy /= comp.length;
+    const low = Math.abs(sx - (e.L.x + e.R.x) / 2) > 0.33 * d && sy > (e.L.y + e.R.y) / 2 + 1.0 * d;   // off to the side and low: a mouth corner's shadow, not a nostril (it dug a torn pit)
+    if (size > 0.5 || low) for (const k of comp) R[k] = 0; }
   return gauss(R, nx, ny, 1.5);
 }
 // dark holes near the nose (nostrils), a bowl for each, sized from the eye gap
