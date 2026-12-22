@@ -451,6 +451,16 @@ function linesZone(b) {
     Z[k] = (0.35 + 0.65 * smooth3((1.15 - q) / 0.3)) * (1 - 0.75 * smooth3((y - my - 1.25 * d) / (0.3 * d))); }   // below the mouth: calm, so the chin reads as one clean lip
   return (b.zone = Z);
 }
+// a nostril is a round dot; a long thin curve is only the rim of a big dark patch (a whole dark nose), not a hole: those are dropped
+function roundHoles(O, e) {
+  const nx = NX, ny = NY, N = nx * ny, d = eyeGap(e), R = Float64Array.from(O), seen = new Uint8Array(N);
+  for (let k0 = 0; k0 < N; k0++) { if (seen[k0] || R[k0] < 0.08) continue; const comp = [k0], st = [k0]; seen[k0] = 1; let x0 = nx, x1 = 0, y0 = ny, y1 = 0;
+    while (st.length) { const k = st.pop(), x = k % nx, y = (k - x) / nx; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      for (const q of [k - 1, k + 1, k - nx, k + nx]) if (q >= 0 && q < N && !seen[q] && R[q] >= 0.08) { seen[q] = 1; st.push(q); comp.push(q); } }
+    const size = Math.max(x1 - x0, y1 - y0) / d;
+    if (size > 0.5) for (const k of comp) R[k] = 0; }
+  return gauss(R, nx, ny, 1.5);
+}
 // dark holes near the nose (nostrils), a bowl for each, sized from the eye gap
 function darkHoles(grey, mask, e) {
   const nx = NX, ny = NY, N = nx * ny, d = eyeGap(e), s = Math.max(2, 0.05 * d), g = Float64Array.from(grey), a = gauss(g, nx, ny, s), b = gauss(g, nx, ny, s * 2.2), O = new Float64Array(N);
@@ -529,7 +539,7 @@ function features(b, f = {}) {
   const nx = NX, ny = NY, N = nx * ny, F = Object.assign({}, b.pet ? LOOK.pet : LOOK.person, f); let H = Float64Array.from(b.H), found = null;
   if (b.Hs && F.smooth > 0) for (let k = 0; k < N; k++) if (b.H[k] > 0) H[k] = Math.max(0, H[k] + F.smooth * (b.Hs[k] - H[k]));
   const calm = b.Hs ? Float64Array.from(b.Hs) : Float64Array.from(H);
-  const zone = linesZone(b), ln = cleanLines(b); for (let k = 0; k < N; k++) if (b.H[k] > 0.05) H[k] = Math.max(0.02, H[k] - 0.28 * F.lines * ln[k] * zone[k] - (b.holes ? (b.pet ? 1.0 : 0.45) * F.lines * b.holes[k] : 0) + 0.3 * F.edges * b.edges[k] * zone[k]);
+  const zone = linesZone(b), ln = cleanLines(b), holes = b.holes && b.e ? (b.hr || (b.hr = roundHoles(b.holes, b.e))) : b.holes; for (let k = 0; k < N; k++) if (b.H[k] > 0.05) H[k] = Math.max(0.02, H[k] - 0.28 * F.lines * ln[k] * zone[k] - (holes ? (b.pet ? 1.0 : 0.45) * F.lines * holes[k] : 0) + 0.3 * F.edges * b.edges[k] * zone[k]);
   if (F.fur > 0) { const fine = b.fine || (b.fine = fineOf(b)); for (let k = 0; k < N; k++) if (b.H[k] > 0.05) H[k] = Math.max(0.02, H[k] + 0.07 * F.fur * fine[k]); }
   if (F.marks > 0) H = lightPatches(H, b.grey, b.near ? Float64Array.from(b.mask, (v, k) => v * b.near[k]) : b.mask, 0.35 * F.marks, b.sat);
   if (F.pupils > 0 && b.e) { const po = b.pet ? { rmax: 0.11, pupil: 0.85, round: true, rb: 1.1, slit: true, deep: 0.45 * F.pupils, bead: 0.16 * F.pupils, glr: 0.28, ball: 0.22 * F.pupils, lid: 0.1 * F.pupils, sock: 0.08 * F.pupils, calm } : { rmax: 0.11, deep: 0.34 * F.pupils, bead: 0.1 * F.pupils, ball: 0.12 * F.pupils, lid: 0.05 * F.pupils, calm: F.pupils > 0.3 ? calm : null };
@@ -556,7 +566,7 @@ function features(b, f = {}) {
       for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) { let m = T[y * NX + x]; for (let j = Math.max(0, y - r); j <= Math.min(NY - 1, y + r); j++) m = f(m, T[j * NX + x]); O[y * NX + x] = m; } return O; };
     const C = gauss(mx1(mx1(H, Math.max), Math.min), NX, NY, 1.5); const e = b.e, d = e ? eyeGap(e) : 1;
     for (let k = 0; k < N; k++) if (C[k] > H[k]) { const x = k % NX, y = (k - x) / NX, eye = e ? Math.min(Math.hypot(x - e.L.x, y - e.L.y), Math.hypot(x - e.R.x, y - e.R.y)) / d : 9;
-      const keep = Math.max(1 - smooth3((eye - 0.3) / 0.15), b.holes ? clamp(b.holes[k] * 3, 0, 1) : 0);   // the eyes and nostrils keep their depth: those are meant to be deep
+      const keep = Math.max(1 - smooth3((eye - 0.3) / 0.15), b.hr ? clamp(b.hr[k] * 3, 0, 1) : 0);   // the eyes and nostrils keep their depth: those are meant to be deep
       H[k] += F.safe * (1 - keep) * (C[k] - H[k]); } }
   if (f.edge === 'border') H = border(H, f.borderOpt || {});
   const kn = 0.82 * TOP, kw = TOP - kn;   // what rises past the top bends over softly (a hard cut left flat patches)
