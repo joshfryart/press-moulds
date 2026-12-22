@@ -3211,9 +3211,52 @@ function lightPatches(H, grey, mask, up = 0.2, sat = null) {
     const mB = sB / wB, mF = (sum - sB) / wF, b = wB * wF * (mB - mF) ** 2; if (b > best) { best = b; th = i; } }
   const t = (th + 0.5) / 64, W0 = new Float64Array(N); for (let k = 0; k < N; k++) W0[k] = smooth3((g[k] - t) / 0.08) * clamp(mask[k] * 2 - 0.5, 0, 1);
   const Wg = gauss(W0, nx, ny, 3.5), W = new Float64Array(N); for (let k = 0; k < N; k++) W[k] = smooth3((Wg[k] - 0.5) / 0.3);   // specks gone, edges smooth
+  if (up === 'mask') return W;
   const Ws = gauss(W, nx, ny, 2.2), O = new Float64Array(N), Wb = gauss(W, nx, ny, 3), gr = new Float64Array(N); let gm = 0;
   for (let y = 1; y < ny - 1; y++) for (let x = 1; x < nx - 1; x++) { const k = y * nx + x; gr[k] = Math.hypot(Wb[k + 1] - Wb[k - 1], Wb[k + nx] - Wb[k - nx]); if (gr[k] > gm) gm = gr[k]; }
   for (let k = 0; k < N; k++) O[k] = H[k] > 0 ? Math.max(0, H[k] + up * Ws[k] - 0.3 * up * smooth3((gr[k] / (gm || 1) - 0.25) / 0.5) * (1 - Ws[k])) : H[k];   // and a fine line along its edge, on the dark side
+  return O;
+}
+// the edge of a light blaze up the forehead as one clean long groove (Tank's stripe), not the ragged colour edge
+function stripeLines(H, b, amt) {   // the blaze's two edges: traced row by row up the forehead, then drawn as two fine grooves
+  const nx = NX, ny = NY, e = b.e; if (!e || !b.sat) return H;
+  const d = eyeGap(e), mx = (e.L.x + e.R.x) / 2, my = (e.L.y + e.R.y) / 2, O = Float64Array.from(H);
+  const T = b.blaze || (b.blaze = (() => {   // walk up from between the eyes: the blaze is the low-colour band, its edges where the colour comes back
+    const gs = gauss(b.sat, nx, ny, 2), at = (x, y) => gs[clamp(Math.round(y), 0, ny - 1) * nx + clamp(Math.round(x), 0, nx - 1)];
+    const half = Math.round(0.5 * d), out = { L: [], R: [] }; let c = mx;
+    const row = (y) => { let mn = 9, cx = c; for (let x = Math.round(c - 0.2 * d); x <= c + 0.2 * d; x++) { const v = at(x, y); if (v < mn) { mn = v; cx = x; } }
+      const o = (at(c - half, y) + at(c + half, y)) / 2, t = mn + 0.5 * (o - mn); if (o - mn < 0.12) return null;
+      let l = cx, r = cx; while (l > cx - 0.45 * d && at(l, y) < t) l--; while (r < cx + 0.45 * d && at(r, y) < t) r++;
+      if (l <= cx - 0.45 * d || r >= cx + 0.45 * d || r - l < 0.06 * d) return null;
+      const sub = (x0, x1) => { const v0 = at(x0, y), v1 = at(x1, y); return x0 + (t - v0) / ((v1 - v0) || 1) * (x1 - x0); };   // edge to a fraction of a pixel
+      return { l: sub(l, l + 1), r: sub(r - 1, r), c: (l + r) / 2, s: clamp((o - mn) / 0.35, 0, 1) }; };
+    const y0 = Math.round(my - 0.45 * d), rows = new Map(), seed = row(y0);   // start where the band is surest, then follow each edge up and down
+    if (seed) for (const dir of [-1, 1]) { c = seed.c; let pl = seed.l, pr = seed.r, missL = 0, missR = 0;
+      for (let y = y0; dir < 0 ? y > my - 1.4 * d : y < my + 0.15 * d; y += dir) { if (y < 1 || y > ny - 2 || (missL > 5 && missR > 5)) break; const q = row(y);
+        if (!q || b.mask[y * nx + Math.round(c)] < 0.5) { missL++; missR++; continue; }
+        const okL = missL <= 5 && Math.abs(q.l - pl) < 0.035 * d * (1 + missL), okR = missR <= 5 && Math.abs(q.r - pr) < 0.035 * d * (1 + missR);
+        if (okL) { pl = q.l; missL = 0; } else missL++; if (okR) { pr = q.r; missR = 0; } else missR++;
+        if (okL || okR) { c = 0.7 * c + 0.3 * q.c; rows.set(y, { l: okL ? q.l : NaN, r: okR ? q.r : NaN, s: q.s }); } } }
+    const ys = [...rows.keys()].sort((p, q) => p - q);
+    const fit = (ys, xs, w) => {   // weighted x = a + b·t + c·t², t = (y - my) / d
+      const M = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], v = [0, 0, 0];
+      ys.forEach((y, i) => { if (!w[i]) return; const t = (y - my) / d, f = [1, t, t * t]; for (let p = 0; p < 3; p++) { v[p] += w[i] * f[p] * xs[i]; for (let q = 0; q < 3; q++) M[p][q] += w[i] * f[p] * f[q]; } });
+      for (let p = 0; p < 3; p++) M[p][p] += 1e-6; M[2][2] += 0.5 * M[0][0];  const A = M.map((r, i) => [...r, v[i]]);   // nearly straight: a gentle bend at most
+      for (let p = 0; p < 3; p++) { let m = p; for (let q = p + 1; q < 3; q++) if (Math.abs(A[q][p]) > Math.abs(A[m][p])) m = q; [A[p], A[m]] = [A[m], A[p]];
+        for (let q = 0; q < 3; q++) if (q !== p) { const f = A[q][p] / A[p][p]; for (let r = p; r < 4; r++) A[q][r] -= f * A[p][r]; } }
+      const cf = A.map((r, i) => r[3] / r[i]); return (y) => { const t = (y - my) / d; return cf[0] + cf[1] * t + cf[2] * t * t; }; };
+    for (const S of ['L', 'R']) { const xs = ys.map(y => S === 'L' ? rows.get(y).l : rows.get(y).r); let w = xs.map(v => isNaN(v) ? 0 : 1), f = null; const has = w.slice();
+      for (let it = 0; it < 4 && ys.length > 12; it++) { f = fit(ys, xs, w); const tol = (it < 2 ? 0.08 : 0.035) * d; w = ys.map((y, i) => has[i] && Math.abs(xs[i] - f(y)) < tol ? 1 : 0); }
+      if (!f) continue; const ok = ys.filter((y, i) => w[i]); if (ok.length < 0.12 * d) continue;   // a short scrap is no stripe
+      let y0 = ok[0], y1 = ok[ok.length - 1];   // the longest run that follows the curve
+      { let best = 0, run = 0, st = ys[0], gap = 0; for (let i = 0; i < ys.length; i++) { if (w[i]) { if (!run) st = ys[i]; run = ys[i] - st + 1; gap = 0; if (run > best) { best = run; y0 = st; y1 = ys[i]; } } else if (++gap > 6) run = 0; } }
+      const y2 = Math.round(Math.max(y1, Math.min(y1 + Math.max(0.7 * (y1 - y0), 0.25 * d), my - 0.25 * d)));   // carry the straight line on down toward the eyes, as drawn by hand
+      for (let y = y0; y <= y2; y++) { const q = rows.get(y), end = Math.min(y - y0, y2 - y); out[S].push({ y, x: f(y), s: (q && y <= y1 ? Math.max(0.6, q.s) : 0.6) * smooth3(end / 12) }); } }
+    return out; })());
+  for (const S of ['L', 'R']) for (const p of T[S]) { if (p.s < 0.02) continue;
+    for (let x = Math.floor(p.x - 3); x <= p.x + 3; x++) { if (x < 0 || x >= nx) continue; const k = p.y * nx + x; if (!(H[k] > 0.05)) continue;
+      const eyeOff = Math.min(Math.hypot(x - e.L.x, p.y - e.L.y), Math.hypot(x - e.R.x, p.y - e.R.y)) / d, eye = smooth3((eyeOff - 0.22) / 0.15);
+      O[k] = Math.max(0.02, O[k] - 0.21 * amt * p.s * eye * Math.exp(-(((x - p.x) / 1.3) ** 2))); } }
   return O;
 }
 // an almond round the eye (pointed corners, wider than tall): 1 on its edge, less inside. R: its half height
@@ -3379,7 +3422,7 @@ async function prepare(rgba, cw, ch, e, run, o = {}) {
   out.fine = fineOf(out); return out;
 }
 // fast part, again on every slider move. f: { lines, edges, marks, pupils } 0..1 each, edge: 'border' or 'plain'
-const LOOK = { person: { smooth: 0.3, lines: 0.35, edges: 0.15, marks: 0, pupils: 0.5, fur: 0.15 }, pet: { smooth: 0.85, lines: 0.6, edges: 0.5, marks: 0, pupils: 1, fur: 0.5, outline: 1 } };
+const LOOK = { person: { smooth: 0.3, lines: 0.35, edges: 0.15, marks: 0, pupils: 0.5, fur: 0.15 }, pet: { smooth: 0.85, lines: 0.6, edges: 0.5, marks: 0, pupils: 1, fur: 0.5, outline: 1, stripe: 1 } };
 function features(b, f = {}) {
   const nx = NX, ny = NY, N = nx * ny, F = Object.assign({}, b.pet ? LOOK.pet : LOOK.person, f); let H = Float64Array.from(b.H), found = null;
   if (b.Hs && F.smooth > 0) for (let k = 0; k < N; k++) if (b.H[k] > 0) H[k] = Math.max(0, H[k] + F.smooth * (b.Hs[k] - H[k]));
@@ -3388,6 +3431,7 @@ function features(b, f = {}) {
   if (F.fur > 0) { const fine = b.fine || (b.fine = fineOf(b)); for (let k = 0; k < N; k++) if (b.H[k] > 0.05) H[k] = Math.max(0.02, H[k] + 0.07 * F.fur * fine[k]); }
   if (F.marks > 0) H = lightPatches(H, b.grey, b.near ? Float64Array.from(b.mask, (v, k) => v * b.near[k]) : b.mask, 0.35 * F.marks, b.sat);
   if (F.pupils > 0 && b.e) { const p = pupils(H, b.grey, b.e, b.pet ? { rmax: 0.1, pupil: 0.55, round: true, rb: 0.95, deep: 0.28 * F.pupils, bead: 0.09 * F.pupils, ball: 0.14 * F.pupils, lid: 0.07 * F.pupils, sock: 0.08 * F.pupils, calm } : { rmax: 0.11, deep: 0.2 * F.pupils, bead: 0.06 * F.pupils, ball: 0.06 * F.pupils, lid: 0.03 * F.pupils, calm: F.pupils > 0.3 ? calm : null }); H = p.H; found = p.found; }
+  if (F.stripe > 0) H = stripeLines(H, b, F.stripe);
   if (F.outline > 0 && b.D) { const sl = silhouette(b); for (let k = 0; k < N; k++) H[k] = H[k] * (1 - 0.3 * F.outline * (1 - sl[k])) + 0.22 * F.outline * sl[k]; }   // the whole head and ears stand up as one shape; behind it sinks
   if (f.edge === 'border') H = border(H, f.borderOpt || {});
   const kn = 0.82 * TOP, kw = TOP - kn;   // what rises past the top bends over softly (a hard cut left flat patches)
@@ -6702,7 +6746,7 @@ async function make() {
   } finally { if (my === job) { busy = false; render(); } }
 }
 // the fast part: the slider values on top of the slow part, then the clay picture
-const LOOKS = [['smooth', 'Soften', 'Iron out small lumps'], ['lines', 'Lines', 'Mouth, lid and nostril lines'], ['edges', 'Outlines', 'Jaw, lip and ear outlines'], ['marks', 'Light fur', 'Light patches of fur raised'], ['fur', 'Texture', 'Fur and hair strands from the photo'], ['pupils', 'Pupils', 'Pupil bowls with a shine bead'], ['outline', 'Head edge', 'Head and ears raised as one shape']];
+const LOOKS = [['smooth', 'Soften', 'Iron out small lumps'], ['lines', 'Lines', 'Mouth, lid and nostril lines'], ['edges', 'Outlines', 'Jaw, lip and ear outlines'], ['marks', 'Light fur', 'Light patches of fur raised'], ['fur', 'Texture', 'Fur and hair strands from the photo'], ['pupils', 'Pupils', 'Pupil bowls with a shine bead'], ['outline', 'Head edge', 'Head and ears raised as one shape'], ['stripe', 'Stripe lines', 'Two lines up the edges of a white blaze']];
 const autoLook = () => { const a = P.LOOK[subject], o = {}; for (const [k] of LOOKS) o[k] = Math.round((a[k] || 0) * 100); return o; };
 function build() {
   if (!base) return; const v = look || autoLook(), f = { edge };
@@ -6717,7 +6761,7 @@ function renderLook() {
   if (!base || busy) return;
   box.append(el('p', 'hint', 'Found by themselves. Slide to change; 0 turns one off.'));
   const v = look || autoLook();
-  for (const [k, label, aria] of LOOKS) { if (k === 'marks' && subject !== 'pet') continue;
+  for (const [k, label, aria] of LOOKS) { if ((k === 'marks' || k === 'stripe') && subject !== 'pet') continue;
     const row = el('div', 'orow'), sl = el('input'); sl.type = 'range'; sl.min = 0; sl.max = 100; sl.step = 1; sl.value = v[k]; sl.id = 'portraitLook_' + k; sl.setAttribute('aria-label', aria);
     sl.oninput = () => { look = Object.assign({}, look || autoLook(), { [k]: +sl.value }); lookChanged(); };
     const lb = el('label', '', label); lb.style.minWidth = '64px'; row.append(lb, sl); row.style.cssText = 'display:flex;gap:10px;align-items:center;margin:6px 0'; sl.style.flex = '1'; box.append(row); }
