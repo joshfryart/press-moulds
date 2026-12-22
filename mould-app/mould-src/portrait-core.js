@@ -523,7 +523,7 @@ async function prepare(rgba, cw, ch, e, run, o = {}) {
   out.fine = fineOf(out); return out;
 }
 // fast part, again on every slider move. f: { lines, edges, marks, pupils } 0..1 each, edge: 'border' or 'plain'
-const LOOK = { person: { smooth: 0.3, lines: 0.35, edges: 0.15, marks: 0, pupils: 0.5, fur: 0.15 }, pet: { smooth: 0.85, lines: 0.6, edges: 0.5, marks: 0, pupils: 1, fur: 0.5, outline: 1, stripe: 1, nose: 0 } };
+const LOOK = { person: { smooth: 0.3, lines: 0.35, edges: 0.15, marks: 0, pupils: 0.5, fur: 0.15 }, pet: { smooth: 0.85, lines: 0.6, edges: 0.5, marks: 0, pupils: 1, fur: 0.5, outline: 1, stripe: 1, nose: 0, flat: 0.85 } };
 function features(b, f = {}) {
   const nx = NX, ny = NY, N = nx * ny, F = Object.assign({}, b.pet ? LOOK.pet : LOOK.person, f); let H = Float64Array.from(b.H), found = null;
   if (b.Hs && F.smooth > 0) for (let k = 0; k < N; k++) if (b.H[k] > 0) H[k] = Math.max(0, H[k] + F.smooth * (b.Hs[k] - H[k]));
@@ -539,6 +539,10 @@ function features(b, f = {}) {
   if (F.outline > 0 && b.D) { const sl = silhouette(b), e = b.e, d = e ? eyeGap(e) : 0, cx = e ? (e.L.x + e.R.x) / 2 : 0, cy = e ? (e.L.y + e.R.y) / 2 : 0;
     for (let k = 0; k < N; k++) { const x = k % NX, y = (k - x) / NX, near = e ? smooth3((1.6 - Math.hypot((x - cx) / 1.3, y - cy) / d) / 0.45) : 1, s = 1 - (1 - sl[k]) * near;   // only the head's own edge: far off (body, table, chair) no step
       H[k] = H[k] * (1 - 0.3 * F.outline * (1 - s)) + 0.22 * F.outline * s; } }   // the whole head and ears stand up as one shape; behind it sinks
+  if (F.flat > 0 && b.D) { const sl = gauss(silhouette(b), NX, NY, 4), v = []; for (let k = 0; k < N; k += 2) if (sl[k] < 0.05 && H[k] > 0) v.push(H[k]);   // background: settle it onto one level, so only the subject stands out
+    if (v.length > N / 40) { const lv = pctl(v, 40), e = b.e, d = e ? eyeGap(e) : 0, ey = e ? (e.L.y + e.R.y) / 2 : 0;
+      for (let k = 0; k < N; k++) { const y = Math.floor(k / NX), low = e ? smooth3((y - ey - 1.0 * d) / (0.4 * d)) : 0, w = F.flat * (1 - smooth3(sl[k] / 0.6)) * (1 - low);   // not below the chin: chest and legs stay as they are
+        H[k] = H[k] * (1 - w) + lv * w; } } }
   if (b.inph) { let lo = 1; for (let k = 0; k < N; k++) lo = Math.min(lo, b.inph[k]);   // where the crop runs past the photo: no streaks, only a soft fade
     if (lo < 0.98) { const w = gauss(b.inph, nx, ny, 16), v = []; for (let k = 0; k < N; k += 2) if (b.inph[k] > 0.98 && H[k] > 0) v.push(H[k]);
       const flat = v.length ? pctl(v, 25) : 0;   // the photo's own background level: past the photo the relief settles onto it, flat
