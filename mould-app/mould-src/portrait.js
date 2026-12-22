@@ -52,12 +52,12 @@ async function depthTool(say) {
     const wasm = await getFile(FILES[0], n => { got[0] = n; tick(); });
     const model = await getFile(FILES[1], n => { got[1] = n; tick(); });
     say('Starting the portrait tool');
-    const ort = G.ort; ort.env.wasm.numThreads = 1; ort.env.wasm.proxy = false; ort.env.wasm.wasmBinary = wasm;
+    const ort = G.ort; ort.env.logLevel = 'error'; ort.env.wasm.numThreads = 1; ort.env.wasm.proxy = false; ort.env.wasm.wasmBinary = wasm;
     // The glue works out paths from its own address; a blob: or data: address can't be a base, so give it the repo's
     // (nothing is fetched from there: the wasm is handed over above and one thread starts no workers)
     const glue = G.ORT_GLUE.split('import.meta.url').join(JSON.stringify(BASE + 'ort-wasm-simd-threaded.mjs'));
     ort.env.wasm.wasmPaths = { mjs: await moduleUrl(glue) };     // ONNX Runtime starts only once, so pick a way that loads first
-    return session = await ort.InferenceSession.create(model, { executionProviders: ['wasm'] });
+    return session = await ort.InferenceSession.create(model, { executionProviders: ['wasm'], logSeverityLevel: 3 });
   })();
   try { return await tool; } catch (e) { tool = null; throw e; }
 }
