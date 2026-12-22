@@ -1,0 +1,13 @@
+Files used by Mould Maker's portrait feature. The app downloads them once and checks each by SHA-256.
+
+portrait-depth-w8.onnx
+  Depth Anything V2 Small (https://github.com/DepthAnything/Depth-Anything-V2), Apache License 2.0.
+  Changed: exported to ONNX, large weights stored as 8-bit with per-row scales (DequantizeLinear).
+  sha256 39f7d771f21161c34678419508f1098072cd6331713588430ed36578bfa57a6b
+
+ort-wasm-simd-threaded.wasm
+  ONNX Runtime Web 1.20.1 (https://github.com/microsoft/onnxruntime), MIT License,
+  Copyright (c) Microsoft Corporation. Unchanged.
+  sha256 207d02be4591c156b0a98f024f3d58005b5b04c92274d759fb390338c63559ea
+
+Photos are never saved or sent: the model runs on the phone.
