@@ -606,7 +606,19 @@ async function prepare(rgba, cw, ch, e, run, o = {}) {
   out.fine = fineOf(out); return out;
 }
 // fast part, again on every slider move. f: { lines, edges, marks, pupils } 0..1 each, edge: 'border' or 'plain'
-const LOOK = { person: { smooth: 0.3, lines: 0.5, edges: 0.15, marks: 0, pupils: 1, fur: 0.15, comb: 0, depth: 0.3, safe: 0.5 }, pet: { smooth: 0.85, lines: 0.6, edges: 0.5, marks: 0, pupils: 1, fur: 0.3, comb: 0.7, depth: 1.2, outline: 1, stripe: 1, nose: 0, flat: 0.85, safe: 0.5 } };
+const LOOK = { person: { smooth: 0.3, lines: 0.5, edges: 0.15, marks: 0, pupils: 1, fur: 0.15, comb: 0, depth: 0.3, crisp: 1, safe: 0.5 }, pet: { smooth: 0.85, lines: 0.6, edges: 0.5, marks: 0, pupils: 1, fur: 0.3, comb: 0.7, depth: 1.2, crisp: 1, outline: 1, stripe: 1, nose: 0, flat: 0.85, safe: 0.5 } };
+// steep edges (jaw, ears, head outline) smoothed along their own run, not across: no saw-tooth on the outline, the step stays crisp
+function alongEdges(H, nx, ny, amt, L = 5) {
+  const N = nx * ny, g = gauss(H, nx, ny, 1.2), jxx = new Float64Array(N), jyy = new Float64Array(N), jxy = new Float64Array(N), mg = new Float64Array(N);
+  for (let y = 1; y < ny - 1; y++) for (let x = 1; x < nx - 1; x++) { const k = y * nx + x, gx = (g[k + 1] - g[k - 1]) / 2, gy = (g[k + nx] - g[k - nx]) / 2; jxx[k] = gx * gx; jyy[k] = gy * gy; jxy[k] = gx * gy; mg[k] = Math.hypot(gx, gy); }
+  const Sxx = gauss(jxx, nx, ny, 3), Syy = gauss(jyy, nx, ny, 3), Sxy = gauss(jxy, nx, ny, 3), M = gauss(mg, nx, ny, 2), O = Float64Array.from(H);
+  const at = (x, y) => { const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0, k = y0 * nx + x0; return (1 - fy) * ((1 - fx) * H[k] + fx * H[k + 1]) + fy * ((1 - fx) * H[k + nx] + fx * H[k + nx + 1]); };
+  for (let y = L + 1; y < ny - L - 2; y++) for (let x = L + 1; x < nx - L - 2; x++) { const k = y * nx + x, w = amt * smooth3((M[k] - 0.012) / 0.02); if (w <= 0.01 || !(H[k] > 0)) continue;
+    const th = 0.5 * Math.atan2(2 * Sxy[k], Sxx[k] - Syy[k]) + Math.PI / 2, cx = Math.cos(th), cy = Math.sin(th); let s = 0, sw = 0;
+    for (let t = -L; t <= L; t++) { const wt = 1 - Math.abs(t) / (L + 1); s += wt * at(x + t * cx, y + t * cy); sw += wt; }
+    O[k] = H[k] + w * (s / sw - H[k]); }
+  return O;
+}
 function features(b, f = {}) {
   const nx = NX, ny = NY, N = nx * ny, F = Object.assign({}, b.pet ? LOOK.pet : LOOK.person, f); let H = Float64Array.from(b.H), found = null, LFt = null;
   if (b.Hs && F.smooth > 0) for (let k = 0; k < N; k++) if (b.H[k] > 0) H[k] = Math.max(0, H[k] + F.smooth * (b.Hs[k] - H[k]));
@@ -649,6 +661,7 @@ function features(b, f = {}) {
   const kn = 0.82 * TOP, kw = TOP - kn;   // what rises past the top bends over softly (a hard cut left flat patches)
   for (let k = 0; k < N; k++) if (H[k] > kn) H[k] = kn + kw * Math.tanh((H[k] - kn) / kw);
   H = slopeFix(H, nx, ny, 55, 30);
+  if (F.crisp > 0) H = alongEdges(H, nx, ny, F.crisp);
   if (found && b.pet) for (const f of found) { const R = Math.ceil(1.9 * f.r + 4), x0 = Math.max(1, Math.floor(f.x - R)), x1 = Math.min(nx - 2, Math.ceil(f.x + R)), y0 = Math.max(1, Math.floor(f.y - R)), y1 = Math.min(ny - 2, Math.ceil(f.y + R)), W = x1 - x0 + 1;   // after the slope limit: soften the creases it leaves round the eye, so the rim isn't stepped
     for (let pass = 0; pass < 1; pass++) { const T = new Float64Array(W * (y1 - y0 + 1));
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const q = y * nx + x; let sm = 0, sw = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const q2 = q + j * nx + i; if (!(H[q2] > 0)) continue; const wt = (2 - Math.abs(i)) * (2 - Math.abs(j)); sm += wt * H[q2]; sw += wt; } T[(y - y0) * W + x - x0] = sw ? sm / sw : H[q]; }
