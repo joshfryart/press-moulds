@@ -3449,8 +3449,11 @@ function features(b, f = {}) {
         H[k] = H[k] * (1 - w) + lv * w; } } }
   if (b.inph) { let lo = 1; for (let k = 0; k < N; k++) lo = Math.min(lo, b.inph[k]);   // where the crop runs past the photo: no streaks, only a soft fade
     if (lo < 0.98) { const w = gauss(b.inph, nx, ny, 16), v = []; for (let k = 0; k < N; k += 2) if (b.inph[k] > 0.98 && H[k] > 0) v.push(H[k]);
-      const flat = v.length ? pctl(v, 25) : 0;   // the photo's own background level: past the photo the relief settles onto it, flat
-      for (let k = 0; k < N; k++) { const t = smooth3((w[k] - 0.15) / 0.8); H[k] = t * H[k] + (1 - t) * flat; } } }
+      const flat = v.length ? pctl(v, 25) : 0;   // the photo's own background level: far past the photo the relief settles onto it, flat
+      const hw = new Float64Array(N); for (let k = 0; k < N; k++) hw[k] = H[k] * b.inph[k];
+      const A = gauss(hw, nx, ny, 70), B = gauss(b.inph, nx, ny, 70);   // near the photo's edge: the nearby heights carried on, blurred (no shelf)
+      for (let k = 0; k < N; k++) { const t = smooth3((w[k] - 0.15) / 0.8), c = B[k] > 0.02 ? A[k] / B[k] : flat, f = smooth3(B[k] / 0.015), fill = f * c + (1 - f) * flat;
+        H[k] = t * H[k] + (1 - t) * fill; } } }
   if (f.edge === 'border') H = border(H, f.borderOpt || {});
   const kn = 0.82 * TOP, kw = TOP - kn;   // what rises past the top bends over softly (a hard cut left flat patches)
   for (let k = 0; k < N; k++) if (H[k] > kn) H[k] = kn + kw * Math.tanh((H[k] - kn) / kw);
