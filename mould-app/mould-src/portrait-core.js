@@ -27,7 +27,7 @@ function eyesOf(c) { const d = c.h / CROP.H; return { ex: c.x + c.w / 2, ey: c.y
 // comes out straight. tilt (radians, + leans the head clockwise in the pendant), zoom (x crop size) and off (crop-height units,
 // along the turned crop) let the user set it differently. a is the crop's turn (radians).
 function cropEyes(L, R, o = {}) {
-  const dx = R.x - L.x, dy = R.y - L.y, d = Math.max(1, Math.hypot(dx, dy)), a = Math.atan2(dy, dx) - (o.tilt || 0);
+  const dx = R.x - L.x, dy = R.y - L.y, d = Math.max(12, Math.hypot(dx, dy)), a = Math.atan2(dy, dx) - (o.tilt || 0);
   const h = CROP.H * d * (o.zoom || 1), w = h * 28 / 32, co = Math.cos(a), si = Math.sin(a), off = o.off || [0, 0];
   const X = off[0] * h, Y = CROP.DY * d + off[1] * h, cx = (L.x + R.x) / 2 + co * X - si * Y, cy = (L.y + R.y) / 2 + si * X + co * Y;
   return { x: cx - w / 2, y: cy - h / 2, w, h, a };
