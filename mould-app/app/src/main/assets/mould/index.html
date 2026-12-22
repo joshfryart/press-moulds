@@ -3230,12 +3230,13 @@ function stripeLines(H, b, amt) {   // the blaze (a light stripe up the face, li
     while (st.length) { const k = st.pop(), x = k % nx, y = (k - x) / nx; area++;
       for (const q of [k - 1, k + 1, k - nx, k + nx]) { const qx = q % nx, qy = (q - qx) / nx; if (qx < x0 || qx > x1 || qy < y0 || qy > y1 || F[q] || gs[q] >= t) continue; F[q] = 1; st.push(q); } }
     if (area > 0.45 * (x1 - x0 + 1) * (y1 - y0 + 1) || area < 0.1 * d * d) return null;   // spilled over the whole face, or only a speck
-    let G = gauss(F, nx, ny, 4); for (let k = 0; k < N; k++) G[k] = G[k] > 0.5 ? 1 : 0;   // round off the spurs
+    let G = gauss(F, nx, ny, 8); for (let k = 0; k < N; k++) G[k] = G[k] > 0.5 ? 1 : 0;   // round off the spurs: long smooth edges, like hand-drawn ones
     G = gauss(G, nx, ny, 3); const yb = Math.max(...Array.from({ length: y1 - y0 + 1 }, (_, i) => y0 + i).filter(y => { for (let x = x0; x <= x1; x++) if (F[y * nx + x]) return true; return false; }));
     for (let y = 0; y < ny; y++) { const f = smooth3((yb - y) / (0.3 * d)); for (let x = 0; x < nx; x++) G[y * nx + x] *= f; }   // fades out toward the nose, like the hand-made one
     return G; })());
   if (!M) return H;
-  for (let k = 0; k < N; k++) if (H[k] > 0 && M[k] > 0) O[k] = H[k] + 0.2 * amt * M[k];
+  const Hs = gauss(H, nx, ny, 3);   // on the stripe the fur is calmer (white fur shows less), as on the hand-made one
+  for (let k = 0; k < N; k++) if (H[k] > 0 && M[k] > 0) O[k] = H[k] + M[k] * (0.7 * (Hs[k] - H[k]) + 0.28 * amt);
   return O;
 }
 function otsu(vals) { let lo = Infinity, hi = -Infinity; for (const v of vals) { if (v < lo) lo = v; if (v > hi) hi = v; } const B = 64, hist = new Float64Array(B), w = (hi - lo) || 1;
