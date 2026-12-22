@@ -336,27 +336,17 @@ function stripeLines(H, b, amt) {   // the blaze (a light stripe up the face, li
   for (let k = 0; k < N; k++) if (H[k] > 0 && M[k] > 0) O[k] = H[k] + M[k] * (0.7 * (Hs[k] - H[k]) + 0.28 * amt);
   return O;
 }
-function otsu(vals) { let lo = Infinity, hi = -Infinity; for (const v of vals) { if (v < lo) lo = v; if (v > hi) hi = v; } const B = 64, hist = new Float64Array(B), w = (hi - lo) || 1;
-  for (const v of vals) hist[Math.min(B - 1, Math.floor((v - lo) / w * B))]++; let tot = vals.length, sum = 0; for (let i = 0; i < B; i++) sum += i * hist[i];
-  let wB = 0, sB = 0, best = -1, th = B / 2; for (let i = 0; i < B; i++) { wB += hist[i]; if (!wB) continue; const wF = tot - wB; if (!wF) break; sB += i * hist[i]; const v = wB * wF * (sB / wB - (sum - sB) / wF) ** 2; if (v > best) { best = v; th = i; } }
-  return lo + (th + 1) / B * w; }
-// the nose leather: the dark patch below the eyes, given a fine pebbled skin like a real dog's nose
+// the nose leather: the pad round and above the two nostrils, given a fine pebbled skin like a real dog's nose
 function noseSkin(H, b, amt) {
   const nx = NX, ny = NY, N = nx * ny, e = b.e; if (!e || !b.grey) return H;
   const d = eyeGap(e), mx = (e.L.x + e.R.x) / 2, my = (e.L.y + e.R.y) / 2;
-  const M = b.nose || (b.nose = (() => {
-    const g = gauss(b.grey, nx, ny, 1.5), x0 = Math.max(1, Math.round(mx - 0.4 * d)), x1 = Math.min(nx - 2, Math.round(mx + 0.4 * d)), y0 = Math.max(1, Math.round(my + 0.3 * d)), y1 = Math.min(ny - 2, Math.round(my + 1.2 * d));
-    let mn = 9, sx = 0, sy = 0; const vals = [];
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const v = g[y * nx + x]; vals.push(v); if (v < mn) { mn = v; sx = x; sy = y; } }
-    if (vals.length < 100) return null; const t = otsu(vals), M0 = new Float64Array(N), st = [sy * nx + sx]; M0[st[0]] = 1;
-    while (st.length) { const k = st.pop(), x = k % nx, y = (k - x) / nx; for (const q of [k - 1, k + 1, k - nx, k + nx]) { const qx = q % nx, qy = (q - qx) / nx;
-      if (qx < x0 || qx > x1 || qy < y0 || qy > y1 || M0[q] || g[q] > t || ((qx - mx) / (0.3 * d)) ** 2 + ((qy - sy + 0.05 * d) / (0.2 * d)) ** 2 > 1) continue; M0[q] = 1; st.push(q); } }
-    let n = 0; for (let k = 0; k < N; k++) n += M0[k]; if (n < 0.02 * d * d) return null;
-    const Mg = gauss(M0, nx, ny, 5); for (let k = 0; k < N; k++) { const x = k % nx, y = (k - x) / nx, el = ((x - mx) / (0.3 * d)) ** 2 + ((y - sy + 0.05 * d) / (0.2 * d)) ** 2; Mg[k] = smooth3((Mg[k] - 0.25) / 0.3) * smooth3((1 - el) / 0.3); } return Mg; })());
-  if (!M) return H;
+  if (b.hr && !b.noseH) { let n = [0, 0, 0, 0, 0, 0]; for (let k = 0; k < N; k++) { if (b.hr[k] < 0.3) continue; const x = k % nx, y = (k - x) / nx; if (y < my + 0.3 * d || y > my + 1.5 * d || Math.abs(x - mx) > 0.6 * d) continue; const i = x < mx ? 0 : 3; n[i] += 1; n[i + 1] += x; n[i + 2] += y; }   // the nose from its two nostrils: the pad round and above them
+    b.noseH = 1; b.nose = null; if (n[0] > 4 && n[3] > 4) { const lx = n[1] / n[0], ly = n[2] / n[0], rx = n[4] / n[3], ry = n[5] / n[3], sp = Math.hypot(rx - lx, ry - ly), cx = (lx + rx) / 2, cy = (ly + ry) / 2 - 0.25 * sp, M2 = new Float64Array(N), hb = gauss(b.hr, nx, ny, 3);
+      for (let k = 0; k < N; k++) { const x = k % nx, y = (k - x) / nx, el = ((x - cx) / (0.95 * sp)) ** 2 + ((y - cy) / (0.72 * sp)) ** 2; M2[k] = smooth3((1 - el) / 0.35) * (1 - smooth3((hb[k] - 0.04) / 0.2)); } b.nose = M2; } }   // not on the nostrils' rims: they stay smooth and round
+  const M = b.nose; if (!M) return H;   // only a nose found from its two nostrils gets pebbles (a guess put them on a cat's cheek)
   const P0 = new Float64Array(N); for (let k = 0; k < N; k++) { let h = (k * 2654435761) >>> 0; h ^= h >>> 15; h = Math.imul(h, 2246822519) >>> 0; h ^= h >>> 13; P0[k] = (h & 1023) / 1023 - 0.5; }
   const a = gauss(P0, nx, ny, 1.4), c = gauss(P0, nx, ny, 3.5); let sd = 0; for (let k = 0; k < N; k++) { a[k] -= c[k]; sd += a[k] * a[k]; } sd = Math.sqrt(sd / N) || 1;
-  const O = Float64Array.from(H); for (let k = 0; k < N; k++) if (M[k] > 0.01 && H[k] > 0.05) O[k] = Math.max(0.02, H[k] + 0.035 * amt * M[k] * Math.max(-1.5, Math.min(1.5, a[k] / sd)));
+  const O = Float64Array.from(H); for (let k = 0; k < N; k++) if (M[k] > 0.01 && H[k] > 0.05) O[k] = Math.max(0.02, H[k] + 0.014 * amt * M[k] * Math.max(-1.5, Math.min(1.5, a[k] / sd)));
   return O;
 }
 // an almond round the eye (pointed corners, wider than tall): 1 on its edge, less inside. R: its half height
@@ -606,14 +596,14 @@ async function prepare(rgba, cw, ch, e, run, o = {}) {
   out.fine = fineOf(out); return out;
 }
 // fast part, again on every slider move. f: { lines, edges, marks, pupils } 0..1 each, edge: 'border' or 'plain'
-const LOOK = { person: { smooth: 0.3, lines: 0.5, edges: 0.15, marks: 0, pupils: 1, fur: 0.15, comb: 0, depth: 0.3, crisp: 1, safe: 0.5 }, pet: { smooth: 0.85, lines: 0.6, edges: 0.5, marks: 0, pupils: 1, fur: 0.3, comb: 0.7, depth: 1.2, crisp: 1, outline: 1, stripe: 1, nose: 0, flat: 0.85, safe: 0.5 } };
+const LOOK = { person: { smooth: 0.3, lines: 0.5, edges: 0.15, marks: 0, pupils: 1, fur: 0.15, comb: 0, depth: 0.3, crisp: 1, safe: 0.5 }, pet: { smooth: 0.85, lines: 0.6, edges: 0.5, marks: 0, pupils: 1, fur: 0.3, comb: 0.7, depth: 1.2, crisp: 1, outline: 1, stripe: 1, nose: 1, flat: 0.85, safe: 0.5 } };
 // steep edges (jaw, ears, head outline) smoothed along their own run, not across: no saw-tooth on the outline, the step stays crisp
-function alongEdges(H, nx, ny, amt, L = 5) {
+function alongEdges(H, nx, ny, amt, L = 5, skip = null) {
   const N = nx * ny, g = gauss(H, nx, ny, 1.2), jxx = new Float64Array(N), jyy = new Float64Array(N), jxy = new Float64Array(N), mg = new Float64Array(N);
   for (let y = 1; y < ny - 1; y++) for (let x = 1; x < nx - 1; x++) { const k = y * nx + x, gx = (g[k + 1] - g[k - 1]) / 2, gy = (g[k + nx] - g[k - nx]) / 2; jxx[k] = gx * gx; jyy[k] = gy * gy; jxy[k] = gx * gy; mg[k] = Math.hypot(gx, gy); }
   const Sxx = gauss(jxx, nx, ny, 3), Syy = gauss(jyy, nx, ny, 3), Sxy = gauss(jxy, nx, ny, 3), M = gauss(mg, nx, ny, 2), O = Float64Array.from(H);
   const at = (x, y) => { const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0, k = y0 * nx + x0; return (1 - fy) * ((1 - fx) * H[k] + fx * H[k + 1]) + fy * ((1 - fx) * H[k + nx] + fx * H[k + nx + 1]); };
-  for (let y = L + 1; y < ny - L - 2; y++) for (let x = L + 1; x < nx - L - 2; x++) { const k = y * nx + x, w = amt * smooth3((M[k] - 0.012) / 0.02); if (w <= 0.01 || !(H[k] > 0)) continue;
+  for (let y = L + 1; y < ny - L - 2; y++) for (let x = L + 1; x < nx - L - 2; x++) { const k = y * nx + x, w = amt * smooth3((M[k] - 0.012) / 0.02) * (skip ? 1 - skip[k] : 1); if (w <= 0.01 || !(H[k] > 0)) continue;
     const th = 0.5 * Math.atan2(2 * Sxy[k], Sxx[k] - Syy[k]) + Math.PI / 2, cx = Math.cos(th), cy = Math.sin(th); let s = 0, sw = 0;
     for (let t = -L; t <= L; t++) { const wt = 1 - Math.abs(t) / (L + 1); s += wt * at(x + t * cx, y + t * cy); sw += wt; }
     O[k] = H[k] + w * (s / sw - H[k]); }
@@ -634,7 +624,7 @@ function features(b, f = {}) {
     if (po.hand && !(p.found[0].tall > 1.25)) p = pupils(H, b.grey, b.e, { ...po, rfix: (p.found[0].r + p.found[1].r) / 2 });   // both eyes the same size
     H = p.H; found = p.found; LFt = p.LF; for (let k = 0; k < N; k++) H[k] -= LFt[k]; }   // the eye's soft lift goes back on after the outline and background steps, so they don't stripe it
   if (F.stripe > 0) H = stripeLines(H, b, F.stripe);
-  if (F.nose > 0) H = noseSkin(H, b, F.nose);
+  if (F.nose > 0) noseSkin(H, b, 0);   // finds the nose now; its pebbles go on last, past the top bend (which flattened them on the nose tip)
   if (F.outline > 0 && b.D) { const sl = silhouette(b), e = b.e, d = e ? eyeGap(e) : 0, cx = e ? (e.L.x + e.R.x) / 2 : 0, cy = e ? (e.L.y + e.R.y) / 2 : 0;
     for (let k = 0; k < N; k++) { const x = k % NX, y = (k - x) / NX, near = e ? smooth3((1.6 - Math.hypot((x - cx) / 1.3, y - cy) / d) / 0.45) : 1, s = 1 - (1 - sl[k]) * near;   // only the head's own edge: far off (body, table, chair) no step
       H[k] = H[k] * (1 - 0.3 * F.outline * (1 - s)) + 0.22 * F.outline * s; } }   // the whole head and ears stand up as one shape; behind it sinks
@@ -661,7 +651,8 @@ function features(b, f = {}) {
   const kn = 0.82 * TOP, kw = TOP - kn;   // what rises past the top bends over softly (a hard cut left flat patches)
   for (let k = 0; k < N; k++) if (H[k] > kn) H[k] = kn + kw * Math.tanh((H[k] - kn) / kw);
   H = slopeFix(H, nx, ny, 55, 30);
-  if (F.crisp > 0) H = alongEdges(H, nx, ny, F.crisp);
+  if (F.crisp > 0) H = alongEdges(H, nx, ny, F.crisp, 5, F.nose > 0 && b.nose ? b.nose : null);   // the nose's pebbles stay
+  if (F.nose > 0) H = noseSkin(H, b, F.nose);
   if (found && b.pet) for (const f of found) { const R = Math.ceil(1.9 * f.r + 4), x0 = Math.max(1, Math.floor(f.x - R)), x1 = Math.min(nx - 2, Math.ceil(f.x + R)), y0 = Math.max(1, Math.floor(f.y - R)), y1 = Math.min(ny - 2, Math.ceil(f.y + R)), W = x1 - x0 + 1;   // after the slope limit: soften the creases it leaves round the eye, so the rim isn't stepped
     for (let pass = 0; pass < 1; pass++) { const T = new Float64Array(W * (y1 - y0 + 1));
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const q = y * nx + x; let sm = 0, sw = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const q2 = q + j * nx + i; if (!(H[q2] > 0)) continue; const wt = (2 - Math.abs(i)) * (2 - Math.abs(j)); sm += wt * H[q2]; sw += wt; } T[(y - y0) * W + x - x0] = sw ? sm / sw : H[q]; }
