@@ -448,7 +448,7 @@ function linesZone(b) {
   if (b.zone) return b.zone; const N = NX * NY, Z = new Float64Array(N).fill(1); if (!b.e || !b.pet) return (b.zone = Z);
   const d = eyeGap(b.e), mx = (b.e.L.x + b.e.R.x) / 2, my = (b.e.L.y + b.e.R.y) / 2;
   for (let k = 0; k < N; k++) { const x = k % NX, y = (k / NX) | 0, q = Math.hypot((x - mx) / (0.75 * d), (y - my - 0.95 * d) / (0.95 * d));
-    Z[k] = 0.35 + 0.65 * smooth3((1.15 - q) / 0.3); }
+    Z[k] = (0.35 + 0.65 * smooth3((1.15 - q) / 0.3)) * (1 - 0.75 * smooth3((y - my - 1.25 * d) / (0.3 * d))); }   // below the mouth: calm, so the chin reads as one clean lip
   return (b.zone = Z);
 }
 // dark holes near the nose (nostrils), a bowl for each, sized from the eye gap
@@ -529,7 +529,7 @@ function features(b, f = {}) {
   const nx = NX, ny = NY, N = nx * ny, F = Object.assign({}, b.pet ? LOOK.pet : LOOK.person, f); let H = Float64Array.from(b.H), found = null;
   if (b.Hs && F.smooth > 0) for (let k = 0; k < N; k++) if (b.H[k] > 0) H[k] = Math.max(0, H[k] + F.smooth * (b.Hs[k] - H[k]));
   const calm = b.Hs ? Float64Array.from(b.Hs) : Float64Array.from(H);
-  const zone = linesZone(b), ln = cleanLines(b); for (let k = 0; k < N; k++) if (b.H[k] > 0.05) H[k] = Math.max(0.02, H[k] - 0.28 * F.lines * ln[k] * zone[k] - (b.holes ? (b.pet ? 1.0 : 0.45) * F.lines * b.holes[k] : 0) + 0.3 * F.edges * b.edges[k]);
+  const zone = linesZone(b), ln = cleanLines(b); for (let k = 0; k < N; k++) if (b.H[k] > 0.05) H[k] = Math.max(0.02, H[k] - 0.28 * F.lines * ln[k] * zone[k] - (b.holes ? (b.pet ? 1.0 : 0.45) * F.lines * b.holes[k] : 0) + 0.3 * F.edges * b.edges[k] * zone[k]);
   if (F.fur > 0) { const fine = b.fine || (b.fine = fineOf(b)); for (let k = 0; k < N; k++) if (b.H[k] > 0.05) H[k] = Math.max(0.02, H[k] + 0.07 * F.fur * fine[k]); }
   if (F.marks > 0) H = lightPatches(H, b.grey, b.near ? Float64Array.from(b.mask, (v, k) => v * b.near[k]) : b.mask, 0.35 * F.marks, b.sat);
   if (F.pupils > 0 && b.e) { const po = b.pet ? { rmax: 0.11, pupil: 0.85, round: true, rb: 1.1, slit: true, deep: 0.45 * F.pupils, bead: 0.16 * F.pupils, glr: 0.28, ball: 0.22 * F.pupils, lid: 0.1 * F.pupils, sock: 0.08 * F.pupils, calm } : { rmax: 0.11, deep: 0.34 * F.pupils, bead: 0.1 * F.pupils, ball: 0.12 * F.pupils, lid: 0.05 * F.pupils, calm: F.pupils > 0.3 ? calm : null };
