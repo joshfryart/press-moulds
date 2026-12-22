@@ -606,7 +606,7 @@ async function prepare(rgba, cw, ch, e, run, o = {}) {
   out.fine = fineOf(out); return out;
 }
 // fast part, again on every slider move. f: { lines, edges, marks, pupils } 0..1 each, edge: 'border' or 'plain'
-const LOOK = { person: { smooth: 0.3, lines: 0.5, edges: 0.15, marks: 0, pupils: 1, fur: 0.15, comb: 0, depth: 0.3, crisp: 1, safe: 0.5 }, pet: { smooth: 0.85, lines: 0.6, edges: 0.5, marks: 0, pupils: 1, fur: 0.3, comb: 0.3, depth: 1.6, crisp: 1, outline: 1, stripe: 1, nose: 1, flat: 0.85, safe: 0.5 } };
+const LOOK = { person: { smooth: 0.3, lines: 0.5, edges: 0.15, marks: 0, pupils: 1, fur: 0.15, comb: 0, depth: 0.3, crisp: 0.5, safe: 0.5 }, pet: { smooth: 0.85, lines: 0.6, edges: 0.5, marks: 0, pupils: 1, fur: 0.3, comb: 0.3, depth: 1.6, crisp: 1, outline: 1, stripe: 1, nose: 1, flat: 0.85, safe: 0.5 } };
 // steep edges (jaw, ears, head outline) smoothed along their own run, not across: no saw-tooth on the outline, the step stays crisp
 function alongEdges(H, nx, ny, amt, L = 5, skip = null) {
   const N = nx * ny, g = gauss(H, nx, ny, 1.2), jxx = new Float64Array(N), jyy = new Float64Array(N), jxy = new Float64Array(N), mg = new Float64Array(N);
