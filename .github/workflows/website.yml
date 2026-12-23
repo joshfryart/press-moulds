@@ -38,11 +38,14 @@ jobs:
           mkdir -p /tmp/pw && cd /tmp/pw && npm init -y > /dev/null && npm i -s playwright@1.63.0
           npx playwright install --with-deps ${{ matrix.engine }} > /dev/null
           cp "$GITHUB_WORKSPACE/website/test.mjs" . && node test.mjs /tmp/site /tmp/shots ${{ matrix.engine }} ${{ matrix.size }}
+      - name: Screens as text, so they can be read from the log
+        if: always()
+        run: for f in /tmp/shots/*.jpg; do echo "SHOT $(basename $f)"; base64 -w 3000 $f; echo ENDSHOT; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: website-${{ matrix.engine }}-${{ matrix.size }}
-          path: /tmp/shots/*.png
+          path: /tmp/shots/*.jpg
           if-no-files-found: ignore
 
   deploy:

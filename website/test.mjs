@@ -8,12 +8,12 @@ const serve = port => new Promise(ok => { const s = http.createServer((q, r) => 
   const file = path.join(site, f); if (!file.startsWith(site) || !fs.existsSync(file)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': MIME[file.split('.').pop()] || 'application/octet-stream' }); fs.createReadStream(file).pipe(r); }); s.listen(port, '127.0.0.1', () => ok(s)); });
 let server = await serve(8123); const url = 'http://localhost:8123/press-moulds/';
 const errs = [], must = (ok, what) => { console.log(ok ? 'ok  ' : 'FAIL', what); if (!ok) errs.push(what); };
-const b = await pw[engine].launch(engine === 'chromium' ? { args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] } : {});
+const b = await pw[engine].launch(engine === 'chromium' ? { args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] } : engine === 'firefox' ? { firefoxUserPrefs: { 'webgl.force-enabled': true, 'webgl.disabled': false } } : {});
 const view = size === 'phone' ? { viewport: { width: 390, height: 760 }, deviceScaleFactor: 2, ...(engine === 'firefox' ? {} : { isMobile: true, hasTouch: true }) } : { viewport: { width: 1280, height: 800 } };
 const ctx = await b.newContext({ acceptDownloads: true, colorScheme: 'light', ...view }); ctx.setDefaultTimeout(60000);
 let p = await ctx.newPage(), quiet = false;
 const listen = q => { q.on('pageerror', e => errs.push('page error: ' + e.message)); q.on('console', m => { if (m.type() === 'error' && !quiet) errs.push('console: ' + m.text()); }); }; listen(p);
-const snap = async n => { await p.waitForTimeout(900); await p.screenshot({ path: `${out}/${engine}-${size}-${n}.png` });
+const snap = async n => { await p.waitForTimeout(900); await p.screenshot({ path: `${out}/${engine}-${size}-${n}.jpg`, type: 'jpeg', quality: 80 });
   const wide = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (wide > 0) errs.push(`${n}: page is ${wide}px too wide`); };
 const up = () => p.waitForFunction(() => document.querySelector('#busy')?.style.display === 'none' && window.MouldUI?.ready(), null, { timeout: 180000 });
 const db = () => p.evaluate(() => JSON.parse(localStorage.getItem('mould.db')));
@@ -21,7 +21,7 @@ const nav = async n => { await p.click(`#nav button[data-nav="${n}"]`); await p.
 const show = async s => { await p.evaluate(x => window.MouldNav.reveal(x), s); await p.waitForTimeout(400); };
 const grab = async (act, name) => { const w = p.waitForEvent('download', { timeout: 300000 }); await act(); const d = await w, f = `${out}/${engine}-${size}-${name || d.suggestedFilename()}`; await d.saveAs(f); return { name: d.suggestedFilename(), file: f, size: fs.statSync(f).size }; };
 const names = f => execFileSync('python3', ['-c', 'import sys,zipfile;z=zipfile.ZipFile(sys.argv[1]);assert z.testzip() is None;print("\\n".join(z.namelist()))', f]).toString().trim().split('\n');
-const step = async (what, fn) => { console.log('--', what); try { await fn(); } catch (e) { errs.push(what + ': ' + String(e.message).split('\n')[0]); console.log('FAIL', what, e.message.slice(0, 400)); await p.screenshot({ path: `${out}/${engine}-${size}-FAIL-${what.replace(/\W+/g, '-')}.png` }).catch(() => {}); } };
+const step = async (what, fn) => { console.log('--', what); try { await fn(); } catch (e) { errs.push(what + ': ' + String(e.message).split('\n')[0]); console.log('FAIL', what, e.message.slice(0, 400)); await p.screenshot({ path: `${out}/${engine}-${size}-FAIL-${what.replace(/\W+/g, '-')}.jpg`, type: 'jpeg' }).catch(() => {}); } };
 
 await step('open', async () => { await p.goto(url); await up(); must(await p.evaluate(() => document.body.dataset.page) === 'bench', 'opens on the Bench'); await snap('1-bench'); });
 await step('design', async () => {
