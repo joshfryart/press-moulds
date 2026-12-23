@@ -1,7 +1,7 @@
 """Website version of Mould Maker: the app's own page, built from mould-app/mould-src, plus web.js.
 Usage: python3 website/build.py OUTDIR
 Each swap below must be found in the page, or the build stops: then the app's source changed and the swap needs a look."""
-import pathlib, shutil, subprocess, sys, tempfile
+import hashlib, pathlib, re, shutil, subprocess, sys, tempfile, urllib.request
 here = pathlib.Path(__file__).resolve().parent; src = here.parent / 'mould-app' / 'mould-src'; out = pathlib.Path(sys.argv[1])
 out.mkdir(parents=True, exist_ok=True)
 with tempfile.TemporaryDirectory() as t:
@@ -37,6 +37,28 @@ swap("this phone cannot keep photos", "this browser cannot keep photos")
 swap("could not be saved on the phone", "could not be saved in this browser")
 swap("Close and reopen the app.", "Reload the page.")
 
+# no maker's name, town, logo or repo on the public site
+swap("i.src = window.CARD_LOGO; });", "res(null); });")
+html, n = re.subn(r'<script>window\.CARD_LOGO = "[^"]*";</script>\n', '', html); assert n == 1
+html, n = re.subn(r'(?ms)^const LOGO = \[\[.*?(?=^const LOGO_W)', 'const LOGO = [];\n', html); assert n == 1
+html, n = re.subn(r"(?ms)^  toggle\(host, 'inc_stamp'.*?^  \}\n", '', html); assert n == 1
+swap("- Logo: while the pendant is still in the mould, press the logo stamp into the middle of the back.\n", "")
+swap("if (S.inc_stamp) { step(", "if (false) { step(")
+swap("drawSpaced(ctx, 'JoshFry.art', cx, ft.brand, 0.02);", "")
+swap("drawSpaced(ctx, 'HANDMADE IN', cx, ft.l1, 0.14); drawSpaced(ctx, 'GRAND BAY-WESTFIELD, NB', cx, ft.l2, 0.14);", "drawSpaced(ctx, 'HANDMADE', cx, ft.l1, 0.14);")
+swap("// footer: logo, JoshFry.art, HANDMADE IN / GRAND BAY-WESTFIELD, NB.", "// footer: HANDMADE.")
+swap("the JoshFry.art mark at the bottom", "HANDMADE at the bottom")
+swap("JoshFry.art on the bottom", "HANDMADE on the bottom")
+swap("repo: 'joshfryart/press-moulds'", "repo: ''")
+# the portrait tool's files are served by the site itself, checked against the page's own checksums
+base = re.search(r"const BASE = '(https://raw\.githubusercontent\.com/[\w/-]+/([0-9a-f]{40})/)';", html); tool = f'portrait-tool-{base[2][:8]}'
+swap(base[0], f"const BASE = new URL('{tool}/', location.href).href;")
+(out / tool).mkdir(exist_ok=True)
+for name, sha in re.findall(r"\{ name: '([\w.-]+)', sha: '([0-9a-f]{64})'", html):
+    f = out / tool / name
+    if not f.exists(): f.write_bytes(urllib.request.urlopen(base[1] + name, timeout=120).read())
+    if hashlib.sha256(f.read_bytes()).hexdigest() != sha: f.unlink(); sys.exit('Checksum wrong: ' + name)
+
 desc = 'Turn a formula, drawing or photo into a clay pendant press mould to 3D print.'
 head = f'''<meta name="description" content="{desc}">
 <meta name="theme-color" content="#F3EEE5" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0F1813" media="(prefers-color-scheme: dark)">
@@ -50,4 +72,8 @@ html = html.replace('</head>', head)
 for f in ('sw.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'): shutil.copy(here / f, out / f)
 lic = [('Inter font', src / 'fonts/OFL-Inter.txt'), ('STIX Two Text font', src / 'fonts/OFL-STIXTwoText.txt'), ('Manifold 3D', src / 'vendor/LICENSE'), ('ONNX Runtime', src / 'vendor/LICENSE-onnxruntime')]
 (out / 'licences.txt').write_text('\n\n'.join(f'===== {n} =====\n{p.read_text()}' for n, p in lic))
+for f in out.rglob('*'):
+    if f.is_file():
+        found = re.search(rb'(?i)josh ?fry|joshua|grand bay|westfield', f.read_bytes())
+        if found: sys.exit(f'{f.name} still has {found[0].decode()}')
 print('site:', out, len(html))

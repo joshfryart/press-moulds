@@ -2,7 +2,7 @@
    The portrait tool (38 MB, pinned to one commit, so it never changes) is downloaded once. */
 const SITE = 'mould-site', TOOL = 'mould-portrait-tool';
 const FILES = ['./', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
-const PINNED = /^https:\/\/raw\.githubusercontent\.com\/joshfryart\/press-moulds\/[0-9a-f]{40}\//;
+const PINNED = /\/portrait-tool-[0-9a-f]{8}\//;
 self.addEventListener('install', e => { e.waitUntil(caches.open(SITE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {
