@@ -84,9 +84,10 @@
 
   // hundreds of tiny loose bits mean grain finer than the sampling can follow: it draws as speckle and grabs the clay
   function speck(ls) {
-    if (!ls || ls.length <= 60) return false; let len = 0;
+    if (!ls || ls.length <= 60) return false; let len = 0, R = 1e-9;
+    for (const l of ls) for (const q of l) R = Math.max(R, Math.abs(q[0] - ls[0][0][0]), Math.abs(q[1] - ls[0][0][1]));
     for (const l of ls) for (let i = 1; i < l.length; i++) len += Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]);
-    return len / ls.length < 0.75;
+    return len / ls.length / R < 0.13;       // R is between half and all of the picture's width
   }
   // opts: { n, grid, smp (already sampled) }
   function field(st, px, opts) {
