@@ -752,7 +752,7 @@
   function towards(st, like, ctx, I) {
     const f = ctx.far; if (!like || keyOf(like) === keyOf(st)) return []; let W = []; try { W = ways(st, like); } catch (e) {} const t0 = lerp(0.12, 0.65, f), rnd = ctx.rnd;
     return W.filter(w => w.lo <= t0 && w.hi >= Math.min(t0, 0.5)).map(w => [w, rnd() ** (1 / w.w)]).sort((p, q) => q[1] - p[1]).slice(0, 4)
-      .map(([w]) => ({ ops: w.ops, tune: w.hi - w.lo > 0.4, at: s => clone(w.at(clamp(t0 * s, 0.03, 0.9))), note: () => ({ 'B in the middle': 'liked in the middle', 'A in the middle': 'inside a liked one', 'half A, half B': 'half a liked one', 'half B, half A': 'half a liked one', 'A with B’s flow': 'flow of a liked one' })[w.name] || 'like a liked one', why: () => long(w.name) + ', other = a liked one' }));
+      .map(([w]) => ({ ops: w.ops, tune: w.hi - w.lo > 0.4, at: s => clone(w.at(clamp(t0 * s, 0.03, 0.9))), note: () => ({ 'B in the middle': 'liked in the middle', 'A in the middle': 'inside a liked one', 'half A, half B': 'half a liked one', 'half B, half A': 'half a liked one', 'A with B’s flow': 'a liked flow' })[w.name] || 'like a liked one', why: () => long(w.name) + ', other = a liked one' }));
   }
   // n blends, from nearest a to nearest b. Nothing for a pen drawing: it has no lines or formula to join
   async function blend(a, b, ctx0, n, onKid, alive) {

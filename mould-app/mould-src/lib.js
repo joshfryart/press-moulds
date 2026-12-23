@@ -169,7 +169,8 @@ const NEW40 = [
   try { if (n) localStorage.setItem(KEY, JSON.stringify(DB)); localStorage.setItem('mould.seed4', '1'); } catch (e) {}
 })();
 const save = () => {
-  try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { UI.toast('Could not save: ' + e.message); }
+  const put = () => localStorage.setItem(KEY, JSON.stringify(DB));
+  try { put(); } catch (e) { try { localStorage.removeItem('mould.evo'); put(); } catch (e2) { UI.toast('Could not save: ' + e2.message); } }      // full: the Evolve trail makes room for moulds
   autoSoon();
 };
 

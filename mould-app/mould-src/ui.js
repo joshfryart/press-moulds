@@ -48,7 +48,7 @@ const earOk = n => { const e = (P5.earShapes() || []).find(x => x.name === n); r
 const isEar = st => !!st && st.ptype === 'ear6' && earOk(st.ear);
 function settle() { if (!isEar(S)) { S.ptype = 'pendant'; if (!earOk(S.ear)) S.ear = 'Arch'; } S.shape = 'V6'; if (!['band', 'full'].includes(S.top)) S.top = 'band'; }
 settle();
-const persist = () => { try { localStorage.setItem('mould.v5b', JSON.stringify(S)); } catch (e) {} };
+const persist = () => { const put = () => localStorage.setItem('mould.v5b', JSON.stringify(S)); try { put(); } catch (e) { try { localStorage.removeItem('mould.evo'); put(); } catch (e2) {} } };
 let spec = null, last = null, ready = false;
 const viewer = new GLV.Viewer($('#cv'));
 
@@ -910,7 +910,7 @@ window.MouldUI = {
   },
   useArt: (art, o) => {               // a pen studio drawing becomes the design; undo brings the old one back
     commit();
-    Object.assign(S, { art, baked: null, layers: [], mix_zoom: 100, rotate_deg: 0, off_x: 0, off_y: 0, mirror: false, style: 'raised', ptype: art.on.ptype, amp_mm: o.amp });
+    Object.assign(S, { art, baked: null, layers: [], moves: [], mix_zoom: 100, rotate_deg: 0, off_x: 0, off_y: 0, mirror: false, style: 'raised', ptype: art.on.ptype, amp_mm: o.amp });
     if (art.on.ptype === 'ear6') S.ear = art.on.ear; else S.top = art.on.top;
     layerSel = 0; padFinal = false; settle(); if (!spec) { S.text = DEF.text; $('#eq').value = S.text; }
     if (last && last.b) P5.free(last.b.face); last = null;

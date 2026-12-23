@@ -28,7 +28,7 @@ function lift(list, blobs) {      // big fixed line sets (baked, traced) are sto
   });
 }
 let full = false; const heartStr = L => { const blobs = {}, liked = lift(L, blobs); return JSON.stringify({ liked, blobs }); };
-function pack() { const blobs = {}, nodes = {}; for (const n of lift(Object.values(D.nodes), blobs)) nodes[n.id] = n; const s = JSON.stringify(Object.assign({}, D, { nodes, liked: [], blobs })), sets = Object.keys(blobs).length, big = sets ? JSON.stringify(blobs).length : 0; full = s.length - big > MAXB || (sets > 1 && big > 1.5e6); return s; }
+function pack() { const blobs = {}, nodes = {}; for (const n of lift(Object.values(D.nodes), blobs)) nodes[n.id] = n; const s = JSON.stringify(Object.assign({}, D, { nodes, liked: [], blobs })), sets = Object.keys(blobs).length, big = sets ? JSON.stringify(blobs).length : 0; full = s.length - big > MAXB || (sets > 1 && big > 6e5); return s; }
 function store() { clearTimeout(saveT); saveT = setTimeout(storeNow, 250); }
 function storeNow() {
   clearTimeout(saveT); let ok = true;
