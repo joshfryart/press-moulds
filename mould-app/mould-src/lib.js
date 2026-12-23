@@ -28,7 +28,7 @@ function load() {
   for (const k of LISTS) if (!Array.isArray(db[k])) db[k] = [];
   return db;
 }
-const LISTS = ['moulds', 'groups', 'sales', 'parts', 'presses', 'prints'];
+const LISTS = ['moulds', 'groups', 'sales', 'parts', 'presses', 'prints', 'rollers'];
 function newMould(name, group, state) {
   const t = Date.now();
   return { id: uid(), name: name || 'Mould', group: group || NOGROUP, text: (state && state.text) || '', state: state || {},
@@ -170,8 +170,8 @@ const NEW40 = [
 })();
 const save = () => {
   const put = () => localStorage.setItem(KEY, JSON.stringify(DB));
-  try { put(); } catch (e) { try { localStorage.removeItem('mould.evo'); put(); } catch (e2) { UI.toast('Could not save: ' + e2.message); } }      // full: the Evolve trail makes room for moulds
-  autoSoon();
+  let ok = true; try { put(); } catch (e) { try { localStorage.removeItem('mould.evo'); put(); } catch (e2) { ok = false; UI.toast('Could not save: ' + e2.message); } }      // full: the Evolve trail makes room for moulds
+  autoSoon(); return ok;
 };
 
 // ---------- photos: one picture per mould, kept in IndexedDB (localStorage is too small for pictures)
@@ -295,6 +295,19 @@ function renderLibSave() {
       const st = UI.state(), m = newMould(n, grp.value.trim() || NOGROUP, st); measure(m);
       DB.moulds.unshift(m); DB.cur = m.id; save(); UI.setName(n); renderAll(); UI.toast('Kept ' + n);
     } }, cur ? 'Save as a new mould' : 'Save as a mould')));
+}
+// a design kept straight from the Evolve screen, without opening it. The lists are drawn again when Evolve closes
+function keepNew(st, name, group) {
+  const now = UI.state(), names = new Set(DB.moulds.map(m => m.name.toLowerCase())); let n = name; for (let i = 2; names.has(n.toLowerCase()); i++) n = name + ' ' + i;
+  const m = newMould(n, group, Object.assign(now, { art: null }, st)), had = DB.groups.includes(group), was = UI.state(); m.evo = true;
+  if (['ptype', 'ear', 'top'].every(k => was[k] === m.state[k])) measure(m);      // same blank and thickness as the open design, so close to the same clay and resin
+  DB.moulds.unshift(m); if (!had) DB.groups.push(group);
+  if (save()) return m;
+  DB.moulds = DB.moulds.filter(q => q !== m); if (!had) DB.groups = DB.groups.filter(g => g !== group); return null;
+}
+function dropNew(m) {      // taken back, but only while nothing was added to it
+  if (m.stock || m.inserts || m.notes || m.updated !== m.created || PH.get(m.id) || m.id === DB.cur || JSON.stringify([DB.sales, DB.prints]).includes(m.id)) return false;
+  DB.moulds = DB.moulds.filter(q => q !== m); save(); return true;
 }
 function measure(m) {                  // resin and clay of the open design, kept with the mould for the print log and costs
   const x = UI.measure && UI.measure(); if (x) { m.ml = Math.round(x.ml * 100) / 100; m.clay_g = Math.round(x.clay_g * 100) / 100; m.size = x.size.map(v => Math.round(v * 10) / 10); m.clay = x.clay; }
@@ -613,7 +626,7 @@ function renderAll() {
   for (const f of hooks) { try { f(); } catch (e) { console.error(e); } }
 }
 $('#libFind').addEventListener('input', renderList);
-window.MouldLib = { autoSoon, db: () => DB, save, renderAll, renderLibSave, showMould, hooks, photos: PH, askPhoto, thumb, measure,
+window.MouldLib = { autoSoon, db: () => DB, save, renderAll, renderLibSave, showMould, hooks, photos: PH, askPhoto, thumb, measure, keepNew, dropNew,
   kit: { h, chip, twoTap, stepper, field, byId, today, uid, money, groups, NOGROUP, WHERE } };
 renderAll();
 PH.ready.then(() => { renderAll(); if (!localStorage.getItem('mould.autolast') || localStorage.getItem('mould.autolast').slice(0, 10) !== new Date().toISOString().slice(0, 10)) autoSoon(); });

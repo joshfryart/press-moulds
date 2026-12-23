@@ -844,6 +844,6 @@ function checks(hm, fopt, mo, md) {
   return rows;
 }
 
-G.MouldCore = { parse, sample, form, mould, mouldMesh, gridSolid, boxMesh, stl, svg, clay, checks, meshVolume, edgeCheck, fitLines,
+G.MouldCore = { edt2, parse, sample, form, mould, mouldMesh, gridSolid, boxMesh, stl, svg, clay, checks, meshVolume, edgeCheck, fitLines,
   EqError, DEF_FORM, DEF_MOULD, AXES };
 })(typeof window !== 'undefined' ? window : globalThis);

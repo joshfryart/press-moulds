@@ -86,7 +86,7 @@ function open() {
   D.src = keyOf(now); store();
   build(); setMode(D.mode === 'blend' || !el ? 'grow' : D.mode);
 }
-function close() { if (!R) return; settle(); run++; stopDrift(); storeNow(); R.remove(); R = null; document.body.classList.remove('xopen'); }
+function close() { if (!R) return; settle(); run++; stopDrift(); storeNow(); R.remove(); R = null; document.body.classList.remove('xopen'); if (fresh1) { fresh1 = false; LIB().renderAll(); } }
 function build() {
   if (R) R.remove(); el = {};
   R = h('div', { class: 'xp', id: 'explore' },
@@ -121,7 +121,7 @@ function settle() {      // makes it a step, so nothing you saw and used is lost
 function info(txt) {
   const st = shown(), on = liked(st), h0 = !(mp && !mp.sel) && !(D.mode === 'grow' && sets[atSet] && sets[atSet].fresh) && hard(st);
   el.info.classList.toggle('nosel', !!(mp && !mp.sel));
-  el.info.replaceChildren(h('span', { class: 'xnote' }, txt, h0 && !(mp && !mp.sel) && !(D.mode === 'blend' && !tn) ? h('button', { class: 'xhard', id: 'xEasier', onclick: easier }, 'Fine lines, may stick. Make it easier') : null), h('button', { class: 'xheart' + (on ? ' on' : ''), id: 'xHeart', 'aria-label': on ? 'Remove heart' : 'Heart this one', onclick: () => { heart(shown(), mp && mp.sel ? mp.sel.name.toLowerCase() : tn && tn.dirty ? tn.name : cur().note); info(txt); trail(); if (mp) mp.dirty = true; } }, icon('heart')));
+  el.info.replaceChildren(h('span', { class: 'xnote' }, txt, h0 && !(mp && !mp.sel) && !(D.mode === 'blend' && !tn) ? h('button', { class: 'xhard', id: 'xEasier', onclick: easier }, 'Fine lines, may stick. Make it easier') : null), h('button', { class: 'xheart' + (on ? ' on' : ''), id: 'xHeart', 'aria-label': on ? 'Remove heart' : 'Heart this one', onclick: () => { heart(shown(), mp && mp.sel ? mp.sel.name.toLowerCase() : tn && tn.dirty ? tn.name : cur().note); info(txt); trail(); if (mp) mp.dirty = true; } }, icon('heart')), D.mode === 'grow' || D.mode === 'blend' && !tn ? '' : saveBtn('xsave', shown, famNow, true));
 }
 async function easier() {      // a close relative with thicker, wider spaced lines
   settle(); const from = D.cur, st = cur().st, c = ctx(0.3); c.keep = ['form', 'sym', 'flow', 'line', 'outline']; c.easy = true; c.taste = null; c.liked = []; c.last = null; const me = ++run; let best = null, bs = -1; const p0 = judge.pic(st), pr = p0 ? judge.press(p0) : { score: 0 };
@@ -140,6 +140,24 @@ function heart(st, note) {
   const o = liked(st); if (o) D.liked = D.liked.filter(l => l !== o); else { const nh = { id: 'h' + (++D.n).toString(36), st: take(st), note: note || '' }; if (heartStr([nh].concat(D.liked)).length > 1.3e6) { UI().toast('Hearts are full. Take a heart off an old one first'); return; } D.liked.unshift(nh); if (D.liked.length > 200) { D.liked.pop(); UI().toast('200 hearts is the most. The oldest one was let go'); } }
   head(); store(); UI().toast(o ? 'Heart removed. Tap it again to put it back' : D.steer ? 'Hearted. New shapes lean this way sometimes' : 'Hearted');
 }
+// ---------- save to Moulds from here: named by itself, in the Evolve group. Tap again to take it back out
+const LIB = () => window.MouldLib, GROUP = 'Evolve', kept = new WeakMap(); let fresh1 = false;
+function inMoulds(st) {
+  const k = keyOf(st); return LIB().db().moulds.find(m => { if (!m.evo || !m.state) return false; let q = kept.get(m); if (!q || q.at !== m.updated) kept.set(m, q = { at: m.updated, k: keyOf(m.state) }); return q.k === k; });
+}
+function saveIt(st, fam) {
+  if (!judge.pic(st)) { UI().toast('Nothing to save here yet'); return; } const m = inMoulds(st);
+  if (m) UI().toast(LIB().dropNew(m) ? 'Took ' + m.name + ' out of Moulds' : m.name + ' is already in Moulds');
+  else { const n = LIB().keepNew(take(st), EVO.nameFor(st, new Set(LIB().db().moulds.map(q => q.name.toLowerCase())), fam), GROUP); if (n) UI().toast('Saved ' + n.name + ' to Moulds, Evolve group'); }
+  fresh1 = true; marks();
+}
+const marks = () => R && R.querySelectorAll('.xsv').forEach(b => b._mark && b._mark());
+function saveBtn(cls, get, fam, words) {      // a corner button, or a chip with words
+  const b = h('button', { class: cls + ' xsv', onclick: e => { e.stopPropagation(); saveIt(get(), fam && fam()); } });
+  b._mark = () => { const on = !!inMoulds(get()); if (b._on === on) return; b._on = on; b.classList.toggle('on', on); b.setAttribute('aria-label', on ? 'Saved in Moulds. Tap to take it out' : 'Save to Moulds'); b.replaceChildren(icon(on ? 'check' : 'plus'), words ? (on ? 'Saved' : 'Save') : ''); };
+  b._mark(); return b;
+}
+const famNow = () => mp && mp.sel ? mp.sel.name : '';
 function leanUI() {      // which way the next 8 go: any way, or all a little calmer, bolder...
   if (D.mode !== 'grow' || !EVO.LEANS) { el.lean.replaceChildren(); return; } const x = el.lean.scrollLeft;
   el.lean.replaceChildren(...[{ k: '', name: 'Any way' }].concat(EVO.LEANS).map(q => h('button', { class: 'chip' + ((D.lean || '') === q.k ? ' on' : ''), 'data-lean': q.k, 'aria-pressed': (D.lean || '') === q.k, onclick: () => { D.lean = q.k === D.lean ? '' : q.k; store(); leanUI(); grow(); } }, q.name))); el.lean.scrollLeft = x;
@@ -172,7 +190,7 @@ function go(id) { if (!D.nodes[id]) return; settle(); D.cur = id; store(); setMo
 const RING = [0, 1, 2, 5, 8, 7, 6, 3];
 function tileGrid(mid) {
   const g = h('div', { class: 'xgrid' }), t = [];
-  for (let i = 0; i < 9; i++) { const b = h('button', { class: 'xtile wait' + (mid && i === 4 ? ' mid' : ''), 'data-i': i }, h('canvas', {}), h('small', {})); t.push(b); g.append(b); }
+  for (let i = 0; i < 9; i++) { const b = h('button', { class: 'xtile wait' + (mid && i === 4 ? ' mid' : ''), 'data-i': i }, h('canvas', {}), h('small', {})); t.push(b); g.append(h('div', { class: 'xcell' }, b)); }
   return { g, t };
 }
 let tiles = null;
@@ -187,7 +205,7 @@ const setKey = () => [D.far, D.keep, D.easy, D.lean].join();
 const nextSet = () => { if (atSet >= sets.length - 1) return; run++; const s = sets[atSet + 1]; if (D.nodes[s.from]) D.cur = s.from; showSet(atSet + 1); trail(); };
 const lastBtn = () => { const f = R && R.querySelector('#xNext'); if (f) f.disabled = atSet >= sets.length - 1; const b = R && R.querySelector('#xLast'); if (b) b.disabled = atSet < 1; };
 function lastSet() { if (atSet < 1) return; run++; const s = sets[atSet - 1]; if (D.nodes[s.from]) D.cur = s.from; showSet(atSet - 1); trail(); }
-function fill(t, st, note) { t.classList.remove('wait'); put(t.firstChild, st, tpx()); t.lastChild.textContent = note || ''; }
+function fill(t, st, note) { t.classList.remove('wait'); put(t.firstChild, st, tpx()); t.lastChild.textContent = note || ''; const w = t.parentNode, o = w.querySelector('.xsv'); if (o) o.remove(); w.append(saveBtn('xcorn', () => st)); }
 function mid(t) { const c = cur(); fill(t[4], c.st, 'you are here'); t[4].classList.toggle('hard', hard(c.st)); t[4].onclick = () => peek(c.st, c.note, null); info(c.note === 'start' || !c.note ? 'Tap one you like and 8 more grow from it. Hold one for a bigger look.' : cap(c.note)); }
 const cap = s => s ? s[0].toUpperCase() + s.slice(1) : '';
 function showKid(t, i, k, fresh) {
@@ -451,7 +469,7 @@ function peek(st, note, goTo, why, back) {
     const p = judge.pic(st), pr = p ? judge.press(p) : { ok: false };
     b.append(h('p', { class: 'hint' }, pr.ok ? (why && why !== note ? cap(why) + '. ' : '') + 'Looks easy to press.' : 'Has thin lines or tight gaps. It may stick or miss detail in clay.'));
     const like = act('xPeekHeart', 'heart', liked(st) ? 'Hearted' : 'Heart', () => { heart(st, note); like.replaceChildren(icon('heart'), liked(st) ? 'Hearted' : 'Heart'); like.classList.toggle('on', !!liked(st)); trail(); if (keyOf(st) === keyOf(shown())) info(cap(cur().note)); }, liked(st));
-    b.append(h('div', { class: 'btns' }, goTo ? h('button', { class: 'big', id: 'xGo', onclick: () => { shut(); goTo(); } }, 'Go this way') : null, like, act('xPeekBlend', 'spark', 'Blend with…', () => { shut(); if (goTo) { mate = { st, note }; setMode('blend'); } else { setMode('blend'); mateSheet(); } })));
+    b.append(h('div', { class: 'btns' }, goTo ? h('button', { class: 'big', id: 'xGo', onclick: () => { shut(); goTo(); } }, 'Go this way') : null, saveBtn('chip', () => st, () => back || goTo ? '' : famNow(), true), like, act('xPeekBlend', 'spark', 'Blend with…', () => { shut(); if (goTo) { mate = { st, note }; setMode('blend'); } else { setMode('blend'); mateSheet(); } })));
   }, back);
 }
 function heartsSheet() {

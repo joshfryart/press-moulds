@@ -128,10 +128,10 @@ body:not([data-page=library]) .fab { display: none; }
 body:not([data-area=design]) #undo, body:not([data-area=design]) #redo { display: none; }
 
 /* bottom navigation */
-.nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 7; display: grid; grid-template-columns: repeat(5, 1fr); background: var(--surface-2);
+.nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 7; display: grid; grid-template-columns: repeat(6, 1fr); background: var(--surface-2);
   padding: 10px 4px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--outline-soft); }
 .nav button { border: 0; background: none; display: grid; justify-items: center; gap: 4px; font: var(--t-label); font-size: .75rem; color: var(--muted); min-height: 52px; }
-.nav button i { display: grid; place-items: center; width: 60px; height: 32px; border-radius: 999px; transition: background .2s cubic-bezier(.2,0,0,1); }
+.nav button i { display: grid; place-items: center; width: 52px; height: 32px; border-radius: 999px; transition: background .2s cubic-bezier(.2,0,0,1); }
 .nav button.on { color: var(--ink); }
 .nav button.on i { background: var(--pc); color: var(--on-pc); }
 .nav .ic { width: 22px; height: 22px; }
@@ -293,6 +293,8 @@ body.xopen .toast { bottom: auto; top: calc(6px + env(safe-area-inset-top)); tra
 .xlean { flex: none; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -10px; padding: 0 10px; } .xlean:empty { display: none; } .xlean .chip { flex: none; min-height: 40px; padding: 0 14px; }
 .xinfo { flex: none; display: flex; align-items: center; gap: 8px; min-height: 44px; } .xnote { flex: 1; font: var(--t-body); font-size: .9375rem; line-height: 1.3; }
 .xheart { width: 48px; height: 44px; border: 1px solid var(--outline); border-radius: 12px; background: var(--surface); color: var(--ink); display: grid; place-items: center; } .xheart.on { background: var(--pc); color: var(--on-pc); border-color: transparent; } .xheart.on .ic { fill: currentColor; }
+.xcell { position: relative; display: grid; min-width: 0; min-height: 0; } .xcorn { position: absolute; left: 0; top: 0; width: 44px; height: 44px; border: 0; background: none; padding: 5px 0 0 5px; display: grid; place-items: start; touch-action: manipulation; } .xcorn .xi { width: 28px; height: 28px; border-radius: 14px; place-items: center; background: var(--surface); color: var(--ink); opacity: .82; } .xcorn .ic { width: 17px; height: 17px; } .xcorn.on .xi { background: var(--accent); color: var(--on-accent); opacity: 1; }
+.xsave { flex: none; height: 44px; padding: 0 14px 0 10px; border: 1px solid var(--outline); border-radius: 12px; background: var(--surface); color: var(--ink); display: flex; align-items: center; gap: 6px; font: var(--t-label); } .xsave.on { background: var(--pc); color: var(--on-pc); border-color: transparent; } .xinfo.nosel .xsave { display: none; }
 .xfar { flex: none; } .xfar:empty { display: none; } .xfl { display: flex; justify-content: space-between; gap: 8px; font: var(--t-label); font-size: .875rem; } .xfl small { color: var(--muted); font: var(--t-small); }
 .xfar input { width: 100%; height: 36px; margin: 0; }
 .xacts { flex: none; display: flex; gap: 8px; } .xacts .chip { flex: 1; min-height: 44px; padding: 0 8px; white-space: nowrap; }
@@ -328,6 +330,7 @@ body:has(#market) .nav { display: none; }
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-design" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></symbol>
   <symbol id="i-draw" viewBox="0 0 24 24"><path d="M12 3l5 8.5-2.5 6h-5L7 11.5z"/><path d="M12 3v7"/><circle cx="12" cy="11.8" r="1.6"/><path d="M9 21h6"/></symbol>
+  <symbol id="i-roller" viewBox="0 0 24 24"><rect x="6" y="7" width="12" height="10" rx="1.5"/><path d="M2 12h4M18 12h4M9 17l3-10M13 17l3-10"/></symbol>
   <symbol id="i-moulds" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></symbol>
   <symbol id="i-make" viewBox="0 0 24 24"><path d="M12 3v6"/><path d="M8 9h8v4H8z"/><path d="M9.5 13v3h5v-3"/><path d="M4 20h16"/></symbol>
   <symbol id="i-shop" viewBox="0 0 24 24"><path d="M5 8h14l-1.2 12H6.2z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></symbol>
@@ -429,6 +432,7 @@ body:has(#market) .nav { display: none; }
 </section>
 
 <section class="page" id="p-draw"></section>
+<section class="page" id="p-roller"></section>
 
 <section class="page" id="p-library">
   <div class="phead"><h2>Moulds</h2><span class="muted" id="libCount"></span></div>
@@ -477,6 +481,7 @@ body:has(#market) .nav { display: none; }
 <nav class="nav" id="nav" aria-label="Main">
   <button data-nav="design" class="on"><i><svg class="ic"><use href="#i-design"/></svg></i>Design</button>
   <button data-nav="draw"><i><svg class="ic"><use href="#i-draw"/></svg></i>Draw</button>
+  <button data-nav="roller"><i><svg class="ic"><use href="#i-roller"/></svg></i>Roller</button>
   <button data-nav="library"><i><svg class="ic"><use href="#i-moulds"/></svg></i>Moulds</button>
   <button data-nav="make"><i><svg class="ic"><use href="#i-make"/></svg></i>Make</button>
   <button data-nav="shop"><i><svg class="ic"><use href="#i-shop"/></svg></i>Shop</button>
