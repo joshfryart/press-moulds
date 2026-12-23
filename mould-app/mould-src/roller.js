@@ -104,7 +104,7 @@ function stats(b) {
 function seg(host, list, get, set) { const s = el('div', 'seg'); for (const [k, n] of list) { const b = btn('', n, () => { set(k); s.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.k === get())); }); b.dataset.k = k; b.classList.toggle('on', get() === k); s.append(b); } host.append(s); return s; }
 const sl = (host, key, label, lo, hi, step, unit) => UI.slider(host, key, label, lo, hi, step, unit, () => refresh(true), () => o[key], v => { o[key] = v; });
 function card(title) { const c = el('div', 'card'); if (title) c.append(el('div', 'lbl', title)); return c; }
-const bestFit = () => { try { const q = R.suggest(o, source()); if (q) Object.assign(o, q); } catch (e) {} };      // size, layout and line width at which this design stays open
+let fitDepth = 0; const bestFit = () => { try { if (o.depth === fitDepth) o.depth = R.DEF.depth; const q = R.suggest(o, source()); if (q) { Object.assign(o, q); fitDepth = q.depth || 0; } } catch (e) {} };      // size, layout, line width and depth at which this design stays open and rolls easily
 const thumbs = [];
 function buildPick() {
   const c = ui.pick; c.replaceChildren(el('div', 'lbl', 'Pattern')); seg(c, [['pat', 'Built in'], ['art', 'My moulds'], ['text', 'Words'], ['own', 'Draw']], () => o.src, k => { o.src = k; buildPick(); buildSize(); refresh(); });
@@ -134,7 +134,7 @@ function ownPad(host) {         // draw on one tile; the eight copies round it s
 function buildSize() {
   const c = ui.size; c.replaceChildren(el('div', 'lbl', 'Look'));
   seg(c, [['pressed', 'Pressed in'], ['raised', 'Stands up']], () => o.style, k => { o.style = k; buildPick(); refresh(); });
-  if (o.src === 'pat') sl(c, 'size', 'Pattern size', 50, 250, 5, '%'); else sl(c, 'motif', o.src === 'own' ? 'Tile size' : o.src === 'text' ? 'Letter height' : 'Design size', 6, 60, 0.5, 'mm');
+  if (o.src === 'pat') sl(c, 'size', 'Pattern size', 50, 250, 5, '%'); else sl(c, 'motif', o.src === 'own' ? 'Tile size' : o.src === 'text' ? 'Letter height' : 'Design size', 6, 80, 0.5, 'mm');
   if (o.src === 'art') { const a = source(); if (a && a.lines) c.append(btn('chip', 'Best fit', () => { bestFit(); buildSize(); refresh(); })); if (o.lay !== 'all') sl(c, 'gap', 'Gap', 0, 20, 0.5, 'mm'); sl(c, 'turn', 'Turn', -180, 180, 5, '°'); seg(c, [['half', 'Half step'], ['grid', 'Straight'], ['flip', 'Flipped'], ['all', 'All over']], () => o.lay, k => { o.lay = k; if (k === 'all' && o.motif < 22) o.motif = 28; buildSize(); refresh(); }); }
   if (o.src === 'text') { sl(c, 'gap', 'Gap', 0, 20, 0.5, 'mm'); seg(c, [['half', 'Half step'], ['grid', 'Straight'], ['flip', 'Both ways up']], () => o.lay === 'all' ? 'half' : o.lay, k => { o.lay = k; refresh(); }); sl(c, 'depth', 'Depth', 0.3, 2, 0.05, 'mm'); return; }
   const p = R.PATS.find(q => q.k === o.pat); if (!(o.src === 'pat' && p && p.soft)) { if (!(o.src === 'pat' && p && p.fixed)) sl(c, 'line', 'Line width', 0.5, 4, 0.1, 'mm'); seg(c, [['flat', 'Flat lines'], ['round', 'Round lines']], () => o.edge, k => { o.edge = k; refresh(); }); }

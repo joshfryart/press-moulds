@@ -350,9 +350,11 @@ function suggest(o, art) {
   let best = null, low = 1e9; const seen = new Set();
   for (const f of [0.35, 0.5, 0.7, 1, 1.4]) { let motif = clamp(est * f, sheet ? 18 : 13, top); if (!sheet) { const C = PI * o.D, n = Math.max(1, Math.ceil(C / 2 / (top + 3)), Math.round(C / 2 / (motif + 3))); motif = Math.max(8, C / 2 / n - 3); }      // spaced ones: fill the turn, no wide bare strips
     motif = Math.round(motif * 10) / 10; if (seen.has(motif)) continue; seen.add(motif);
-    for (const line of [1, 0.7]) { const q = Object.assign({}, o, { lay, motif, line, gap: 3, turn: 0 }), t = tile(q, art, Math.max(0.25, motif / 110)), k = checks(q, t, field(q, t)), own = sheet ? 1 : (motif / (motif + 3)) ** 2 * w * h / big / big, miss = t.lost * 2 + k.gaps + k.lines + Math.max(0, k.on / own - 0.5) * 2 + (t.lw < line ? 0.05 : 0); if (miss < low - 0.01) { low = miss; best = { lay, motif: sheet ? Math.round(motif * t.s * 10) / 10 : motif, line, gap: 3, turn: 0 }; } if (miss < 0.1) return best; } }
-  return best;
+    for (const line of [1, 0.7]) { const q = Object.assign({}, o, { lay, motif, line, gap: 3, turn: 0 }), t = tile(q, art, Math.max(0.3, motif / 90)), k = checks(q, t, field(q, t)), own = sheet ? 1 : (motif / (motif + 3)) ** 2 * w * h / big / big, miss = t.lost * 2 + k.gaps + k.lines + Math.max(0, k.on / own - 0.5) * 2 + (t.lw < line ? 0.05 : 0); if (miss < low - 0.01) { low = miss; best = { lay, motif: sheet ? Math.round(motif * t.s * 10) / 10 : motif, line, gap: 3, turn: 0 }; } if (miss < 0.1) return ease(best, o, art); } }
+  return ease(best, o, art);
 }
+// a full design pushes a lot of clay: make it shallower until it rolls easily, 0.5 mm at the least
+function ease(q, o, art) { if (!q || o.style !== 'pressed') return q; const p = Object.assign({}, o, q), t = tile(p, art, Math.max(0.3, q.motif / 90)), k = checks(p, t, field(p, t)); if (k.effort === 'Firm') q.depth = Math.max(0.5, Math.floor(0.47 / k.push * o.depth * 20) / 20); return q; }
 /* ---------- checks ---------- */
 function checks(o, t, f) {
   const d = f.d, out = [], add = (lvl, m) => out.push({ lvl, m }), H = t.H; let on = 0, vol = 0; for (let k = 0; k < H.length; k++) { if (H[k] > 0.5) on++; vol += H[k]; } on /= H.length; vol = vol / H.length * o.depth;
@@ -384,7 +386,7 @@ function checks(o, t, f) {
 }
 for (const p of PATS) if (['dots', 'basket', 'blossom', 'fern', 'stars'].includes(p.k)) p.fixed = true;      // drawn at set widths: no line width to choose
 // saved settings may be old or damaged: keep only what the screen could have made
-const LIM = { size: [50, 250], motif: [6, 60], gap: [0, 20], turn: [-180, 180], line: [0.5, 4], depth: [0.3, 2], W: [20, 100], D: [24, 80], rail: [0, 8], fit: [0.15, 0.6], wall: [2, 5], draft: [10, 45], seed: [1, 9999] };
+const LIM = { size: [50, 250], motif: [6, 80], gap: [0, 20], turn: [-180, 180], line: [0.5, 4], depth: [0.3, 2], W: [20, 100], D: [24, 80], rail: [0, 8], fit: [0.15, 0.6], wall: [2, 5], draft: [10, 45], seed: [1, 9999] };
 const ONE = { src: ['pat', 'art', 'text', 'own'], style: ['pressed', 'raised'], edge: ['flat', 'round'], lay: ['half', 'grid', 'flip', 'all'], hold: ['grips', 'bare'], pat: PATS.map(p => p.k), face: ['plain', 'round', 'slant'], cut: ['', 'V6', 'ear'] };
 function tidy(s) {
   const q = Object.assign({}, DEF, { own: [], text: '', face: 'plain', cut: '' }); if (!s || typeof s !== 'object') return q;

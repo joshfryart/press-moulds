@@ -4258,9 +4258,11 @@ function suggest(o, art) {
   let best = null, low = 1e9; const seen = new Set();
   for (const f of [0.35, 0.5, 0.7, 1, 1.4]) { let motif = clamp(est * f, sheet ? 18 : 13, top); if (!sheet) { const C = PI * o.D, n = Math.max(1, Math.ceil(C / 2 / (top + 3)), Math.round(C / 2 / (motif + 3))); motif = Math.max(8, C / 2 / n - 3); }      // spaced ones: fill the turn, no wide bare strips
     motif = Math.round(motif * 10) / 10; if (seen.has(motif)) continue; seen.add(motif);
-    for (const line of [1, 0.7]) { const q = Object.assign({}, o, { lay, motif, line, gap: 3, turn: 0 }), t = tile(q, art, Math.max(0.25, motif / 110)), k = checks(q, t, field(q, t)), own = sheet ? 1 : (motif / (motif + 3)) ** 2 * w * h / big / big, miss = t.lost * 2 + k.gaps + k.lines + Math.max(0, k.on / own - 0.5) * 2 + (t.lw < line ? 0.05 : 0); if (miss < low - 0.01) { low = miss; best = { lay, motif: sheet ? Math.round(motif * t.s * 10) / 10 : motif, line, gap: 3, turn: 0 }; } if (miss < 0.1) return best; } }
-  return best;
+    for (const line of [1, 0.7]) { const q = Object.assign({}, o, { lay, motif, line, gap: 3, turn: 0 }), t = tile(q, art, Math.max(0.3, motif / 90)), k = checks(q, t, field(q, t)), own = sheet ? 1 : (motif / (motif + 3)) ** 2 * w * h / big / big, miss = t.lost * 2 + k.gaps + k.lines + Math.max(0, k.on / own - 0.5) * 2 + (t.lw < line ? 0.05 : 0); if (miss < low - 0.01) { low = miss; best = { lay, motif: sheet ? Math.round(motif * t.s * 10) / 10 : motif, line, gap: 3, turn: 0 }; } if (miss < 0.1) return ease(best, o, art); } }
+  return ease(best, o, art);
 }
+// a full design pushes a lot of clay: make it shallower until it rolls easily, 0.5 mm at the least
+function ease(q, o, art) { if (!q || o.style !== 'pressed') return q; const p = Object.assign({}, o, q), t = tile(p, art, Math.max(0.3, q.motif / 90)), k = checks(p, t, field(p, t)); if (k.effort === 'Firm') q.depth = Math.max(0.5, Math.floor(0.47 / k.push * o.depth * 20) / 20); return q; }
 /* ---------- checks ---------- */
 function checks(o, t, f) {
   const d = f.d, out = [], add = (lvl, m) => out.push({ lvl, m }), H = t.H; let on = 0, vol = 0; for (let k = 0; k < H.length; k++) { if (H[k] > 0.5) on++; vol += H[k]; } on /= H.length; vol = vol / H.length * o.depth;
@@ -4292,7 +4294,7 @@ function checks(o, t, f) {
 }
 for (const p of PATS) if (['dots', 'basket', 'blossom', 'fern', 'stars'].includes(p.k)) p.fixed = true;      // drawn at set widths: no line width to choose
 // saved settings may be old or damaged: keep only what the screen could have made
-const LIM = { size: [50, 250], motif: [6, 60], gap: [0, 20], turn: [-180, 180], line: [0.5, 4], depth: [0.3, 2], W: [20, 100], D: [24, 80], rail: [0, 8], fit: [0.15, 0.6], wall: [2, 5], draft: [10, 45], seed: [1, 9999] };
+const LIM = { size: [50, 250], motif: [6, 80], gap: [0, 20], turn: [-180, 180], line: [0.5, 4], depth: [0.3, 2], W: [20, 100], D: [24, 80], rail: [0, 8], fit: [0.15, 0.6], wall: [2, 5], draft: [10, 45], seed: [1, 9999] };
 const ONE = { src: ['pat', 'art', 'text', 'own'], style: ['pressed', 'raised'], edge: ['flat', 'round'], lay: ['half', 'grid', 'flip', 'all'], hold: ['grips', 'bare'], pat: PATS.map(p => p.k), face: ['plain', 'round', 'slant'], cut: ['', 'V6', 'ear'] };
 function tidy(s) {
   const q = Object.assign({}, DEF, { own: [], text: '', face: 'plain', cut: '' }); if (!s || typeof s !== 'object') return q;
@@ -7220,7 +7222,7 @@ function stats(b) {
 function seg(host, list, get, set) { const s = el('div', 'seg'); for (const [k, n] of list) { const b = btn('', n, () => { set(k); s.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.k === get())); }); b.dataset.k = k; b.classList.toggle('on', get() === k); s.append(b); } host.append(s); return s; }
 const sl = (host, key, label, lo, hi, step, unit) => UI.slider(host, key, label, lo, hi, step, unit, () => refresh(true), () => o[key], v => { o[key] = v; });
 function card(title) { const c = el('div', 'card'); if (title) c.append(el('div', 'lbl', title)); return c; }
-const bestFit = () => { try { const q = R.suggest(o, source()); if (q) Object.assign(o, q); } catch (e) {} };      // size, layout and line width at which this design stays open
+let fitDepth = 0; const bestFit = () => { try { if (o.depth === fitDepth) o.depth = R.DEF.depth; const q = R.suggest(o, source()); if (q) { Object.assign(o, q); fitDepth = q.depth || 0; } } catch (e) {} };      // size, layout, line width and depth at which this design stays open and rolls easily
 const thumbs = [];
 function buildPick() {
   const c = ui.pick; c.replaceChildren(el('div', 'lbl', 'Pattern')); seg(c, [['pat', 'Built in'], ['art', 'My moulds'], ['text', 'Words'], ['own', 'Draw']], () => o.src, k => { o.src = k; buildPick(); buildSize(); refresh(); });
@@ -7250,7 +7252,7 @@ function ownPad(host) {         // draw on one tile; the eight copies round it s
 function buildSize() {
   const c = ui.size; c.replaceChildren(el('div', 'lbl', 'Look'));
   seg(c, [['pressed', 'Pressed in'], ['raised', 'Stands up']], () => o.style, k => { o.style = k; buildPick(); refresh(); });
-  if (o.src === 'pat') sl(c, 'size', 'Pattern size', 50, 250, 5, '%'); else sl(c, 'motif', o.src === 'own' ? 'Tile size' : o.src === 'text' ? 'Letter height' : 'Design size', 6, 60, 0.5, 'mm');
+  if (o.src === 'pat') sl(c, 'size', 'Pattern size', 50, 250, 5, '%'); else sl(c, 'motif', o.src === 'own' ? 'Tile size' : o.src === 'text' ? 'Letter height' : 'Design size', 6, 80, 0.5, 'mm');
   if (o.src === 'art') { const a = source(); if (a && a.lines) c.append(btn('chip', 'Best fit', () => { bestFit(); buildSize(); refresh(); })); if (o.lay !== 'all') sl(c, 'gap', 'Gap', 0, 20, 0.5, 'mm'); sl(c, 'turn', 'Turn', -180, 180, 5, '°'); seg(c, [['half', 'Half step'], ['grid', 'Straight'], ['flip', 'Flipped'], ['all', 'All over']], () => o.lay, k => { o.lay = k; if (k === 'all' && o.motif < 22) o.motif = 28; buildSize(); refresh(); }); }
   if (o.src === 'text') { sl(c, 'gap', 'Gap', 0, 20, 0.5, 'mm'); seg(c, [['half', 'Half step'], ['grid', 'Straight'], ['flip', 'Both ways up']], () => o.lay === 'all' ? 'half' : o.lay, k => { o.lay = k; refresh(); }); sl(c, 'depth', 'Depth', 0.3, 2, 0.05, 'mm'); return; }
   const p = R.PATS.find(q => q.k === o.pat); if (!(o.src === 'pat' && p && p.soft)) { if (!(o.src === 'pat' && p && p.fixed)) sl(c, 'line', 'Line width', 0.5, 4, 0.1, 'mm'); seg(c, [['flat', 'Flat lines'], ['round', 'Round lines']], () => o.edge, k => { o.edge = k; refresh(); }); }
