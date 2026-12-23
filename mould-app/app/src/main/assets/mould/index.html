@@ -128,10 +128,10 @@ body:not([data-page=library]) .fab { display: none; }
 body:not([data-area=design]) #undo, body:not([data-area=design]) #redo { display: none; }
 
 /* bottom navigation */
-.nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 7; display: grid; grid-template-columns: repeat(6, 1fr); background: var(--surface-2);
+.nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 7; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--surface);
   padding: 10px 4px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--outline-soft); }
 .nav button { border: 0; background: none; display: grid; justify-items: center; gap: 4px; font: var(--t-label); font-size: .75rem; color: var(--muted); min-height: 52px; }
-.nav button i { display: grid; place-items: center; width: 52px; height: 32px; border-radius: 999px; transition: background .2s cubic-bezier(.2,0,0,1); }
+.nav button i { display: grid; place-items: center; width: 60px; height: 32px; border-radius: 999px; transition: background .2s cubic-bezier(.2,0,0,1); }
 .nav button.on { color: var(--ink); }
 .nav button.on i { background: var(--pc); color: var(--on-pc); }
 .nav .ic { width: 22px; height: 22px; }
@@ -317,6 +317,61 @@ body.xopen .toast { bottom: auto; top: calc(6px + env(safe-area-inset-top)); tra
 .xpick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; } .xpick button { border: 0; border-radius: 12px; background: var(--stage); color: var(--on-stage-muted); padding: 4px; min-width: 0; } .xpick canvas { aspect-ratio: 1; height: auto; touch-action: auto; } .xpick small { display: block; font-size: .6875rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .xmapbox { overflow: auto; max-height: 52vh; background: var(--stage); border-radius: 16px; padding: 8px; margin: 8px 0; } .xmap { position: relative; } .xmap svg { position: absolute; inset: 0; } .xmap path { fill: none; stroke: var(--on-stage-muted); stroke-width: 2; opacity: .6; } .xmap .xt1 { position: absolute; background: var(--stage); }
 
+/* Bench, Create, a mould's page, Sell (flow.js, bench.js) */
+.pic { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: inherit; } img.pic { object-fit: cover; } canvas.pic { touch-action: auto; }
+.shot { background: var(--stage); border-radius: 12px; overflow: hidden; display: block; flex: none; } .shot.s56 { width: 56px; height: 56px; } .shot.s44 { width: 44px; height: 44px; } .shot.s96 { width: 96px; height: 96px; border-radius: 16px; }
+.phead:has(> .muted:only-child) { min-height: 0; margin: 0 2px 8px; }
+body[data-page=mpage] .appbar { display: none; }
+.line { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.line button { border: 0; border-radius: 14px; background: var(--surface-2); color: var(--ink); min-height: 76px; padding: 8px 2px; display: grid; justify-items: center; align-content: center; gap: 1px; font: var(--t-label); font-size: .8125rem; }
+.line .ic { color: var(--primary); } .line b { font: 650 1.375rem/1.15 Bric, sans-serif; font-variant-numeric: tabular-nums; } .line button.zero b { color: var(--muted); } .line button:active { background: var(--surface-3); }
+.ptitle { font: var(--t-title); font-size: 1.1875rem; margin: 20px 2px 10px; }
+.job { display: flex; align-items: center; gap: 12px; background: var(--surface); border: 1px solid var(--outline-soft); border-radius: var(--r-card); padding: 10px; margin: 10px 0; }
+.job .t { flex: 1; min-width: 0; border: 0; background: none; padding: 0; text-align: left; color: inherit; } .job .t b { display: block; font: var(--t-title); overflow-wrap: anywhere; } .job .t small { display: block; color: var(--muted); font: var(--t-small); font-size: .875rem; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.job .go, .go { border: 0; border-radius: 14px; min-height: 48px; min-width: 76px; padding: 0 16px; background: var(--pc); color: var(--on-pc); font: var(--t-label); font-size: .9375rem; flex: none; } .go:active { filter: brightness(.94); }
+.job.run { background: color-mix(in srgb, var(--accent) 24%, var(--surface)); border-color: transparent; }
+.quiet { border: 0; background: none; color: var(--primary); font: var(--t-label); font-size: .875rem; min-height: 48px; padding: 0 10px; }
+.quiet.row { display: block; width: 100%; text-align: left; margin: -4px 0 0; }
+.hero { background: var(--pc); color: var(--on-pc); border-radius: 20px; padding: 14px; margin: 0 0 10px; } .hero .strip { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; } .hero .strip .shot { aspect-ratio: 1; min-width: 0; }
+.hero .cap { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 12px 2px 4px; } .hero .cap b { font: var(--t-title); font-size: 1.1875rem; } .hero .cap span { font: var(--t-small); font-size: .875rem; }
+.hero .big { border-radius: 16px; } .hero .quiet { color: var(--on-pc); display: block; margin: 0 auto -8px; }
+.calm { text-align: center; padding: 26px 16px 18px; } .calm h2 { font: var(--t-headline); margin: 12px 0 6px; } .calm p { color: var(--muted); margin: 0 auto 16px; max-width: 32ch; } .calm > .ic { width: 40px; height: 40px; color: var(--primary); }
+.doors { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 14px 0; }
+.door { border: 1px solid var(--outline-soft); border-radius: 18px; background: var(--surface); color: var(--ink); padding: 8px 8px 12px; text-align: left; display: grid; gap: 1px; min-width: 0; } .door:active { background: var(--surface-2); }
+.door .win { background: var(--stage); border-radius: 12px; height: 92px; display: flex; align-items: center; justify-content: center; margin-bottom: 8px; overflow: hidden; color: var(--on-stage); } .door .win .pic { width: 34%; height: auto; aspect-ratio: 1; margin: 0 -2%; border-radius: 0; } .door .win.one .pic { width: auto; height: 100%; }
+.door .win .ic { width: 38px; height: 38px; color: var(--accent); stroke-width: 1.6; } .door .win code { font: 600 .8125rem ui-monospace, Menlo, monospace; padding: 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.door b { font: var(--t-title); padding: 0 4px; } .door small { color: var(--muted); font: var(--t-small); font-size: .875rem; padding: 0 4px; }
+.seg.solid { border: 0; background: var(--surface-2); border-radius: 14px; padding: 4px; gap: 4px; margin: 0; } .seg.solid button { border: 0; border-radius: 11px; min-height: 48px; } .seg.solid button .ic { display: none; }
+/* print plate */
+.tray { background: var(--stage); border-radius: 18px; padding: 10px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 4px 0 12px; } .tray i { aspect-ratio: 1.12; border-radius: 10px; min-width: 0; display: grid; place-items: center; overflow: hidden; } .tray i:empty { border: 1.5px dashed color-mix(in srgb, var(--on-stage) 34%, transparent); } .tray .pic { transform: rotate(90deg); width: auto; height: 100%; }
+.prow { display: flex; align-items: center; gap: 10px; min-height: 60px; } .prow .t { flex: 1; min-width: 0; font: var(--t-label); font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .prow .t small { display: block; color: var(--muted); font: var(--t-small); }
+.step button { width: 48px; height: 48px; } .step { flex: none; }
+.split { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; } .split .big { margin: 8px 0; }
+.say { display: flex; align-items: center; gap: 10px; background: var(--surface-2); border-radius: 16px; padding: 10px 10px 10px 14px; margin: 10px 0; } .say > div { flex: 1; min-width: 0; } .say b { display: block; font: var(--t-label); font-size: 1rem; } .say small { color: var(--muted); font: var(--t-small); }
+/* bottom sheet */
+.shback { position: fixed; inset: 0; z-index: 8; background: var(--scrim); display: flex; align-items: flex-end; animation: xfade .18s ease-out; } @keyframes xfade { from { opacity: 0; } }
+.shcard { background: var(--bg); color: var(--ink); width: 100%; max-height: 92vh; overflow-y: auto; border-radius: 26px 26px 0 0; padding: 0 16px calc(18px + env(safe-area-inset-bottom)); outline: none; animation: xup .24s cubic-bezier(.2,0,0,1); } @keyframes xup { from { transform: translateY(40px); } }
+.grip { display: block; border: 0; background: none; width: 120px; height: 32px; margin: 0 auto; position: relative; touch-action: none; } .grip::after { content: ''; position: absolute; left: 38px; right: 38px; top: 12px; height: 5px; border-radius: 3px; background: var(--outline); }
+body.shopen { overflow: hidden; } body.shopen .toast { z-index: 10; }
+.shtop { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; } .shtop h2 { font: var(--t-headline); margin: 0 0 2px; overflow-wrap: anywhere; } .shtop small { color: var(--muted); font: var(--t-small); font-size: .9375rem; }
+.kv { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; font: var(--t-label); font-size: 1rem; } .kv .field { width: 148px; text-align: center; min-height: 48px; font-weight: 650; }
+.shcard .chip, .mpg .chip { min-height: 48px; } .shcard .lbl { margin-top: 12px; } .shcard .big { border-radius: 16px; min-height: 56px; margin: 16px 0 6px; } .shcard details { margin-top: 6px; } .shcard .ed { margin: 0 0 8px; }
+.bakebtn { width: 100%; border: 0; border-radius: 18px; background: color-mix(in srgb, var(--accent) 30%, var(--surface)); color: var(--ink); display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 14px; text-align: left; margin: 10px 0 4px; } .bakebtn span { flex: 1; } .bakebtn b { display: block; font: var(--t-title); } .bakebtn small { font: var(--t-small); } .bakebtn em { font: var(--t-label); font-style: normal; background: var(--accent); color: var(--on-accent); border-radius: 12px; padding: 14px; }
+/* a mould's page */
+.mpg { margin: -4px -16px 0; } .mpg > div, .mpg > section { padding: 0 16px; }
+.mpg .mphoto { padding: 0; border-radius: 0; background: var(--stage); height: min(41vh, 340px); padding-top: env(safe-area-inset-top); } .mpg .mphoto .pic { border-radius: 0; } .mphoto .icon { position: absolute; top: calc(10px + env(safe-area-inset-top)); background: rgba(38,58,46,.86); color: #E8F1E9; border-radius: 14px; } .mphoto #mpBack { left: 10px; } .mphoto #mpMore { right: 10px; }
+.mphead { display: flex; align-items: baseline; gap: 12px; margin-top: 14px; } .mphead h2 { font: var(--t-headline); font-size: 1.5rem; margin: 0; flex: 1; min-width: 0; overflow-wrap: anywhere; } .mphead b { color: var(--primary); font: var(--t-title); white-space: nowrap; } .mphead b.out { color: var(--warn); }
+.mpg .mpsub { font: var(--t-small); font-size: .9375rem; margin: 2px 0 0; }
+.trail4 { display: grid; grid-template-columns: repeat(4, 1fr); margin: 16px 0 14px; } .trail4 > span { position: relative; display: grid; justify-items: center; gap: 6px; font: var(--t-label); font-size: .8125rem; color: var(--muted); } .trail4 b { min-width: 44px; height: 44px; padding: 0 8px; border-radius: 22px; background: var(--pc); color: var(--on-pc); display: grid; place-items: center; font: 650 1.0625rem Bric, sans-serif; z-index: 1; font-variant-numeric: tabular-nums; } .trail4 b.z { background: var(--surface-2); color: var(--muted); } .trail4 > span + span::before { content: ''; position: absolute; top: 20px; right: 50%; width: 100%; height: 3px; background: var(--outline-soft); }
+.mpg .acts { margin: 0 0 14px; } .mpg .act { background: var(--pc); color: var(--on-pc); border: 0; min-height: 76px; border-radius: 16px; font-size: .9375rem; } .mpg .act .ic { color: var(--on-pc); } .mpg .act.main { background: var(--primary); color: var(--on-primary); } .mpg .act.main .ic { color: var(--on-primary); } .act:active { filter: brightness(.94); }
+.mrow { width: 100%; border: 0; background: none; color: var(--ink); display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 6px 0; text-align: left; } .mrow > .ic:first-child { box-sizing: content-box; padding: 12px; border-radius: 14px; background: var(--surface-2); color: var(--primary); } .mrow span { flex: 1; min-width: 0; } .mrow b { display: block; font: var(--t-title); } .mrow small { display: block; color: var(--muted); font: var(--t-small); font-size: .875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mrow > .ic:last-child { color: var(--muted); transition: transform .2s; } .mrow.on > .ic:last-child { transform: rotate(90deg); }
+.gal.g3 { grid-template-columns: repeat(3, 1fr); gap: 14px 8px; } .gal.g3 button { border: 0; background: none; padding: 0; gap: 2px; font-size: .875rem; } .gal.g3 .shot { width: 100%; aspect-ratio: 1; border-radius: 14px; margin-bottom: 4px; } .gal .shot .pic { aspect-ratio: 1; border-radius: inherit; background: none; } .gal.g3 .nm { padding: 0 2px; } .gal.g3 small { padding: 0 2px; color: var(--muted); font: var(--t-small); } .gal.g3 small.new { color: var(--primary); font-weight: 650; } .gal.g3 small.due { color: var(--warn); font-weight: 650; }
+.pickbar { display: flex; align-items: center; gap: 10px; background: var(--pc); color: var(--on-pc); border-radius: 16px; padding: 8px 8px 8px 16px; margin: 0 0 12px; font: var(--t-label); font-size: 1rem; } .pickbar span { flex: 1; } .pickbar .chip { min-height: 48px; }
+/* tap to sell */
+.sgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 8px; margin: 14px 0; } .stile { position: relative; border: 0; background: none; color: var(--ink); padding: 0; text-align: left; display: grid; gap: 1px; min-width: 0; align-content: start; } .stile .shot { width: 100%; aspect-ratio: 1; border-radius: 14px; margin-bottom: 4px; } .stile b { font: var(--t-label); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .stile small { color: var(--muted); font: var(--t-small); } .stile.on .shot { outline: 3px solid var(--accent); outline-offset: -1px; } .stile .cnt { position: absolute; right: -2px; top: -6px; min-width: 32px; height: 32px; border-radius: 16px; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; font: 650 1.0625rem Bric, sans-serif; } .stile:disabled { opacity: .5; }
+.till { position: sticky; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom)); z-index: 6; background: var(--bg); border-top: 1px solid var(--outline-soft); margin: 0 -16px; padding: 8px 16px; } .till .split { grid-template-columns: 1fr auto; } .till .big { margin: 0; border-radius: 16px; } .till .chip { min-height: 52px; border-radius: 16px; } .till .bline .chip { min-height: 44px; }
+.xsaved[hidden] { display: none; } .mtile .shot { width: 100%; aspect-ratio: 1; } .xsaved { flex: none; display: flex; align-items: center; gap: 10px; background: var(--pc); color: var(--on-pc); border-radius: 16px; padding: 6px 6px 6px 12px; } .xsaved span { flex: 1; min-width: 0; font: var(--t-small); } .xsaved b { display: block; font: var(--t-title); } .xsaved .big { width: auto; margin: 0; min-height: 48px; border-radius: 13px; padding: 0 16px; }
+
 /* snackbar */
 .toast { position: fixed; left: 12px; right: 12px; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 12px); background: var(--inverse); color: var(--on-inverse); border-radius: 8px; padding: 14px 16px;
   font: var(--t-body); font-size: .9375rem; box-shadow: 0 4px 14px rgba(0,0,0,.22); opacity: 0; transform: translateY(12px); visibility: hidden; transition: .22s cubic-bezier(.2,0,0,1); z-index: 9; }
@@ -326,7 +381,7 @@ body:has(#market) .nav { display: none; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
 </head>
-<body data-area="design">
+<body data-area="bench" data-page="bench">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-design" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></symbol>
   <symbol id="i-draw" viewBox="0 0 24 24"><path d="M12 3l5 8.5-2.5 6h-5L7 11.5z"/><path d="M12 3v7"/><circle cx="12" cy="11.8" r="1.6"/><path d="M9 21h6"/></symbol>
@@ -334,6 +389,15 @@ body:has(#market) .nav { display: none; }
   <symbol id="i-moulds" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></symbol>
   <symbol id="i-make" viewBox="0 0 24 24"><path d="M12 3v6"/><path d="M8 9h8v4H8z"/><path d="M9.5 13v3h5v-3"/><path d="M4 20h16"/></symbol>
   <symbol id="i-shop" viewBox="0 0 24 24"><path d="M5 8h14l-1.2 12H6.2z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></symbol>
+  <symbol id="i-bench" viewBox="0 0 24 24"><path d="M3 8h18v3H3zM6 11v8M18 11v8M6 15h12"/></symbol>
+  <symbol id="i-press" viewBox="0 0 24 24"><path d="M12 3v9M8.500 8.500 12 12l3.500-3.500M4 13v6h16v-6"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="13.500" r="7"/><path d="M12 10v4l2.500 1.500M9.500 3h5"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><path d="M5.500 12h.01M12 12h.01M18.500 12h.01" stroke-width="3"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+  <symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M14.800 9.200c-.6-.9-1.600-1.300-2.800-1.300-1.500 0-2.700.8-2.700 2s1.200 1.800 2.700 2.100 2.800.9 2.800 2.100-1.300 2-2.800 2c-1.300 0-2.400-.5-3-1.400M12 6.500v11"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.500 6h.01M4.500 12h.01M4.500 18h.01" stroke-width="2.200"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 4v11M7.500 10.500 12 15l4.500-4.500M4.500 19.500h15"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V4M8 7.500 12 3.500l4 4M6 11v9h12v-9"/></symbol>
   <symbol id="i-dice" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3.5"/><path d="M9 9h.01M15 9h.01M12 12h.01M9 15h.01M15 15h.01" stroke-width="2.6"/></symbol>
   <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 4l1.7 4.8L18.5 10.5l-4.8 1.7L12 17l-1.7-4.8L5.5 10.5l4.8-1.7z"/><path d="M18.5 16.5l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z"/></symbol>
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M4.500 11 12 4.500 19.500 11M6.500 9.500V19h11V9.500"/></symbol>
@@ -361,6 +425,7 @@ body:has(#market) .nav { display: none; }
   <button class="icon" id="undo" aria-label="Undo"><svg class="ic"><use href="#i-undo"/></svg></button>
   <button class="icon" id="redo" aria-label="Redo"><svg class="ic"><use href="#i-redo"/></svg></button>
   <button class="icon" id="reset" aria-label="Reset 3D view"><svg class="ic"><use href="#i-reset"/></svg></button>
+  <button class="icon" id="find" aria-label="Find a mould"><svg class="ic"><use href="#i-search"/></svg></button>
   <button class="icon" id="gear" aria-label="Settings"><svg class="ic"><use href="#i-gear"/></svg></button></header>
 <div class="top">
   <div class="view">
@@ -377,7 +442,10 @@ body:has(#market) .nav { display: none; }
   </div>
 </div>
 
-<section class="page on" id="p-design">
+<section class="page on" id="p-bench"></section>
+<section class="page" id="p-create"></section>
+
+<section class="page" id="p-design">
   <div class="seg n2" id="ptypeSeg" role="tablist"><button data-t="pendant" role="tab"><svg class="ic"><use href="#i-check"/></svg>Pendant</button><button data-t="earring" role="tab"><svg class="ic"><use href="#i-check"/></svg>Earring</button></div>
   <div class="card" id="drawnCard" hidden></div>
   <div class="card" id="eqCard">
@@ -435,7 +503,8 @@ body:has(#market) .nav { display: none; }
 <section class="page" id="p-roller"></section>
 
 <section class="page" id="p-library">
-  <div class="phead"><h2>Moulds</h2><span class="muted" id="libCount"></span></div>
+  <div id="libPick"></div>
+  <div class="phead"><span class="muted" id="libCount"></span></div>
   <div class="card slim"><input id="libFind" class="field" style="margin:10px 0 8px" placeholder="Find a mould">
     <div class="chips" id="libType" style="margin-bottom:8px"></div>
     <div class="chips scroll" id="libGrp" style="margin:0 -16px 8px"></div>
@@ -446,6 +515,7 @@ body:has(#market) .nav { display: none; }
 </section>
 <section class="page" id="p-mpage"><div id="mouldPage"></div></section>
 <section class="page" id="p-make">
+  <div class="phead"><button class="chip" id="makeBack"><svg class="ic"><use href="#i-back"/></svg>Bench</button><h2>Print, press, cards</h2></div>
   <div class="seg tabs" data-tabs="make" role="tablist"><button data-sub="print" role="tab">Print</button><button data-sub="press" role="tab">Press</button><button data-sub="cards" role="tab">Cards</button></div>
   <div class="card" data-tab="print" id="libPlate"></div>
   <div class="card" data-tab="print" id="makePrint"></div>
@@ -455,12 +525,13 @@ body:has(#market) .nav { display: none; }
   <div class="card" data-tab="cards" id="libCards"></div>
 </section>
 <section class="page" id="p-shop">
-  <div class="seg n4 tabs" data-tabs="shop" role="tablist"><button data-sub="today" role="tab">Today</button><button data-sub="sales" role="tab">Sales</button><button data-sub="money" role="tab">Money</button><button data-sub="stock" role="tab">Stock</button></div>
-  <div class="card" data-tab="today" id="shopTotals"></div>
-  <div class="card" data-tab="today" id="shopMarket"></div>
-  <div class="card" data-tab="today" id="shopSale"></div>
+  <div class="phead"><span class="muted" id="sellToday"></span></div>
+  <div class="seg n4 tabs" data-tabs="shop" role="tablist"><button data-sub="today" role="tab">Tap to sell</button><button data-sub="sales" role="tab">Sales</button><button data-sub="money" role="tab">Money</button><button data-sub="stock" role="tab">Stock</button></div>
+  <div data-tab="today" id="shopMarket"></div>
+  <details class="card set" data-tab="today" id="saleFold"><summary>Another kind of sale<small>Other date, other item, or a price you changed</small></summary><div id="shopSale"></div></details>
   <div class="card" data-tab="sales" id="shopLog"></div>
   <div class="card" data-tab="sales" id="shopImport"></div>
+  <div class="card" data-tab="money" id="shopTotals"></div>
   <div class="card" data-tab="money" id="shopMoney"></div>
   <div class="card" data-tab="money" id="shopYear"></div>
   <div class="card" data-tab="stock" id="shopStock"></div>
@@ -479,12 +550,10 @@ body:has(#market) .nav { display: none; }
   <div class="card slim" id="ghCard"></div>
 </section>
 <nav class="nav" id="nav" aria-label="Main">
-  <button data-nav="design" class="on"><i><svg class="ic"><use href="#i-design"/></svg></i>Design</button>
-  <button data-nav="draw"><i><svg class="ic"><use href="#i-draw"/></svg></i>Draw</button>
-  <button data-nav="roller"><i><svg class="ic"><use href="#i-roller"/></svg></i>Roller</button>
+  <button data-nav="bench" class="on"><i><svg class="ic"><use href="#i-bench"/></svg></i>Bench</button>
+  <button data-nav="create"><i><svg class="ic"><use href="#i-spark"/></svg></i>Create</button>
   <button data-nav="library"><i><svg class="ic"><use href="#i-moulds"/></svg></i>Moulds</button>
-  <button data-nav="make"><i><svg class="ic"><use href="#i-make"/></svg></i>Make</button>
-  <button data-nav="shop"><i><svg class="ic"><use href="#i-shop"/></svg></i>Shop</button>
+  <button data-nav="shop"><i><svg class="ic"><use href="#i-shop"/></svg></i>Sell</button>
 </nav>
 <input type="file" id="importFile" accept="application/json,.json,text/plain" style="display:none">
 <input type="file" id="photoFile" accept="image/*" style="display:none">
@@ -7067,19 +7136,25 @@ window.MouldUI = {
 };
 
 // ---------- wiring
-// Design steps Start / Mix / Shape / Finish; bottom nav Design / Draw / Moulds / Make / Shop; a mould's own page sits under Moulds; Settings opens from the gear
+// Design steps Start / Mix / Shape / Finish sit under Create, with Draw and Roller; a mould's own page sits under Moulds; Settings opens from the gear
 const DESIGN = ['design', 'mix', 'shape', 'save'];
 const areaOf = p => DESIGN.includes(p) ? 'design' : p === 'mpage' ? 'library' : p;
-let backTo = 'design';
+// bottom nav: Bench (with Print / Press / Cards), Create (with every way to make a design), Moulds, Sell
+const navOf = p => DESIGN.includes(p) || p === 'draw' || p === 'roller' || p === 'create' ? 'create' : p === 'make' || p === 'bench' ? 'bench' : p === 'mpage' ? 'library' : p;
+const TITLE = { create: 'Create', library: 'Moulds', shop: 'Sell', settings: 'Settings' };
+let backTo = 'bench';
 function page(p) {
   const was = S.page;
-  if (!document.getElementById('p-' + p)) p = 'design';
-  if (p === 'settings' && was !== 'settings') backTo = was || 'design';
+  if (!document.getElementById('p-' + p)) p = 'bench';
+  if (window.MouldSheet) window.MouldSheet.close();
+  if (p !== 'library' && window.MouldLib && window.MouldLib.endPick) window.MouldLib.endPick();
+  if (p === 'settings' && was !== 'settings') backTo = was || 'bench';
   S.page = p; persist();
   if (DESIGN.includes(p)) try { localStorage.setItem('mould.lastDesign', p); } catch (e) {}
   document.body.dataset.area = areaOf(p); document.body.dataset.page = p;
   document.querySelectorAll('#steps button').forEach(b => { b.classList.toggle('on', b.dataset.p === p); b.setAttribute('aria-selected', b.dataset.p === p); });
-  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.nav === areaOf(p)));
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.nav === navOf(p)));
+  const mk = document.querySelector('.mark'); if (mk) mk.textContent = TITLE[p] || 'Mould Maker';
   document.querySelectorAll('.page').forEach(s => s.classList.toggle('on', s.id === 'p-' + p));
   if (was !== p && (areaOf(was) !== areaOf(p) || !DESIGN.includes(p))) window.scrollTo(0, 0);
   if (p === 'draw' && window.MouldPen) window.MouldPen.home();
@@ -7087,10 +7162,8 @@ function page(p) {
   if (window.MouldLib) { if (!DESIGN.includes(p)) window.MouldLib.renderAll(); else if (p === 'save' && window.MouldLib.renderLibSave) window.MouldLib.renderLibSave(); }
 }
 document.querySelectorAll('#steps button').forEach(b => b.onclick = () => page(b.dataset.p));
-document.querySelectorAll('#nav button').forEach(b => b.onclick = () => {
-  const a = b.dataset.nav;
-  page(a === 'design' ? (DESIGN.includes(S.page) ? 'design' : (localStorage.getItem('mould.lastDesign') || 'design')) : a);
-});
+document.querySelectorAll('#nav button').forEach(b => b.onclick = () => { page(b.dataset.nav); if (b.dataset.nav === 'shop') setTab('shop', 'today'); });
+$('#find').onclick = () => { page('library'); const f = document.querySelector('#libFind'); if (f) f.focus(); };
 $('#gear').onclick = () => page(S.page === 'settings' ? backTo : 'settings');
 $('#setBack').onclick = () => page(backTo);
 // tabs inside a page (Make: Print / Press / Cards, Shop: Today / Sales / Money / Stock); the last one picked stays
@@ -7118,15 +7191,17 @@ function reveal(sel) {
   return el;
 }
 window.MouldNav = { reveal, setTab, page: p => page(p) };
-// Android Back: close the market screen, leave Settings or a mould's page, go back to Design, then Start; only then leave the app.
+// Android Back: close a sheet or the market screen, leave Settings or a mould's page, step back through a design to Create, then to Bench; only then leave the app.
 window.MouldBack = () => {
+  if (window.MouldSheet && window.MouldSheet.close()) return true;
   if (window.MouldExplore && window.MouldExplore.back()) return true;
   if (window.MouldPenBack && window.MouldPenBack()) return true;
   const mk = document.querySelector('#market .mhead .chip'); if (mk) { mk.click(); return true; }
   if (S.page === 'settings') { page(backTo); return true; }
   if (S.page === 'mpage') { page('library'); return true; }
-  if (!DESIGN.includes(S.page)) { page(localStorage.getItem('mould.lastDesign') || 'design'); return true; }
-  if (S.page !== 'design') { page('design'); return true; }
+  if (DESIGN.includes(S.page)) { page(S.page === 'design' ? 'create' : 'design'); return true; }
+  if (S.page === 'draw' || S.page === 'roller') { page('create'); return true; }
+  if (S.page !== 'bench') { page('bench'); return true; }
   return false;
 };
 // Look: Auto (follows the phone), Light, Dark
@@ -7202,7 +7277,7 @@ $('#eq').addEventListener('input', () => { dropBake(true); S.text = $('#eq').val
 
 $('#eq').value = S.text;
 document.querySelectorAll('.vtabs .pill').forEach(x => x.classList.toggle('on', x.dataset.v === S.view));
-buildExamples(); buildClayUI(); buildFilesUI(); page(S.page === 'mould' ? 'shape' : S.page === 'mpage' ? 'library' : (S.page || 'design')); reparse(); cur = snap(); undoBtns();
+buildExamples(); buildClayUI(); buildFilesUI(); page('bench'); reparse(); cur = snap(); undoBtns();
 
 // manifold (wasm) arrives from the module script at the end of the page
 busy(true, 'Setting up v6 parts…');
@@ -7214,6 +7289,92 @@ window.__mfReady = async factory => {
   } catch (e) { busy(false); $('#err').textContent = 'Could not start the 3D engine: ' + e.message; }
 };
 if (window.__mfFactory) window.__mfReady(window.__mfFactory);
+})();
+
+</script>
+<script>
+/* Shared by Bench, Moulds, a mould's page and Sell: clay pictures, where each mould is on the line
+   print > press > bake > card > sell, and the bottom sheet. Everything is worked out from the saved data;
+   the few new marks (skip, raw, carded, cardsMade, sale.cards) are extras that older versions ignore. */
+(function () {
+'use strict';
+const LIB = () => window.MouldLib, UI = window.MouldUI, DB = () => LIB().db();
+
+// ---------- pictures: his photo if there is one, else the pressed clay look, else the line sketch. Drawn when they come on screen
+const done = new WeakMap(), jobs = []; let busy = false;
+const stOf = m => Object.assign({}, UI.DEF || {}, m.state || {}, { text: m.text || (m.state && m.state.text) || '' });
+function paint(m, px) {
+  const key = m.state || m, had = done.get(key), tag = (m.text || '') + '|' + px;
+  if (had && had.tag === tag) return had.cv;
+  const cv = document.createElement('canvas'); cv.width = cv.height = px; let ok = false;
+  try { const st = stOf(m); if (!st.art && window.MouldEvoView) { window.MouldEvoView.draw(cv, st, { look: 'clay' }); const d = cv.getContext('2d').getImageData(px >> 1, px >> 1, 1, 1).data; ok = d[3] > 0; } } catch (e) {}
+  if (!ok) return null;
+  done.set(key, { tag, cv }); return cv;
+}
+function put(c, src) { c.width = c.height = src.width; c.getContext('2d').drawImage(src, 0, 0); c.dataset.drawn = '1'; }
+function work() {
+  const j = jobs.shift(); if (!j) { busy = false; return; }
+  if (j.c.isConnected) { const s = paint(j.m, j.px); if (s) put(j.c, s); else sketch(j.c, j.m); }
+  setTimeout(work, 0);
+}
+function sketch(c, m) {
+  const u = UI.sketch ? UI.sketch(Object.assign({}, m.state, { text: m.text || (m.state && m.state.text) || '' }), 240) : ''; if (!u) return;
+  const i = new Image(); i.onload = () => { c.width = i.width; c.height = i.height; c.getContext('2d').drawImage(i, 0, 0); c.dataset.drawn = '1'; }; i.src = u;
+}
+const eye = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; eye.unobserve(e.target); jobs.push(e.target._job); if (!busy) { busy = true; setTimeout(work, 0); } }), { rootMargin: '160px' });
+function el(m, px = 200, cls = '') {
+  const u = LIB() && LIB().photos.get(m.id);
+  if (u) { const i = new Image(); i.src = u; i.alt = ''; i.className = 'pic ' + cls; return i; }
+  const c = document.createElement('canvas'); c.width = c.height = 8; c.className = 'pic ' + cls; c.setAttribute('aria-hidden', 'true');
+  const had = done.get(m.state || m); if (had && had.tag === (m.text || '') + '|' + px) put(c, had.cv); else { c._job = { c, m, px }; eye.observe(c); }
+  return c;
+}
+window.MouldPic = { el };
+
+// ---------- the line
+const SEEDED = ['Old designs', 'New pattern types', 'New 40 picks'], NEW_DAYS = 30, SPOTS = 12, KEYP = 'mould.plates';
+let plates = []; try { plates = JSON.parse(localStorage.getItem(KEYP) || '[]'); if (!Array.isArray(plates)) plates = []; } catch (e) {}
+const keepPlates = () => { try { localStorage.setItem(KEYP, JSON.stringify(plates)); } catch (e) {} };
+const has = m => !!(m.text || (m.state && (m.state.text || m.state.baked || m.state.art)));
+const plateOf = id => plates.find(p => p.items.some(i => i.id === id));
+const num = v => Math.max(0, +v || 0);
+function printed(m) { return DB().prints.some(r => r.kind === 'insert' && r.mouldId === m.id && r.result !== 'Failed'); }
+const isNew = m => has(m) && !m.skip && !m.inserts && !m.stock && !SEEDED.includes(m.group) && Date.now() - (m.created || 0) < NEW_DAYS * 864e5
+  && !plateOf(m.id) && !printed(m) && !DB().presses.some(p => p.mouldId === m.id) && !DB().sales.some(s => s.mouldId === m.id);
+const toPrint = () => DB().moulds.filter(isNew).sort((a, b) => (b.created || 0) - (a.created || 0));
+const toPress = () => DB().moulds.filter(m => m.inserts > 0 && !(m.stock > 0)).sort((a, b) => (b.updated || 0) - (a.updated || 0));
+const rawList = () => DB().presses.filter(p => p.raw && p.good > 0);
+const rawN = () => rawList().reduce((a, p) => a + p.good, 0);
+const carded = m => Math.min(num(m.carded), num(m.stock));
+const rawOf = m => rawList().reduce((a, p) => a + (p.mouldId === m.id ? p.good : 0), 0);
+const noCard = m => Math.max(0, num(m.stock) - carded(m) - rawOf(m));      // baked and still without a card
+const toCard = () => DB().moulds.filter(m => noCard(m) > 0).sort((a, b) => a.name.localeCompare(b.name));
+const inStock = () => DB().moulds.filter(m => m.stock > 0).sort((a, b) => a.name.localeCompare(b.name));
+const sum = (L, f) => L.reduce((a, x) => a + f(x), 0);
+const counts = () => ({ print: toPrint().length, press: toPress().length, bake: rawN(), card: sum(toCard(), noCard), sell: sum(inStock(), m => m.stock) });
+function addCards(m, n) { m.carded = Math.min(num(m.stock), carded(m) + n); m.cardsMade = num(m.cardsMade) + n; }
+// a sale takes pieces off stock, with their cards; taking it back returns both
+function take(m, q, rec) { const c = Math.min(q, carded(m)); m.stock = Math.max(0, num(m.stock) - q); m.carded = Math.max(0, num(m.carded) - c); if (rec && c) rec.cards = c; }
+function give(m, q, rec) { m.stock = num(m.stock) + q; if (rec && rec.cards) m.carded = num(m.carded) + rec.cards; }
+const cardsMade = m => Math.max(num(m.cardsMade), carded(m));
+window.MouldStage = { counts, isNew, toPrint, toPress, rawList, rawN, carded, noCard, toCard, inStock, addCards, take, give, cardsMade, plateOf, SPOTS,
+  plates: () => plates, addPlate(p) { plates.unshift(p); plates = plates.slice(0, 6); keepPlates(); }, dropPlate(p) { plates = plates.filter(x => x !== p && x.id !== p.id); keepPlates(); } };
+
+// ---------- bottom sheet: one at a time, closed by the dark part, the grip, or Back
+let S = null, was = null;
+function close() { if (!S) return false; const s = S; S = null; s.remove(); document.body.classList.remove('shopen'); if (was && was.isConnected) was.focus({ preventScroll: true }); return true; }
+function open(label, ...kids) {
+  close(); was = document.activeElement;
+  const grip = document.createElement('button'); grip.className = 'grip'; grip.setAttribute('aria-label', 'Close'); grip.onclick = close;
+  const card = document.createElement('div'); card.className = 'shcard'; card.setAttribute('role', 'dialog'); card.setAttribute('aria-modal', 'true'); card.setAttribute('aria-label', label); card.tabIndex = -1;
+  card.append(grip, ...kids.flat().filter(Boolean));
+  S = document.createElement('div'); S.className = 'shback'; S.id = 'sheet'; S.onclick = e => { if (e.target === S) close(); }; S.append(card);
+  document.body.append(S); document.body.classList.add('shopen'); card.focus({ preventScroll: true });
+  let y0 = null; grip.onpointerdown = e => { y0 = e.clientY; }; grip.onpointermove = e => { if (y0 !== null && e.clientY - y0 > 60) { y0 = null; close(); } };
+  return card;
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && S) close(); });
+window.MouldSheet = { open, close };
 })();
 
 </script>
@@ -7539,7 +7700,7 @@ function mouldItem(m) {
     m.state && UI.ptype(m.state).old ? h('span', { class: 'badge' }, UI.ptype(m.state).name + ' (old)') : null,
     h('span', { class: 'badge' + (m.stock ? '' : ' low') }, m.stock + ' in stock'), h('span', { class: 'badge' }, m.inserts + (m.inserts === 1 ? ' mould' : ' moulds')));
   const item = h('div', { class: 'item' },
-    h('div', { class: 'head', style: 'cursor:pointer', onclick: () => showMould(m) }, thumb(m), h('div', { class: 't' }, h('div', {}, m.name, m.id === DB.cur ? ' •' : ''), h('small', {}, m.text || '(no equation)')), badges),
+    h('div', { class: 'head', style: 'cursor:pointer', onclick: () => showMould(m) }, h('span', { class: 'shot s56' }, window.MouldPic.el(m)), h('div', { class: 't' }, h('div', {}, m.name, m.id === DB.cur ? ' •' : ''), h('small', {}, m.text || '(no equation)')), badges),
     h('div', { class: 'btns', style: 'margin-top:8px' },
       chip('Open', () => openMould(m)),
       chip('Stock and sales', () => showMould(m, 'stock')),
@@ -7597,13 +7758,17 @@ let fGroup = '', fStock = '', fType = '';
 const isEarM = m => { const t = m.state && UI.ptype(m.state); return !!(t && t.pair && !t.old); };
 const lowAt = () => { const MM = window.MouldMoney; const v = MM && MM.costs ? +MM.costs().low : NaN; return isFinite(v) ? v : 2; };
 const stockBadge = m => h('span', { class: 'badge' + (!m.stock ? ' low' : m.stock <= lowAt() ? ' amber' : '') }, m.stock + ' in stock');
-const sketchOf = m => UI.sketch ? UI.sketch(Object.assign({}, m.state, { text: m.text || (m.state && m.state.text) || '' })) : '';
+// a tile says where the mould stands: new, printed and waiting to be pressed, or how many are in stock
 function galleryTile(m) {
-  const pic = PH.get(m.id) || sketchOf(m);
-  return h('button', { onclick: () => showMould(m), title: m.name },
-    pic ? h('img', { src: pic, alt: '' }) : h('div', { class: 'noimg' }, '?'),
-    h('span', { class: 'nm' }, m.name, m.id === DB.cur ? ' •' : ''), stockBadge(m));
+  const st = window.MouldStage, [cls, txt] = m.stock > 0 ? [m.stock <= lowAt() ? 'due' : '', m.stock + ' in stock'] : m.inserts > 0 ? ['due', 'to press'] : st.isNew(m) ? ['new', 'new'] : ['', '0 in stock'];
+  return h('button', { onclick: () => picking ? took(m) : showMould(m), title: m.name },
+    h('span', { class: 'shot' }, window.MouldPic.el(m)), h('span', { class: 'nm' }, m.name, m.id === DB.cur ? ' •' : ''), h('small', { class: cls }, txt));
 }
+// Create › From a mould: the next tap opens that mould's design
+let picking = false;
+function startPick() { picking = true; if (window.MouldNav) MouldNav.page('library'); renderList(); }
+function endPick() { if (picking) { picking = false; renderList(); } }
+function took(m) { picking = false; openMould(m); }
 function shown(m, q) {
   if (fGroup && m.group !== fGroup) return false;
   if (fType === 'pendant' && isEarM(m)) return false;
@@ -7616,6 +7781,7 @@ function shown(m, q) {
 function renderList() {
   const host = $('#libList'), q = ($('#libFind').value || '').trim().toLowerCase();
   host.replaceChildren();
+  $('#libPick').replaceChildren(...(picking ? [h('div', { class: 'pickbar' }, h('span', {}, 'Tap a mould to change it'), chip('Cancel', () => { endPick(); UI.page('create'); }))] : []));
   const cnt = $('#libCount'); if (cnt) { const pcs = DB.moulds.reduce((a, m) => a + m.stock, 0); cnt.textContent = `${DB.moulds.length} design${DB.moulds.length === 1 ? '' : 's'} · ${pcs} in stock`; }
   const used = groups().filter(g => DB.moulds.some(m => m.group === g));
   if (fGroup && !used.includes(fGroup)) fGroup = '';
@@ -7624,11 +7790,11 @@ function renderList() {
   const fh = $('#libFilt'); if (fh) fh.replaceChildren(...[['in', 'In stock'], ['low', 'Low stock'], ['nophoto', 'No photo']].map(([k, t]) => chip(t, () => { fStock = fStock === k ? '' : k; renderList(); }, fStock === k ? 'on' : '')));
   const vh = $('#libView'); vh.replaceChildren(...[['gallery', 'Gallery'], ['list', 'List']].map(([k, t]) =>
     chip(t, () => { libView = k; localStorage.setItem('mould.libview', k); renderList(); }, libView === k ? 'on' : '')));
-  if (!DB.moulds.length) { host.append(h('div', { class: 'card' }, h('p', { class: 'hint' }, 'No moulds yet. Make a design, then keep it on the Finish step (or tap +).'))); return; }
+  if (!DB.moulds.length) { host.append(h('div', { class: 'card' }, h('p', { class: 'hint' }, 'No moulds yet. Make a design, then save it on the Finish step, or save shapes in Evolve.'))); return; }
   const all = DB.moulds.filter(m => shown(m, q));
   if (!all.length) { host.append(h('div', { class: 'card' }, h('p', { class: 'hint' }, 'No mould fits. Tap All, or clear the search.'))); return; }
-  if (libView === 'gallery') {
-    host.append(h('div', { class: 'gal', style: 'margin:12px 0 90px' }, all.sort((a, b) => a.name.localeCompare(b.name)).map(galleryTile)));
+  if (libView === 'gallery' || picking) {
+    host.append(h('div', { class: 'gal g3', style: 'margin:12px 0 90px' }, all.sort((a, b) => a.name.localeCompare(b.name)).map(galleryTile)));
     return;
   }
   for (const g of groups()) {
@@ -7641,11 +7807,11 @@ function renderList() {
 }
 $('#libAdd').onclick = () => { UI.page('save'); const c = $('#libSave'); if (c) setTimeout(() => c.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); };
 
-// ---------- a mould's own page: picture, Open / Card / Plate / Listing, then Stock, Money and Edit
-let mpId = null, mpTab = 'stock', mpListing = false, saleFor = null;
+// ---------- a mould's own page: picture, where it is on the line, Print / Press / Card / Sell, then everything else in rows
+let mpId = null, mpTab = '';
 const ico = id => { const w = document.createElement('span'); w.innerHTML = `<svg class="ic"><use href="#i-${id}"/></svg>`; return w.firstChild; };
 function showMould(m, tab) {
-  if (mpId !== m.id) mpListing = false;
+  if (mpId !== m.id) mpTab = '';
   mpId = m.id; if (tab) mpTab = tab;
   if (window.MouldNav) MouldNav.page('mpage'); else renderMouldPage();
   window.scrollTo(0, 0);
@@ -7654,32 +7820,46 @@ function renderMouldPage() {
   const host = $('#mouldPage'); if (!host) return;
   const m = byId(mpId);
   if (!m) { host.replaceChildren(h('div', { class: 'phead' }, chip('Back', () => UI.page('library')), h('h2', {}, 'Moulds'))); return; }
-  const MM = window.MouldMoney, photo = PH.get(m.id), pic = photo || sketchOf(m);
-  const act = (label, icon, fn, on) => h('button', { class: 'act' + (on ? ' on' : ''), onclick: fn }, ico(icon), label);
-  const tabs = h('div', { class: 'seg', id: 'mpTabs', role: 'tablist', style: 'margin-bottom:4px' }, [['stock', 'Stock'], ['money', 'Money'], ['edit', 'Edit']].map(([k, t]) =>
-    h('button', { class: mpTab === k ? 'on' : '', role: 'tab', 'data-sub': k, onclick: () => { mpTab = k; renderMouldPage(); } }, t)));
-  const body = h('div', { class: 'card', id: 'mpBody' });
-  host.replaceChildren(
-    h('div', { class: 'phead' }, h('button', { class: 'chip', id: 'mpBack', onclick: () => UI.page('library') }, ico('back'), 'Moulds'), h('h2', {}, m.name)),
-    h('div', { class: 'mphoto' }, pic ? h('img', { src: pic, alt: '', class: photo ? '' : 'sk' }) : h('div', { class: 'noimg' }, '?'),
-      chip(photo ? 'Change photo' : 'Add photo', () => askPhoto(m))),
-    h('p', { class: 'mpsub' }, (m.text || '(no equation)') + ' · ' + m.group),
-    h('div', { class: 'acts' },
-      act('Open', 'design', () => openMould(m)),
-      act('Card', 'card', () => { if (window.MouldNav) MouldNav.reveal('#libCards'); if (window.MouldCards) window.MouldCards.pick(m.id); }),
-      act('Plate', 'printer', () => window.MouldPlate && window.MouldPlate.add(m.id)),
-      act('Listing', 'tag', () => { mpListing = !mpListing; renderMouldPage(); }, mpListing)),
-    mpListing && window.MouldMarket ? h('div', { class: 'card', id: 'mpListing' }, h('h2', {}, 'Listing text'), window.MouldMarket.listingPanel(m)) : null,
-    tabs, body);
+  const MM = window.MouldMoney, ST = window.MouldStage, J = window.MouldJobs || {}, photo = PH.get(m.id);
   const sales = DB.sales.filter(s => s.mouldId === m.id).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
   const soldN = sales.reduce((a, s) => a + s.qty, 0), soldT = sales.reduce((a, s) => a + s.qty * s.price, 0);
+  const presses = DB.presses.filter(p => p.mouldId === m.id), pressed = Math.max(presses.reduce((a, p) => a + p.good, 0), m.stock + soldN);
+  const act = (label, icon, fn, main) => h('button', { class: 'act' + (main ? ' main' : ''), 'data-job': label.toLowerCase(), onclick: fn }, ico(icon), label);
+  const dot = (n, t) => h('span', {}, h('b', { class: n ? '' : 'z' }, n), t);
+  const past = [...DB.prints.filter(r => r.kind === 'insert' && r.mouldId === m.id).map(r => ({ d: r.date, k: 1, t: r.result === 'Good' ? 'Printed' : 'Print: ' + r.result.toLowerCase(), s: r.note || '' })),
+    ...presses.map(p => ({ d: p.date, k: 2, t: `Pressed ${p.good}` + (p.bad ? `, ${p.bad} reject${p.bad === 1 ? '' : 's'}` : ''), s: p.note || '' })),
+    ...sales.map(s => ({ d: s.date, k: 3, t: `Sold ${s.qty} for ${money(s.qty * s.price)}`, s: s.where + (s.note ? ' · ' + s.note : '') }))].sort((a, b) => b.d.localeCompare(a.d) || b.k - a.k);
+  const next = m.stock > 0 ? (ST.noCard(m) ? 'card' : 'sell') : m.inserts > 0 ? 'press' : 'print';
+  const body = h('div', { class: 'card', id: mpTab === 'listing' ? 'mpListing' : 'mpBody' });
+  const cost0 = MM && MM.anyCosts() ? MM.costOf(m) : null, price0 = +m.price || 0;
+  const ROWS = [['design', 'design', 'Design', m.text || (m.state && m.state.text) || 'Drawing or photo'], ['listing', 'tag', 'Listing text', 'To copy into Ko-fi or anywhere'],
+    ['money', 'coin', 'Money', price0 ? `${money(price0)} each` + (cost0 == null ? '' : `, ${money(price0 - cost0)} profit`) : 'No price yet'],
+    ['stock', 'list', 'Stock and prints', `${m.stock} in stock, ${m.inserts} printed mould${m.inserts === 1 ? '' : 's'}`], ['edit', 'gear', 'Edit', 'Name, group, price, card, notes'],
+    ['history', 'clock', 'History', past.length ? `${past[0].t} · ${past[0].d}` : 'Nothing yet']];
+  const rows = h('div', { id: 'mpTabs' }, ROWS.flatMap(([k, icn, t, sub]) => [h('button', { class: 'mrow' + (mpTab === k ? ' on' : ''), 'data-sub': k, ...(k === 'design' ? {} : { 'aria-expanded': String(mpTab === k) }),
+    onclick: () => { if (k === 'design') return openMould(m); mpTab = mpTab === k ? '' : k; renderMouldPage(); } }, ico(icn), h('span', {}, h('b', {}, t), h('small', {}, sub)), ico('next')), mpTab === k ? body : null]).filter(Boolean));
+  host.replaceChildren(h('div', { class: 'mpg' },
+    h('div', { class: 'mphoto' }, window.MouldPic.el(m, 480), h('button', { class: 'icon', id: 'mpBack', 'aria-label': 'Back to Moulds', onclick: () => UI.page('library') }, ico('back')),
+      h('button', { class: 'icon', id: 'mpMore', 'aria-label': 'Photo, edit, delete', onclick: () => moreSheet(m) }, ico('more'))),
+    h('div', { class: 'mphead' }, h('h2', {}, m.name), h('b', { class: m.stock ? '' : 'out' }, m.stock ? m.stock + ' in stock' : 'None in stock')),
+    h('div', {}, h('p', { class: 'mpsub' }, m.group + (price0 ? ' · ' + money(price0) + ' each' : ''))),
+    h('div', {}, h('div', { class: 'trail4' }, dot(m.inserts, 'Printed'), dot(pressed, 'Pressed'), dot(ST.cardsMade(m), 'Carded'), dot(soldN, 'Sold'))),
+    h('div', { class: 'acts' }, act('Print', 'printer', () => window.MouldPlate && window.MouldPlate.add(m.id), next === 'print'), act('Press', 'press', () => J.press(m), next === 'press'),
+      act('Card', 'card', () => J.card(m), next === 'card'), act('Sell', 'shop', () => J.sell(m), next === 'sell')),
+    rows));
+  if (!mpTab || mpTab === 'design') return;
+  if (mpTab === 'listing') { body.append(window.MouldMarket ? window.MouldMarket.listingPanel(m) : ''); return; }
+  if (mpTab === 'history') {
+    body.append(...(past.length ? past.slice(0, 40).map(x => h('div', { class: 'item' }, h('div', { class: 'head' }, h('div', { class: 't' }, h('div', {}, x.t), h('small', { style: 'font-family:Bric,sans-serif' }, x.d + (x.s ? ' · ' + x.s : '')))))) : [h('p', { class: 'hint' }, 'Prints, presses and sales of this mould show here.')]));
+    return;
+  }
   if (mpTab === 'stock') {
-    const made = DB.presses.filter(p => p.mouldId === m.id), good = made.reduce((a, p) => a + p.good, 0), bad = made.reduce((a, p) => a + p.bad, 0);
+    const made = presses, good = made.reduce((a, p) => a + p.good, 0), bad = made.reduce((a, p) => a + p.bad, 0);
     const set = k => v => { m[k] = v; m.updated = Date.now(); save(); };
     body.append(h('div', { class: 'two' }, field('Pieces in stock', stepper(() => m.stock, set('stock'))), field('Printed moulds', stepper(() => m.inserts, set('inserts')))),
       h('p', { class: 'hint' }, `Pressed ${good}` + (bad ? `, ${bad} reject${bad === 1 ? '' : 's'}` : '') + ` · Sold ${soldN}` + (made.length && made[made.length - 1].release ? ` · Last press: ${({ clean: 'Clean', some: 'Some sticking', stuck: 'Stuck or tore' })[made[made.length - 1].release] || ''}` : '')),
       h('div', { class: 'item', style: 'margin-top:8px' }, h('div', { class: 'head' }, h('div', { class: 't' }, h('div', {}, 'Record a sale'), h('small', { style: 'font-family:Bric,sans-serif' }, 'Takes it off stock')),
-        h('button', { class: 'chip on', onclick: () => { saleFor = m.id; editSale = null; if (window.MouldNav) MouldNav.reveal('#shopSale'); renderSale(); } }, 'Sold one'))));
+        h('button', { class: 'chip on', onclick: () => J.sell(m) }, 'Sold one'))));
   } else if (mpTab === 'money') {
     const cost = MM && MM.anyCosts() ? MM.costOf(m) : null, price = +m.price || 0;
     body.append(h('div', { class: 'big3' },
@@ -7696,6 +7876,11 @@ function renderMouldPage() {
         h('span', { class: 'badge' }, money(s.qty * s.price))))) : [h('p', { class: 'hint' }, 'No sales yet.')]),
       h('p', { class: 'hint' }, 'Change the price or clay weight under Edit.'));
   } else body.append(editor(m));
+}
+function moreSheet(m) {
+  const SH = window.MouldSheet, photo = PH.get(m.id), act = (t, fn, cls) => h('button', { class: 'big ' + (cls || 'alt'), style: 'margin:8px 0', onclick: () => { SH.close(); fn(); } }, t);
+  SH.open(m.name, h('div', { class: 'shtop' }, h('div', {}, h('h2', {}, m.name))),
+    act(photo ? 'Change photo' : 'Add photo', () => askPhoto(m)), act('Edit name, price, notes', () => { showMould(m, 'edit'); const b = $('#mpBody'); if (b) b.scrollIntoView({ block: 'center' }); }), act('Open the design', () => openMould(m)));
 }
 function renderGroups() {
   const host = $('#libGroups'); host.replaceChildren(h('h2', {}, 'Groups'));
@@ -7771,8 +7956,7 @@ function renderTotals() {
     h('div', {}, h('b', {}, money(sum(DB.sales))), h('span', {}, `all time, ${qty(DB.sales)} pieces`))));
 }
 function renderSale() {
-  if (saleFor && !byId(saleFor)) saleFor = null;
-  const host = $('#shopSale'), s = editSale || { mouldId: saleFor || (DB.moulds[0] ? DB.moulds[0].id : ''), qty: 1, price: '', date: today(), where: 'Ko-fi', note: '' };
+  const host = $('#shopSale'), s = editSale || { mouldId: (DB.moulds[0] ? DB.moulds[0].id : ''), qty: 1, price: '', date: today(), where: 'Ko-fi', note: '' };
   host.replaceChildren(h('h2', {}, editSale ? 'Change sale' : 'Record a sale'));
   const sel = h('select', {}, DB.moulds.slice().sort((a, b) => a.name.localeCompare(b.name)).map(m => h('option', { value: m.id }, `${m.name} (${m.stock} in stock)`)), h('option', { value: '' }, 'Other (not in Moulds)'));
   sel.value = s.mouldId || '';
@@ -7791,10 +7975,10 @@ function renderSale() {
       let rec = { id: editSale ? editSale.id : uid(), date: date.value || today(), mouldId: m ? m.id : '', name, qty, price: parseFloat(price.value) || 0, where, note: note.value.trim() };
       if (editSale && editSale.imp) rec.imp = editSale.imp;
       if (window.MouldMoney) rec = window.MouldMoney.stamp(rec, m);
-      if (editSale) { const o = byId(editSale.mouldId); if (o) o.stock += editSale.qty; DB.sales = DB.sales.map(x => x.id === rec.id ? rec : x); }
+      if (editSale) { const o = byId(editSale.mouldId); if (o) window.MouldStage.give(o, editSale.qty, editSale); DB.sales = DB.sales.map(x => x.id === rec.id ? rec : x); }
       else DB.sales.push(rec);
-      if (m) m.stock = Math.max(0, m.stock - qty);
-      const was = !!editSale; editSale = null; saleFor = null; save(); renderAll();
+      if (m) window.MouldStage.take(m, qty, rec);
+      const was = !!editSale; editSale = null; save(); renderAll();
       UI.toast((was ? 'Changed sale: ' : 'Sold ') + `${qty} × ${name}` + (m ? `. ${m.stock} left.` : ''));
     }, 'on'), editSale ? chip('Cancel', () => { editSale = null; renderSale(); }) : null)));
   fillPrice();
@@ -7832,9 +8016,9 @@ function renderLog() {
         (window.MouldMoney && window.MouldMoney.anyCosts() ? ` · ${money(window.MouldMoney.saleProfit(s))} profit` : ''))),
       h('span', { class: 'badge' }, money(s.qty * s.price))),
       h('div', { class: 'btns', style: 'margin-top:6px' },
-        chip('Change', () => { editSale = Object.assign({}, s); if (window.MouldNav) MouldNav.reveal('#shopSale'); renderSale(); $('#shopSale').scrollIntoView({ behavior: 'smooth' }); }),
+        chip('Change', () => { editSale = Object.assign({}, s); if (window.MouldNav) MouldNav.reveal('#shopSale'); renderSale(); $('#saleFold').open = true; $('#shopSale').scrollIntoView({ behavior: 'smooth' }); }),
         twoTap('Delete', () => {
-          const m = byId(s.mouldId); if (m) m.stock += s.qty;
+          const m = byId(s.mouldId); if (m) window.MouldStage.give(m, s.qty, s);
           DB.sales = DB.sales.filter(x => x.id !== s.id); save(); renderAll(); UI.toast('Deleted sale. Stock put back.');
         }))));
   }
@@ -7846,7 +8030,7 @@ function renderAll() {
   for (const f of hooks) { try { f(); } catch (e) { console.error(e); } }
 }
 $('#libFind').addEventListener('input', renderList);
-window.MouldLib = { autoSoon, db: () => DB, save, renderAll, renderLibSave, showMould, hooks, photos: PH, askPhoto, thumb, measure, keepNew, dropNew,
+window.MouldLib = { autoSoon, db: () => DB, save, renderAll, renderLibSave, showMould, openMould, startPick, endPick, hooks, photos: PH, askPhoto, thumb, measure, keepNew, dropNew,
   kit: { h, chip, twoTap, stepper, field, byId, today, uid, money, groups, NOGROUP, WHERE } };
 renderAll();
 PH.ready.then(() => { renderAll(); if (!localStorage.getItem('mould.autolast') || localStorage.getItem('mould.autolast').slice(0, 10) !== new Date().toISOString().slice(0, 10)) autoSoon(); });
@@ -7908,7 +8092,7 @@ function renderPress() {
     h('div', { class: 'btns' }, chip('Add to stock', () => {
       const m = byId(sel.value); if (!m) { UI.toast('Pick a mould'); return; }
       if (!good && !bad) { UI.toast('Nothing to add'); return; }
-      DB.presses.push(Object.assign({ id: uid(), date: date.value || today(), mouldId: m.id, name: m.name, good, bad, note: note.value.trim() }, rel ? { release: rel } : {}));
+      DB.presses.push(Object.assign({ id: uid(), date: date.value || today(), mouldId: m.id, name: m.name, good, bad, note: note.value.trim() }, rel ? { release: rel } : {}, good && window.MouldBake && window.MouldBake.clay() ? { raw: true } : {}));
       m.stock += good; m.updated = Date.now(); pr = { mouldId: m.id, good, bad: 0 };
       L.save(); L.renderAll(); UI.toast(`Added ${good} ${m.name} to stock. ${m.stock} now.`);
     }, 'on'))));
@@ -8040,18 +8224,23 @@ function beep() {
     setTimeout(() => A.close(), 2000);
   } catch (e) {}
 }
+// pieces pressed and not baked yet go in with the timer; stopping early puts them back on the list
+function putIn() { const ids = []; for (const p of L.db().presses) if (p.raw) { ids.push(p.id); delete p.raw; } st.batch = ids; if (ids.length) L.save(); }
+function takeOut() { if (!(st.batch || []).length) return; for (const p of L.db().presses) if (st.batch.includes(p.id)) p.raw = true; st.batch = []; L.save(); }
 function start(c) {
+  putIn();
   const m = mins(c, st.mm);
   st.end = Date.now() + m * 60000; st.rang = false; st.text = `${c.name}, ${st.mm} mm thick, ${m} min${c.temp ? ' at ' + tempTxt(c) : ''}.`; keep();
   const A = window.MouldApp; let how = '';
   if (A && typeof A.bakeAlarm === 'function') { try { how = A.bakeAlarm(st.end, 'Take the clay out: ' + st.text); } catch (e) {} }
   UI.toast(how === 'close' ? `Timer set: ${m} min. The phone may ring a minute or so late.` : `Timer set: ${m} min. Your phone will ring when it's done.`);
-  render();
+  L.renderAll();
 }
 function stop(msg) {
+  if (st.end > Date.now()) takeOut(); else st.batch = [];
   st.end = 0; st.rang = true; keep();
   const A = window.MouldApp; if (A && typeof A.bakeCancel === 'function') try { A.bakeCancel(); } catch (e) {}
-  if (msg) UI.toast(msg); render();
+  if (msg) UI.toast(msg); L.renderAll();
 }
 function add(min) {
   if (!st.end) return; st.end += min * 60000; keep();
@@ -8060,7 +8249,8 @@ function add(min) {
 }
 function onTick() {
   const left = st.end - Date.now(), el = $('#bakeLeft');
-  if (st.end && left <= 0 && !st.rang) { st.rang = true; keep(); beep(); UI.toast('Bake done. Take the clay out.'); render(); return; }
+  if (st.end && left <= 0 && !st.rang) { st.rang = true; st.batch = []; keep(); beep(); UI.toast('Bake done. Take the clay out.'); L.renderAll(); return; }
+  document.querySelectorAll('.bakeleft').forEach(e => { e.textContent = fmt(left); });
   if (el) el.textContent = st.end && left > 0 ? fmt(left) : 'Done';
 }
 
@@ -8127,7 +8317,9 @@ function render() {
 // catch the end when the app comes back to the front
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (st.end && !st.rang && Date.now() >= st.end) onTick(); else if (st.end) render(); } });
 
-window.MouldBake = { clays, render };
+const clayNow = () => { const T = clays().filter(c => c.min6 > 0); return T.find(x => x.name === st.clay) || T[0] || null; };
+window.MouldBake = { clays, render, start, stop, fmt, clay: clayNow, left: () => Math.max(0, st.end - Date.now()),
+  about: () => { const c = clayNow(); return c ? { c, min: mins(c, st.mm), mm: st.mm, temp: tempTxt(c) } : null; } };
 L.hooks.push(render, () => UI.clayUI && UI.clayUI());
 render(); if (UI.clayUI) UI.clayUI();
 if (st.end && !st.rang && Date.now() >= st.end) onTick();
@@ -9531,7 +9723,7 @@ function renderImport() {
           const m = byId(imp.map[l.item]);
           const rec = stamp({ id: uid(), date: l.date, mouldId: m ? m.id : '', name: m ? m.name : l.item, qty: l.qty, price: Math.round(l.amount / l.qty * 100) / 100,
             where: imp.where, note: 'imported', imp: l.key }, m);
-          DB.sales.push(rec); if (m && imp.stock) m.stock = Math.max(0, m.stock - l.qty);
+          DB.sales.push(rec); if (m && imp.stock) window.MouldStage.take(m, l.qty, rec);
         }
         DB.importMap = Object.assign({}, DB.importMap || {}, imp.map);
         const n = add.length; imp = null; L.save(); L.renderAll(); UI.toast(`Added ${n} sales.`);
@@ -9588,9 +9780,12 @@ const L = window.MouldLib, UI = window.MouldUI;
 const { h, chip, stepper, field, today, uid } = L.kit;
 const $ = s => document.querySelector(s);
 const hint = t => h('p', { class: 'hint' }, t);
-const pick = {};                       // mould id -> how many on the plate
+let pick = {};                         // mould id -> how many on the plate, kept if the app closes
+try { pick = JSON.parse(localStorage.getItem('mould.pick') || '{}') || {}; } catch (e) {}
+const keepPick = () => { try { localStorage.setItem('mould.pick', JSON.stringify(pick)); } catch (e) {} };
+let adding = false;                    // the full list of moulds is open
 const built = new Map();               // saved design -> insert mesh (so Save then Share does not build twice)
-let lastPlate = null;                  // [{ m, n, ml }] of the plate just made, for logging
+const ST = () => window.MouldStage;
 
 const stateOf = m => Object.assign({}, m.state, { text: m.text || (m.state && m.state.text) || '' });
 // Elegoo Mars 5 screen is about 143 x 90 mm; 140 x 88 with 1.6 mm gaps fits 12 v6 inserts turned sideways (4 x 3)
@@ -9604,16 +9799,22 @@ function stamp() { const d = new Date(), p = n => String(n).padStart(2, '0'); re
 function render() {
   const DB = L.db(), host = $('#libPlate'); if (!host) return;
   const ps = settings(DB);
-  host.replaceChildren(h('h2', {}, 'Print plate'), hint('Put several mould inserts in one print file. Pick how many of each, then save the file for your slicer.'));
+  host.replaceChildren(h('h2', {}, 'Print plate'), hint('Several moulds in one print file. Save it for your slicer.'));
   const list = DB.moulds.filter(m => stateOf(m).text).sort((a, b) => a.name.localeCompare(b.name));
+  for (const id of Object.keys(pick)) if (!pick[id] || !list.some(m => m.id === id)) delete pick[id];
+  waiting(host);
   if (!list.length) { host.append(hint('Save a mould with a design first.')); return; }
-  for (const id of Object.keys(pick)) if (!list.some(m => m.id === id)) delete pick[id];
-  const total = () => list.reduce((s, m) => s + (pick[m.id] || 0), 0);
-  const count = h('b', {}, '');
-  const syncCount = () => { const t = total(); count.textContent = t ? `${t} insert${t === 1 ? '' : 's'} picked` : 'None picked yet'; };
-  host.append(h('div', { class: 'list' }, list.map(m => h('div', { class: 'item' }, h('div', { class: 'head' }, L.thumb(m, 40),
-    h('div', { class: 't' }, h('div', {}, m.name), h('small', {}, m.ml ? `about ${Math.round(m.ml * 10) / 10} ml resin` : m.group)),
-    stepper(() => pick[m.id] || 0, v => { pick[m.id] = Math.min(12, v); syncCount(); }))))));
+  const on = list.filter(m => pick[m.id]), spots = m => { const t = m.state && UI.ptype(m.state); return t && t.pair && !t.old ? 2 : 1; };
+  const total = on.reduce((s, m) => s + pick[m.id] * spots(m), 0), full = ps.w === 140 && ps.h === 88;
+  const set = m => v => { pick[m.id] = Math.min(12, v); if (!pick[m.id]) delete pick[m.id]; keepPick(); render(); };
+  const cells = on.flatMap(m => Array(pick[m.id] * spots(m)).fill(m));
+  host.append(h('div', { class: 'tray', 'aria-hidden': 'true' }, Array.from({ length: Math.max(12, cells.length) }, (_, i) => { const c = document.createElement('i'); if (cells[i]) c.append(window.MouldPic.el(cells[i], 120)); return c; })),
+    h('p', { id: 'plateCount', style: 'margin:0 0 6px' }, h('b', {}, total ? (full ? `${total} of 12 spots filled` : `${total} insert${total === 1 ? '' : 's'} picked`) : 'Nothing on the plate yet')));
+  const row = m => h('div', { class: 'prow' }, h('span', { class: 'shot s44' }, window.MouldPic.el(m, 120)), h('span', { class: 't' }, m.name, m.ml ? h('small', {}, `about ${Math.round(m.ml * 10) / 10} ml resin`) : null), stepper(() => pick[m.id] || 0, set(m)));
+  host.append(...on.map(row));
+  const rest = list.filter(m => !pick[m.id]), more = h('details', { id: 'plateAdd', open: adding || !on.length }, h('summary', {}, on.length ? 'Add from Moulds' : 'Pick from Moulds'));
+  const fill = () => { if (more.open && more.childElementCount === 1) more.append(h('div', { class: 'list' }, rest.map(row))); };
+  fill(); more.ontoggle = () => { adding = more.open; fill(); }; host.append(more);
   const w = h('input', { type: 'number', inputMode: 'decimal', value: ps.w, min: '20' }), hh = h('input', { type: 'number', inputMode: 'decimal', value: ps.h, min: '20' });
   const sizeLbl = h('summary', {}, '');
   const syncSize = () => { sizeLbl.textContent = `Plate size: ${ps.w} x ${ps.h} mm (tap to change)`; };
@@ -9654,62 +9855,104 @@ function render() {
           ...(fails.length ? ['', 'Left out: ' + fails.join('; ')] : []), '', UI.USE, '', 'Made with Mould Maker.'].join('\n');
         const files = [[base + '.stl', 'model/stl', UI.stl(pl)], [base + '-notes.txt', 'text/plain', new TextEncoder().encode(notes + '\n')]];
         const said = `${n} insert${n === 1 ? '' : 's'} on the plate, about ${Math.round(ml * 10) / 10} ml resin.` + (fails.length ? ' Left out: ' + fails.join('; ') + '.' : '');
-        const done2 = out => { lastPlate = done; msg.textContent = said + (out ? ' ' + out : ''); render(); $('#plateMsg').textContent = msg.textContent; };
+        const done2 = out => { remember(done); msg.textContent = said + (out ? ' ' + out : ''); L.renderAll(); $('#plateMsg').textContent = msg.textContent; };
         if (share === 'github') MouldGH.send(files, 'plates', t => { msg.textContent = t; }).then(done2, e => { msg.textContent = 'Not sent: ' + e.message; host.querySelectorAll('button.big').forEach(b => b.disabled = false); });
         else done2(UI.sendFiles(files, share));
       } catch (e) { msg.textContent = 'Could not make the plate: ' + e.message; host.querySelectorAll('button.big').forEach(b => b.disabled = false); }
     };
     next();
   };
-  syncCount();
-  host.append(h('p', {}, count), h('div', { class: 'two' }, h('button', { class: 'big', onclick: go(false) }, 'Save plate file'), h('button', { class: 'big alt', onclick: go(true) }, 'Share')),
-    h('button', { class: 'big alt', id: 'plateGh', onclick: () => window.MouldGH && MouldGH.ready() ? go('github')() : UI.toast('Set up GitHub first: Make a design › Save › GitHub settings') }, 'Send to GitHub'), msg);
-  if (lastPlate) {
-    const n = lastPlate.reduce((s, d) => s + d.n, 0);
-    host.append(chip(`Log these ${n} prints as good`, () => {
-      const DB2 = L.db();
-      for (const d of lastPlate) for (let k = 0; k < d.n; k++) {
-        DB2.prints.push({ id: uid(), date: today(), kind: 'insert', mouldId: d.m.id, partId: '', name: d.m.name, ml: Math.round(d.ml * 100) / 100, result: 'Good', note: 'Print plate' });
-        const m = DB2.moulds.find(x => x.id === d.m.id); if (m) m.inserts += 1;
-      }
-      lastPlate = null; L.save(); L.renderAll(); UI.toast(`Logged ${n} good prints`);
-    }, 'on'));
-  }
+  host.append(h('div', { class: 'split' }, h('button', { class: 'big', id: 'plateSave', onclick: go(false) }, 'Save plate file'), h('button', { class: 'big alt', onclick: go(true) }, 'Share')),
+    h('button', { class: 'big alt', id: 'plateGh', onclick: () => window.MouldGH && MouldGH.ready() ? go('github')() : UI.toast('Set up GitHub first: Settings › GitHub') }, 'Send to GitHub'), msg);
+}
+// a plate that was saved waits here and on the Bench until you say how it printed
+const sig = its => its.map(i => i.id + 'x' + i.n).sort().join();
+const count = p => p.items.reduce((s, d) => s + d.n, 0);
+function remember(done) {
+  const items = done.map(d => ({ id: d.m.id, name: d.m.name, n: d.n, ml: Math.round(d.ml * 100) / 100 }));
+  if (!ST().plates().some(p => sig(p.items) === sig(items))) ST().addPlate({ id: uid(), date: today(), items });      // Save then Share is still one plate
+}
+function log(p, good) {                // good: how many of each came out well; the rest are logged as failed
+  const DB = L.db(); let ok = 0, bad = 0;
+  p.items.forEach((d, i) => {
+    const m = DB.moulds.find(x => x.id === d.id), g = good ? good[i] : d.n;
+    for (let k = 0; k < d.n; k++) {
+      const fine = k < g; fine ? ok++ : bad++;
+      DB.prints.push({ id: uid(), date: today(), kind: 'insert', mouldId: d.id, partId: '', name: d.name, ml: d.ml, result: fine ? 'Good' : 'Failed', note: 'Print plate' });
+      if (fine && m) { m.inserts += 1; m.updated = Date.now(); }
+    }
+  });
+  settle(p); UI.toast(`Logged ${ok} good print${ok === 1 ? '' : 's'}` + (bad ? `, ${bad} failed` : ''));
+}
+function settle(p) { if (sig(Object.keys(pick).map(id => ({ id, n: pick[id] }))) === sig(p.items)) { pick = {}; keepPick(); } window.MouldSheet.close(); ST().dropPlate(p); L.save(); L.renderAll(); }
+function some(p) {
+  const good = p.items.map(d => d.n);
+  window.MouldSheet.open('How the plate printed', h('div', { class: 'shtop' }, h('div', {}, h('h2', {}, 'How many came out good?'), h('small', {}, 'The rest are logged as failed.'))),
+    p.items.map((d, i) => h('div', { class: 'kv' }, h('span', {}, d.name), stepper(() => good[i], v => { good[i] = Math.min(d.n, v); }))),
+    h('button', { class: 'big', onclick: () => log(p, good) }, 'Log this plate'));
+}
+function plateRow(p) {
+  const n = count(p);
+  return h('div', { class: 'say plateout' }, h('div', {}, h('b', {}, `${n} on a plate since ${p.date === today() ? 'today' : p.date}`), h('small', {}, p.items.slice(0, 3).map(d => d.name).join(', ') + (p.items.length > 3 ? '…' : '')),
+    h('div', { class: 'btns', style: 'margin-top:8px' }, h('button', { class: 'chip on', onclick: () => log(p) }, `Log these ${n} as good`), chip('Some failed', () => some(p)), chip('Not printed', () => { settle(p); UI.toast('Plate dropped. Nothing logged.'); }))));
+}
+function waiting(host) { for (const p of ST().plates()) host.append(plateRow(p)); }
+function show() { if (window.MouldNav) MouldNav.reveal('#libPlate'); render(); window.scrollTo(0, 0); }
+// new moulds from the Bench, or the ones just saved in Evolve: up to 12 on the plate, then show it
+function fill(list) {
+  const last = ST().plates().some(p => sig(p.items) === sig(Object.keys(pick).map(id => ({ id, n: pick[id] })))); if (last) pick = {};
+  let n = Object.values(pick).reduce((a, v) => a + v, 0);
+  for (const m of list) { if (n >= ST().SPOTS) break; if (!pick[m.id]) { pick[m.id] = 1; n++; } }
+  keepPick(); adding = false; show();
 }
 L.hooks.push(render);
 // from a mould's own page: one more of it on the plate, then show the plate (Make › Print)
-window.MouldPlate = { add: id => { pick[id] = Math.min(12, (pick[id] || 0) + 1); if (window.MouldNav) MouldNav.reveal('#libPlate'); render();
-  const c = $('#libPlate'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); UI.toast('Added to the print plate'); } };
+window.MouldPlate = { row: plateRow, fill, show, add: id => { pick[id] = Math.min(12, (pick[id] || 0) + 1); keepPick(); show(); UI.toast('Added to the print plate'); } };
 })();
 
 </script>
 <script>
-/* Market day: a full-screen till. Tap a pendant to put it in the basket, tap Sold to record the sale
-   (Where = Market, stock goes down). Undo takes the last sale back. Nothing leaves the phone. */
+/* Tap to sell: tap a piece for each one sold, then Sold records it (stock and cards go down). It sits on the Sell page,
+   with a full-screen version for a market table. Undo takes the last sale back. Nothing leaves the phone. */
 (function () {
 'use strict';
 const L = window.MouldLib, UI = window.MouldUI, MM = () => window.MouldMoney;
-const { h, chip, byId, today, uid, money } = L.kit;
+const { h, chip, byId, today, uid, money, WHERE } = L.kit;
 const $ = s => document.querySelector(s);
 const hint = t => h('p', { class: 'hint' }, t);
 let basket = {};                       // mould id -> count
-let lastBatch = null;                  // { ids: [sale ids], stock: { mouldId: qty } }
+let lastBatch = null;                  // { ids: [sale ids] }
 let open = false;
 
-const picture = m => L.photos.get(m.id) || (UI.sketch ? UI.sketch(Object.assign({}, m.state, { text: m.text || (m.state && m.state.text) || '' }), 200) : '');
+const WKEY = 'mould.where'; let where = localStorage.getItem(WKEY) || 'Market'; if (!WHERE.includes(where)) where = 'Market';
 function todayTotals(DB) {
-  const t = today(), ss = DB.sales.filter(s => s.date === t && s.where === 'Market');
+  const t = today(), ss = DB.sales.filter(s => s.date === t && (!open || s.where === 'Market'));
   return { n: ss.reduce((a, s) => a + s.qty, 0), sum: ss.reduce((a, s) => a + s.qty * s.price, 0) };
 }
 
+function tidy() { for (const id of Object.keys(basket)) { const m = byId(id); if (!m || basket[id] <= 0) delete basket[id]; else basket[id] = Math.min(basket[id], m.stock); if (!basket[id]) delete basket[id]; } }
+const inBasket = () => Object.values(basket).reduce((a, v) => a + v, 0);
+const basketSum = () => Object.entries(basket).reduce((a, [id, q]) => a + q * ((byId(id) || {}).price || 0), 0);
 function renderCard() {
   const DB = L.db(), host = $('#shopMarket'); if (!host) return;
-  const t = todayTotals(DB);
-  host.replaceChildren(h('h2', {}, 'Market day'),
-    hint('A big-button screen for selling at a market. Tap a piece for each one sold, then tap Sold.' + (t.n ? ` Today so far: ${t.n} sold, ${money(t.sum)}.` : '')),
-    h('button', { class: 'big', onclick: () => { open = true; renderScreen(); } }, 'Open market screen'));
+  tidy(); const t = todayTotals(DB), list = window.MouldStage.inStock(), n = inBasket();
+  const top = $('#sellToday'); if (top) top.textContent = t.n ? `Today: ${t.n} sold, ${money(t.sum)}` : 'No sales yet today';
+  host.replaceChildren();
+  if (!list.length && !lastBatch) { host.append(h('div', { class: 'card' }, hint('Nothing in stock. Press some on the Bench first.'))); }
+  else {
+    host.append(h('div', { class: 'chips', style: 'margin:4px 0' }, WHERE.map(w => chip(w, () => { where = w; localStorage.setItem(WKEY, w); renderCard(); }, w === where ? 'on' : ''))),
+      h('div', { class: 'sgrid' }, list.map(m => { const q = basket[m.id] || 0, left = m.stock - q;
+        return h('button', { class: 'stile' + (q ? ' on' : ''), 'aria-label': `${m.name}, ${left} left` + (q ? `, ${q} picked` : ''), onclick: () => { if (left <= 0) { UI.toast(`No more ${m.name} in stock`); return; } basket[m.id] = q + 1; renderCard(); } },
+          h('span', { class: 'shot' }, window.MouldPic.el(m)), q ? h('span', { class: 'cnt' }, String(q)) : null, h('b', {}, m.name), h('small', {}, (m.price ? money(m.price) : 'no price') + `, ${left} left`)); })));
+    if (n) host.append(h('div', { class: 'till' }, ...lines(renderCard), h('div', { class: 'split' }, h('button', { class: 'big', onclick: sold }, `Sold ${n} for ${money(basketSum())}`), chip('Clear', () => { basket = {}; renderCard(); }))));
+    else if (lastBatch) host.append(h('div', { class: 'till' }, chip('Undo last sale', undo)));
+  }
+  host.append(h('button', { class: 'big alt', onclick: () => { open = true; renderScreen(); } }, 'Open market screen'));
   if (open) renderScreen();
 }
+const lines = again => Object.entries(basket).map(([id, q]) => { const m = byId(id); return h('div', { class: 'bline' },
+  h('span', {}, `${q} × ${m.name}`), h('span', {}, money(q * (m.price || 0))),
+  h('button', { class: 'chip', 'aria-label': 'Take one out', onclick: () => { basket[id] = q - 1; again(); } }, '−')); });
 
 function renderScreen() {
   let scr = $('#market');
@@ -9717,42 +9960,38 @@ function renderScreen() {
   if (!scr) { scr = h('div', { id: 'market', class: 'market' }); document.body.append(scr); }
   document.body.style.overflow = 'hidden';
   const DB = L.db(), t = todayTotals(DB);
-  for (const id of Object.keys(basket)) { const m = byId(id); if (!m || basket[id] <= 0) delete basket[id]; else basket[id] = Math.min(basket[id], m.stock); if (!basket[id]) delete basket[id]; }
+  tidy();
   const list = DB.moulds.filter(m => m.stock > 0 || basket[m.id]).sort((a, b) => a.name.localeCompare(b.name));
-  const n = Object.values(basket).reduce((a, v) => a + v, 0);
-  const sum = Object.entries(basket).reduce((a, [id, q]) => a + q * ((byId(id) || {}).price || 0), 0);
+  const n = inBasket(), sum = basketSum();
   const tiles = list.map(m => {
-    const q = basket[m.id] || 0, left = m.stock - q, pic = picture(m);
+    const q = basket[m.id] || 0, left = m.stock - q;
     return h('button', { class: 'mtile' + (q ? ' on' : ''), disabled: left <= 0 && !q, onclick: () => {
       if (left <= 0) { UI.toast(`No more ${m.name} in stock`); return; }
       basket[m.id] = q + 1; renderScreen();
     } },
-      pic ? h('img', { src: pic, alt: '' }) : h('div', { class: 'noimg' }, m.name.slice(0, 1)),
+      h('span', { class: 'shot' }, window.MouldPic.el(m)),
       q ? h('span', { class: 'cnt' }, String(q)) : null,
       h('b', {}, m.name), h('small', {}, (m.price ? money(m.price) : 'no price') + ` · ${left} left`));
   });
-  const lines = Object.entries(basket).map(([id, q]) => { const m = byId(id); return h('div', { class: 'bline' },
-    h('span', {}, `${q} × ${m.name}`), h('span', {}, money(q * (m.price || 0))),
-    h('button', { class: 'chip', 'aria-label': 'Take one out', onclick: () => { basket[id] = q - 1; renderScreen(); } }, '−')); });
   scr.replaceChildren(
     h('div', { class: 'mhead' }, h('h1', {}, 'Market'), h('span', { class: 'muted' }, t.n ? `Today: ${t.n} sold · ${money(t.sum)}` : 'No market sales today yet'),
       h('button', { class: 'chip', onclick: () => { open = false; renderScreen(); L.renderAll(); } }, 'Close')),
-    list.length ? h('div', { class: 'mgrid' }, tiles) : hint('Nothing in stock. Add pressed pieces on the Make page first.'),
+    list.length ? h('div', { class: 'mgrid' }, tiles) : hint('Nothing in stock. Press some on the Bench first.'),
     h('div', { class: 'mbar' },
-      n ? h('div', {}, lines) : hint(lastBatch ? 'Sale recorded. Tap Undo if that was a mistake.' : 'Tap a pendant to add it.'),
+      n ? h('div', {}, lines(renderScreen)) : hint(lastBatch ? 'Sale recorded. Tap Undo if that was a mistake.' : 'Tap a pendant to add it.'),
       h('div', { class: 'two' },
         n ? chip('Clear', () => { basket = {}; renderScreen(); }) : lastBatch ? chip('Undo last sale', undo) : h('span'),
         h('button', { class: 'big', disabled: !n, onclick: sold }, n ? `Sold ${n} · ${money(sum)}` : 'Sold'))));
 }
 
 function sold() {
-  const DB = L.db(), d = today(), batch = { ids: [], stock: {} };
+  const DB = L.db(), d = today(), batch = { ids: [] };
   for (const [id, q] of Object.entries(basket)) {
     const m = byId(id); if (!m || !q) continue;
-    let rec = { id: uid(), date: d, mouldId: m.id, name: m.name, qty: q, price: m.price || 0, where: 'Market', note: '' };
+    let rec = { id: uid(), date: d, mouldId: m.id, name: m.name, qty: q, price: m.price || 0, where: open ? 'Market' : where, note: '' };
     if (MM()) rec = MM().stamp(rec, m);
-    DB.sales.push(rec); m.stock = Math.max(0, m.stock - q);
-    batch.ids.push(rec.id); batch.stock[m.id] = q;
+    DB.sales.push(rec); window.MouldStage.take(m, q, rec);
+    batch.ids.push(rec.id);
   }
   const n = Object.values(basket).reduce((a, v) => a + v, 0), sum = DB.sales.filter(s => batch.ids.includes(s.id)).reduce((a, s) => a + s.qty * s.price, 0);
   basket = {}; lastBatch = batch; L.save(); L.renderAll();
@@ -9761,8 +10000,8 @@ function sold() {
 function undo() {
   if (!lastBatch) return;
   const DB = L.db();
+  for (const s of DB.sales) if (lastBatch.ids.includes(s.id)) { const m = byId(s.mouldId); if (m) window.MouldStage.give(m, s.qty, s); }
   DB.sales = DB.sales.filter(s => !lastBatch.ids.includes(s.id));
-  for (const [id, q] of Object.entries(lastBatch.stock)) { const m = byId(id); if (m) m.stock += q; }
   lastBatch = null; L.save(); L.renderAll(); UI.toast('Took the last sale back');
 }
 
@@ -10008,6 +10247,14 @@ async function preview(cv, m) {
   if (f.per) drawSheet(cv.getContext('2d'), f, ts.slice(0, f.per), '#C8A57A');
   else drawCard(cv.getContext('2d'), f, ts[0].name, ts[0].formula);
 }
+// cards made count towards the pieces that need one (Bench) and the mould's own page
+function made(ms) { for (const m of new Set(ms)) { window.MouldStage.addCards(m, ms.filter(x => x === m).length); } LIB.save(); LIB.renderAll(); }
+async function make(list) {            // from the Bench and a mould's page: [{ m, n }] in the format last used
+  const ms = list.flatMap(x => Array(x.n).fill(x.m)); if (!ms.length) return;
+  const data = await makeFile(ms), f = FORMATS[fmt], one = list.length === 1;
+  const nm = one ? ms[0].name.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() || 'card' : 'cards';
+  const msg = UI.sendFiles([[`${nm}-${f.file}.pdf`, 'application/pdf', data]], false); made(ms); return msg;
+}
 function render() {
   const host = $('#libCards'); if (!host) return;
   const DB = LIB.db(), list = DB.moulds.slice().sort((a, b) => a.name.localeCompare(b.name));
@@ -10024,7 +10271,7 @@ function render() {
     try {
       const data = await makeFile(ms), f = FORMATS[fmt];
       const nm = ms.length === 1 ? ms[0].name.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() || 'card' : 'cards';
-      const msg = UI.sendFiles([[`${nm}-${f.file}.pdf`, 'application/pdf', data]], false); UI.toast(msg || 'Saved');
+      const msg = UI.sendFiles([[`${nm}-${f.file}.pdf`, 'application/pdf', data]], false); UI.toast(msg || 'Saved'); made(ms); return;
     } catch (e) { UI.toast('Could not make the card: ' + e.message); }
     label();
   };
@@ -10036,7 +10283,7 @@ function render() {
     all.disabled = true; all.textContent = 'Making…';
     try {
       const data = await makeFile(ms), f = FORMATS[fmt];
-      const msg = UI.sendFiles([[`cards-all-stock-${f.file}.pdf`, 'application/pdf', data]], false); UI.toast(msg || 'Saved');
+      const msg = UI.sendFiles([[`cards-all-stock-${f.file}.pdf`, 'application/pdf', data]], false); UI.toast(msg || 'Saved'); made(ms); return;
     } catch (e) { UI.toast('Could not make the cards: ' + e.message); }
     allLabel();
   };
@@ -10056,7 +10303,7 @@ function render() {
   label(); allLabel(); preview(cv, chosen());
 }
 function pick(id) { picked.clear(); picked.add(id); render(); const c = $('#libCards'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
-window.MouldCards = { render, pick, makeFile, makeTest57, drawCard, FORMATS };
+window.MouldCards = { make, format: v => { if (v && FORMATS[v]) { fmt = v; localStorage.setItem('mould.cardfmt', v); render(); } return fmt; }, render, pick, makeFile, makeTest57, drawCard, FORMATS };
 render();
 })();
 
@@ -10403,8 +10650,9 @@ function build() {
     el.far = h('div', { class: 'xfar' }),
     el.lean = h('div', { class: 'xlean', id: 'xLean' }),
     el.acts = h('div', { class: 'xacts' }),
+    h('div', { class: 'xsaved', hidden: true }),
     h('div', { class: 'xtrailbox' }, el.trail = h('div', { class: 'xtrail', id: 'xTrail' }), h('button', { class: 'xall', id: 'xTree', onclick: treeSheet, 'aria-label': 'Show the whole trail' }, icon('tree'), 'All')));
-  document.body.append(R); document.body.classList.add('xopen');
+  document.body.append(R); document.body.classList.add('xopen'); news = [];
 }
 function setMode(m) {
   D.mode = m; store(); run++; stopDrift(); lazy.length = 0;
@@ -10443,7 +10691,7 @@ function heart(st, note) {
   head(); store(); UI().toast(o ? 'Heart removed. Tap it again to put it back' : D.steer ? 'Hearted. New shapes lean this way sometimes' : 'Hearted');
 }
 // ---------- save to Moulds from here: named by itself, in the Evolve group. Tap again to take it back out
-const LIB = () => window.MouldLib, GROUP = 'Evolve', kept = new WeakMap(); let fresh1 = false;
+const LIB = () => window.MouldLib, GROUP = 'Evolve', kept = new WeakMap(); let fresh1 = false, news = [];
 function inMoulds(st) {
   const k = keyOf(st); return LIB().db().moulds.find(m => { if (!m.evo || !m.state) return false; let q = kept.get(m); if (!q || q.at !== m.updated) kept.set(m, q = { at: m.updated, k: keyOf(m.state) }); return q.k === k; });
 }
@@ -10451,7 +10699,13 @@ function saveIt(st, fam) {
   if (!judge.pic(st)) { UI().toast('Nothing to save here yet'); return; } const m = inMoulds(st);
   if (m) UI().toast(LIB().dropNew(m) ? 'Took ' + m.name + ' out of Moulds' : m.name + ' is already in Moulds');
   else { const n = LIB().keepNew(take(st), EVO.nameFor(st, new Set(LIB().db().moulds.map(q => q.name.toLowerCase())), fam), GROUP); if (n) UI().toast('Saved ' + n.name + ' to Moulds, Evolve group'); }
-  fresh1 = true; marks();
+  if (m) news = news.filter(id => id !== m.id); else { const n = inMoulds(st); if (n) news.push(n.id); }
+  fresh1 = true; marks(); savedBar();
+}
+function savedBar() {
+  const b = R && R.querySelector('.xsaved'); if (!b) return; const L = news.map(id => LIB().db().moulds.find(m => m.id === id)).filter(Boolean), n = L.length;
+  b.hidden = !n; if (!n) return;
+  b.replaceChildren(h('span', {}, h('b', {}, n + ' saved'), 'Named, in Moulds'), h('button', { class: 'big', onclick: () => { close(); window.MouldPlate.fill(L); } }, n === 1 ? 'Print it' : `Print these ${n}`));
 }
 const marks = () => R && R.querySelectorAll('.xsv').forEach(b => b._mark && b._mark());
 function saveBtn(cls, get, fam, words) {      // a corner button, or a chip with words
@@ -10810,6 +11064,140 @@ function use() { settle(); const st = cur().st; D.src = keyOf(st); close(); UI()
 
 const go1 = document.querySelector('#fromEvolve'); if (go1) go1.onclick = open;
 window.MouldExplore = { open, close, back: () => { if (!R) return false; if (SH) done(); else close(); return true; }, data: () => D, peekState: () => cur() && cur().st };
+})();
+
+</script>
+<script>
+/* Bench: what to do next, worked out from the saved data. Print new moulds, press the printed ones, bake, make cards, sell.
+   Create: every way to start a design. And the short sheets for pressing, cards and a sale, used here and on a mould's page. */
+(function () {
+'use strict';
+const L = window.MouldLib, UI = window.MouldUI, ST = window.MouldStage, SH = window.MouldSheet, PIC = window.MouldPic.el;
+const { h, chip, stepper, field, today, uid, money, WHERE } = L.kit;
+const $ = s => document.querySelector(s);
+const ico = id => { const w = document.createElement('span'); w.innerHTML = `<svg class="ic"><use href="#i-${id}"/></svg>`; return w.firstChild; };
+const s = (n, one, many) => `${n} ${n === 1 ? one : many || one + 's'}`;
+const shot = (m, cls, px = 160) => h('span', { class: 'shot ' + cls }, PIC(m, px));
+const go = sel => window.MouldNav.reveal(sel);
+const num = v => { const x = parseFloat(v); return isFinite(x) && x > 0 ? x : 0; };
+
+// ---------- short sheets
+const top = (m, t, sub) => h('div', { class: 'shtop' }, m ? shot(m, 's96', 240) : null, h('div', {}, h('h2', {}, t), h('small', {}, sub)));
+const kv = (t, el) => h('div', { class: 'kv' }, h('span', {}, t), el);
+const pickRow = (opts, get, set) => { const r = h('div', { class: 'chips' }, opts.map(([k, t]) => chip(t, () => { set(k); [...r.children].forEach((b, i) => b.classList.toggle('on', opts[i][0] === get())); }, k === get() ? 'on' : ''))); return r; };
+const extra = (date, note) => h('details', {}, h('summary', {}, 'Date and note'), h('div', { class: 'ed' }, field('Date', date), field('Note', note)));
+
+function press(m) {
+  let good = 6, bad = 0, rel = '';
+  const date = h('input', { type: 'date', value: today() }), note = h('input', { placeholder: 'Optional' }), b = window.MouldBake && window.MouldBake.about(), running = b && window.MouldBake.left() > 0;
+  const addBtn = h('button', { class: 'big', id: 'pressAdd', onclick: () => add(false) }), sync = () => { addBtn.textContent = good ? `Add ${good} to stock` : bad ? `Log ${s(bad, 'reject')}` : 'Nothing to add'; addBtn.disabled = !good && !bad; };
+  const add = bake => {
+    if (!good && !bad) { UI.toast('Nothing to add'); return; }
+    const p = { id: uid(), date: date.value || today(), mouldId: m.id, name: m.name, good, bad, note: note.value.trim() };
+    if (rel) p.release = rel; if (good && b) p.raw = true;
+    L.db().presses.push(p); m.stock += good; m.updated = Date.now(); L.save(); SH.close();
+    if (bake) window.MouldBake.start(b.c); else { L.renderAll(); UI.toast(`Added ${good} ${m.name}. ${m.stock} in stock.`); }
+  };
+  sync();
+  SH.open('Press ' + m.name, top(m, m.name, `${m.stock} in stock, ${s(m.inserts, 'printed mould')}`),
+    kv('Came out good', stepper(() => good, v => { good = v; sync(); })), kv('Rejects', stepper(() => bad, v => { bad = v; sync(); })),
+    h('div', { class: 'lbl' }, 'How it came out of the mould'), pickRow([['clean', 'Clean'], ['some', 'Some sticking'], ['stuck', 'Stuck or tore']], () => rel, k => { rel = rel === k ? '' : k; }),
+    extra(date, note), addBtn,
+    b && !running ? h('button', { class: 'bakebtn', id: 'pressBake', onclick: () => add(true) }, ico('clock'), h('span', {}, h('b', {}, `Add, then bake ${b.min} min`), h('small', {}, `${b.mm} mm thick${b.temp ? ' at ' + b.temp : ''}`)), h('em', {}, 'Start')) : null);
+}
+
+function sell(m) {
+  let qty = 1, where = localStorage.getItem('mould.where') || 'Market'; if (!WHERE.includes(where)) where = 'Market';
+  const price = h('input', { class: 'field', type: 'number', inputMode: 'decimal', step: '0.01', min: '0', value: m.price || '', placeholder: '0', 'aria-label': 'Price each' });
+  const date = h('input', { type: 'date', value: today() }), note = h('input', { placeholder: 'Optional' });
+  const btn = h('button', { class: 'big', id: 'sellAdd', onclick: () => {
+    let rec = { id: uid(), date: date.value || today(), mouldId: m.id, name: m.name, qty, price: num(price.value), where, note: note.value.trim() };
+    if (window.MouldMoney) rec = window.MouldMoney.stamp(rec, m);
+    L.db().sales.push(rec); ST.take(m, qty, rec); localStorage.setItem('mould.where', where); L.save(); SH.close(); L.renderAll();
+    UI.toast(`Sold ${qty} × ${m.name}. ${m.stock} left.`);
+  } }), sync = () => { btn.textContent = 'Record sale' + (num(price.value) ? `, ${money(qty * num(price.value))}` : ''); };
+  price.oninput = sync; sync();
+  SH.open('Sell ' + m.name, top(m, m.name, m.stock ? m.stock + ' in stock' : 'None in stock, but the sale still counts'),
+    kv('How many', stepper(() => qty, v => { qty = v; sync(); }, 1)), kv('Price each', price),
+    h('div', { class: 'lbl' }, 'Where'), pickRow(WHERE.map(w => [w, w]), () => where, k => { where = k; }), extra(date, note), btn);
+}
+
+function card(m) {                     // one mould, or every piece that still needs a card
+  const list = m ? [{ m, n: ST.noCard(m) || Math.max(1, m.stock) }] : ST.toCard().map(x => ({ m: x, n: ST.noCard(x) })), C = window.MouldCards;
+  const btn = h('button', { class: 'big', id: 'cardMake', onclick: async () => {
+    btn.disabled = true; btn.textContent = 'Making…';
+    try { const msg = await C.make(list); SH.close(); UI.toast(msg || 'Saved'); } catch (e) { UI.toast('Could not make the cards: ' + e.message); sync(); }
+  } });
+  const sync = () => { const n = list.reduce((a, x) => a + x.n, 0), f = C.FORMATS[C.format()], k = f.per ? Math.ceil(n / f.per) : 0; btn.disabled = !n; btn.textContent = n ? `Make ${s(n, 'card')}` + (k ? ` on ${s(k, 'sheet')}` : '') : 'No cards to make'; };
+  sync();
+  SH.open('Cards', m ? top(m, m.name, `${m.stock} in stock, ${ST.carded(m)} with a card`) : top(null, 'Make cards', `For ${s(list.length, 'mould')}. Set how many of each.`),
+    list.map(x => kv(m ? 'How many cards' : x.m.name, stepper(() => x.n, v => { x.n = v; sync(); }))),
+    h('div', { class: 'lbl' }, 'Card size'), pickRow(Object.entries(C.FORMATS).map(([k, f]) => [k, f.label]), () => C.format(), k => { C.format(k); sync(); }), btn,
+    ST.toCard().length ? h('button', { class: 'quiet row', onclick: () => { for (const x of list) x.m.carded = Math.max(ST.carded(x.m), x.m.stock); L.save(); SH.close(); L.renderAll(); UI.toast('Marked as having cards'); } }, m ? 'These have cards already' : 'All of these have cards already') : null,
+    h('button', { class: 'quiet row', onclick: () => { SH.close(); go('#libCards'); if (m) C.pick(m.id); } }, 'Preview, test page and other options'));
+}
+window.MouldJobs = { press, sell, card };
+
+// ---------- Bench
+let more = false;
+const jobRow = (cls, pic, t, sub, btn, fn, open) => h('div', { class: 'job ' + cls }, pic, h('button', { class: 't', onclick: open || fn }, h('b', {}, t), h('small', {}, sub)), btn ? h('button', { class: 'go', onclick: fn }, btn) : null);
+const face = icon => h('span', { class: 'shot s56', style: 'display:grid;place-items:center;background:var(--surface-2);color:var(--primary)' }, ico(icon));
+function bench() {
+  const host = $('#p-bench'); if (!host) return;
+  const c = ST.counts(), news = ST.toPrint(), prs = ST.toPress(), B = window.MouldBake, left = B ? B.left() : 0, about = B && B.about(), stock = ST.inStock(), cards = ST.toCard();
+  const cell = (n, t, icon, fn) => h('button', { class: n ? '' : 'zero', 'data-stage': t.toLowerCase(), 'aria-label': `${t}: ${n}`, onclick: fn }, ico(icon), h('b', {}, n), t);
+  host.replaceChildren(h('div', { class: 'line' }, cell(c.print, 'Print', 'printer', () => window.MouldPlate.show()), cell(c.press, 'Press', 'press', () => go('#makePress')), cell(c.bake, 'Bake', 'clock', () => go('#makeBake')),
+    cell(c.card, 'Card', 'card', () => go('#libCards')), cell(c.sell, 'Sell', 'shop', () => UI.page('shop'))), h('h2', { class: 'ptitle' }, 'Next up'));
+  const add = (...k) => host.append(...k.filter(Boolean)); let any = 0;
+  if (left > 0) { any++; const r = jobRow('run', face('clock'), 'In the oven', h('span', {}, h('span', { class: 'bakeleft' }, B.fmt(left)), ' left'), 'Stop', () => { if (r.dataset.arm) B.stop('Timer stopped'); else { r.dataset.arm = '1'; r.querySelector('.go').textContent = 'Tap again'; setTimeout(() => { if (r.isConnected) { delete r.dataset.arm; r.querySelector('.go').textContent = 'Stop'; } }, 3000); } }, () => go('#makeBake')); add(r); }
+  for (const p of ST.plates()) { any++; add(window.MouldPlate.row(p)); }
+  if (news.length) {
+    any++; const n = Math.min(news.length, ST.SPOTS);
+    add(h('div', { class: 'hero', id: 'benchPrint' }, h('div', { class: 'strip' }, news.slice(0, 6).map(m => shot(m, '', 120))),
+      h('div', { class: 'cap' }, h('b', {}, `Print ${s(news.length, 'new mould')}`), h('span', {}, news.length > ST.SPOTS ? `first ${ST.SPOTS} fill a plate` : n === ST.SPOTS ? 'a full plate' : `${n} of ${ST.SPOTS} spots`)),
+      h('button', { class: 'big', id: 'benchPlate', onclick: () => window.MouldPlate.fill(news) }, 'Make print plate'),
+      h('button', { class: 'quiet', id: 'benchSkip', onclick: () => { for (const m of news) m.skip = true; L.save(); L.renderAll(); UI.toast('Left off the Bench. They stay in Moulds.'); } }, 'Not these')));
+  }
+  const show = more ? prs : prs.slice(0, 3);
+  for (const m of show) { any++; add(jobRow('press', shot(m, 's56'), `Press ${m.name}`, `${s(m.inserts, 'printed mould')}, none in stock`, 'Log it', () => press(m), () => L.showMould(m))); }
+  if (prs.length > show.length) add(h('button', { class: 'quiet row', onclick: () => { more = true; bench(); } }, `${prs.length - show.length} more to press`));
+  if (c.bake && left <= 0 && about) { any++; add(jobRow('bake', face('clock'), `Bake ${s(c.bake, 'piece')}`, `${about.min} min${about.temp ? ' at ' + about.temp : ''}`, 'Start', () => B.start(about.c), () => go('#makeBake')),
+    h('button', { class: 'quiet row', id: 'benchBaked', onclick: () => { for (const p of ST.rawList()) delete p.raw; L.save(); L.renderAll(); UI.toast('Marked as baked'); } }, 'Baked already')); }
+  if (c.card) { any++; add(jobRow('cards', shot(cards[0], 's56'), `Make ${s(c.card, 'card')}`, cards.length === 1 ? cards[0].name : `${cards[0].name} and ${cards.length - 1} more`, 'Make', () => card(cards.length === 1 ? cards[0] : null))); }
+  if (stock.length) { any++; add(jobRow('sell', shot(stock[0], 's56'), 'Sell', `${s(c.sell, 'piece')} in stock`, 'Open', () => UI.page('shop'))); }
+  if (!any) add(h('div', { class: 'calm' }, ico('bench'), h('h2', {}, 'Bench is clear'), h('p', {}, 'Make a design and save it. It shows here, ready to print.'),
+    h('button', { class: 'big', onclick: () => door('evolve') }, 'Grow new shapes'), h('button', { class: 'big alt', onclick: () => window.MouldPlate.show() }, 'Pick moulds to print')));
+}
+
+// ---------- Create
+const typeOf = st => { const t = UI.ptype(st); return t && t.pair && !t.old ? 'earring' : 'pendant'; };
+let seen = '', kind = 'pendant';      // follows the open design until you tap the other one
+function setKind() { const b = document.querySelector(`#ptypeSeg button[data-t="${kind}"]`); if (b && !b.classList.contains('on')) b.click(); }
+function door(d) {
+  if (d === 'mould') { L.startPick(); return; }
+  setKind();
+  if (d === 'evolve') { UI.page('design'); $('#fromEvolve').click(); }
+  else if (d === 'draw') UI.page('draw');
+  else if (d === 'photo') { UI.page('design'); $('#fromPhoto').click(); }
+  else if (d === 'random') { UI.page('design'); $('#rand').click(); }
+  else { UI.page('design'); const f = $('#eq'); if (f) { f.scrollIntoView({ block: 'center' }); f.focus({ preventScroll: true }); } }
+}
+function create() {
+  const host = $('#p-create'); if (!host) return;
+  const M = L.db().moulds, faces = M.filter(m => m.evo).concat(M).filter((m, i, a) => a.indexOf(m) === i).slice(0, 7), st = UI.state(), nm = UI.name(), ty = typeOf(st); if (ty !== seen) { seen = ty; kind = ty; }
+  const tile = (d, t, sub, ...win) => h('button', { class: 'door', 'data-door': d, onclick: () => door(d) }, h('span', { class: 'win' }, ...win), h('b', {}, t), h('small', {}, sub));
+  const three = a => a.length ? a.map(m => PIC(m, 120)) : [ico('spark')];
+  const last = localStorage.getItem('mould.lastDesign') || 'design';
+  host.replaceChildren(
+    h('div', { class: 'seg solid', id: 'createType', role: 'group', 'aria-label': 'What to make' }, [['pendant', 'Pendant'], ['earring', 'Earring'], ['roller', 'Roller']].map(([k, t]) => h('button', { class: k === kind ? 'on' : '', 'data-t': k, 'aria-pressed': String(k === kind), onclick: () => { if (k === 'roller') { UI.page('roller'); return; } kind = k; create(); } }, t))),
+    h('div', { class: 'doors' }, tile('evolve', 'Evolve', 'Grow shapes by feel', ...three(faces.slice(0, 3))), tile('draw', 'Draw', 'Freehand, symmetry', ico('draw')), tile('photo', 'Photo', 'Trace or portrait', ico('photo')),
+      tile('formula', 'Formula', 'Type or pick a pattern', h('code', {}, 'r = 1 + 0.2 cos 5t')), tile('random', 'Random', 'Roll a surprise', ico('dice')), tile('mould', 'From a mould', 'Change one you saved', ...three(faces.slice(-3)))),
+    h('div', { class: 'job', id: 'createLast' }, h('span', { class: 'shot s56' }, PIC({ id: '', text: st.text, state: Object.assign({}, st) }, 160)), h('button', { class: 't', onclick: () => UI.page(last) }, h('b', {}, 'Carry on'), h('small', {}, nm || 'Your last design')), h('button', { class: 'go', onclick: () => UI.page(last) }, 'Open')));
+}
+$('#makeBack').onclick = () => UI.page('bench');
+L.hooks.push(bench, create);
+window.MouldBench = { render: bench, create };
+bench(); create();
 })();
 
 </script>

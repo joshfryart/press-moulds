@@ -10,11 +10,16 @@ const errs = [];
 const show = async sel => { await p.evaluate(s => window.MouldNav.reveal(s), sel); await p.waitForTimeout(200); };
 const listView = async () => { await p.click('#nav button[data-nav="library"]'); await p.click('#libView .chip:text-is("List")'); await p.waitForTimeout(200); };
 const mouldPage = async tab => { await listView(); await p.locator('#libList .chip:text-is("Stock and sales")').first().click(); await p.waitForSelector('#mouldPage #mpTabs');
-  if (tab) await p.click(`#mpTabs button[data-sub="${tab}"]`); await p.waitForTimeout(200); }; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+  if (tab && await p.getAttribute(`#mpTabs button[data-sub="${tab}"]`, 'aria-expanded') !== 'true') await p.click(`#mpTabs button[data-sub="${tab}"]`); await p.waitForTimeout(200); };
+// the ways in since the Bench layout: Create opens the design, Draw and Roller; the Bench opens Print / Press / Cards
+const nav = async to => { await p.click(`#nav button[data-nav="${to === 'make' ? 'bench' : 'create'}"]`); await p.click({ design: '#createLast .go', draw: '#p-create [data-door="draw"]', roller: '#createType [data-t="roller"]', make: '#p-bench [data-stage="press"]' }[to]); await p.waitForTimeout(150); }; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
 await p.addInitScript(() => { window.addEventListener('error', e => { window.__lastErr = String(e.message) + ' @' + (e.lineno || ''); }); if (!localStorage.getItem('seedtest')) { if (!localStorage.getItem('mould.seed')) localStorage.setItem('mould.seed', '1'); if (!localStorage.getItem('mould.seed3')) localStorage.setItem('mould.seed3', '1'); if (!localStorage.getItem('mould.seed4')) localStorage.setItem('mould.seed4', '1'); } });   // old designs are checked at the end
 await p.addInitScript(() => { window.__glLost = []; addEventListener('webglcontextlost', e => window.__glLost.push(performance.now() | 0), true); });
 await p.goto(url);
 await p.waitForFunction(() => document.querySelector('#busy')?.style.display === 'none' && document.querySelector('#stat')?.textContent.length > 0, null, { timeout: 120000 });
+if (await p.evaluate(() => document.body.dataset.page) !== 'bench') errs.push('the app does not open on the Bench');
+await p.screenshot({ path: process.argv[3] + '/0-bench-empty.png' });
+await nav('design'); await p.waitForTimeout(1500);
 console.log('stat:', await p.textContent('#stat'), '| err:', await p.textContent('#err'));
 const glRead = () => p.evaluate(() => { const c = document.querySelector('#cv'), g = c.getContext('webgl'); const px = new Uint8Array(4);
   if (g) g.readPixels(c.width >> 1, c.height >> 1, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px);
@@ -23,7 +28,7 @@ let gl3 = await glRead();
 console.log('3D view:', JSON.stringify(gl3));
 if (gl3.lost) {   // the CI software GPU sometimes drops the context in the first second; reload once, a second loss still fails
   await p.reload(); await p.waitForFunction(() => document.querySelector('#busy')?.style.display === 'none' && document.querySelector('#stat')?.textContent.length > 0, null, { timeout: 120000 });
-  gl3 = await glRead(); console.log('3D view after reload:', JSON.stringify(gl3)); }
+  await nav('design'); await p.waitForTimeout(1500); gl3 = await glRead(); console.log('3D view after reload:', JSON.stringify(gl3)); }
 if (!gl3.gl || gl3.lost || !gl3.mid[3]) errs.push('3D view did not draw: ' + JSON.stringify(gl3));
 await p.screenshot({ path: process.argv[3] + '/1-formula.png' });
 await p.click('.vtabs .pill[data-v="half"]'); await p.waitForTimeout(8000);
@@ -100,7 +105,8 @@ await p.screenshot({ path: process.argv[3] + '/6b-mould-edit.png', fullPage: tru
 await p.fill('#mouldPage textarea.cardf', 'z = e^{πik/12}(0.58 + 0.42 cos t + 0.15i sin t)');
 await p.click('#mouldPage .chip:text-is("Save changes")');
 await p.waitForTimeout(800);
-await p.click('#mouldPage .act:has-text("Card")'); await p.waitForTimeout(400);
+await p.click('#mouldPage .act:has-text("Card")'); await p.waitForSelector('#sheet #cardMake'); await p.waitForTimeout(300);
+await p.click('#sheet .quiet:has-text("Preview")'); await p.waitForTimeout(400);
 if (!(await p.locator('#libCards').isVisible())) errs.push('mould page Card did not open the cards');
 if ((await p.textContent('#libCards')).includes('[object')) errs.push('cards list shows [object]');
 await p.locator('#libCards').screenshot({ path: process.argv[3] + '/7-cards.png' });
@@ -139,7 +145,7 @@ for (const k of ['tag', 'flat', 'sheet', 'sheet57']) {
   shots.forEach((u, i) => fs.writeFileSync(process.argv[3] + '/7d-layered-' + ['sheet', 'tag'][i] + '.png', Buffer.from(u.split(',')[1], 'base64')));
   console.log('layered cards drawn'); }
 // Make: press 6 good + 1 reject, log a good insert print; then add a photo to the mould
-await p.click('#nav button[data-nav="make"]');
+await nav('make');
 await show('#makePress');
 const rej = p.locator('#makePress .step').nth(1).locator('button[aria-label="More"]'); await rej.click();
 await p.click('#makePress .chip:text-is("Stuck or tore")');
@@ -169,13 +175,13 @@ await show('#makeBake');
   console.log('clays:', db.clays.map(c => `${c.name} ${c.temp}${c.unit} ${c.min6}/6mm ${c.dens}`).join('; '));
   if (db.clays.length !== 3 || !db.clays.some(c => c.name === 'Sculpey Souffle' && c.min6 === 30)) errs.push('clay type not added');
   await p.screenshot({ path: process.argv[3] + '/8b-bake.png', fullPage: true });
-  await p.click('#nav button[data-nav="design"]').catch(() => {});
+  await nav('design').catch(() => {});
   const chips = await p.locator('#clayCard .chip').allTextContents(); console.log('design clay chips:', chips.join(', '));
   if (!chips.includes('Sculpey Souffle')) errs.push('new clay not on Design');
-  await p.click('#nav button[data-nav="make"]'); }
+  await nav('make'); }
 await mouldPage('stock');
 const fc = p.waitForEvent('filechooser');
-await p.click('#mouldPage .chip:text-is("Add photo")');
+await p.click('#mpMore'); await p.click('#sheet button:text-is("Add photo")');
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGM4UWGDFTEMLQkAQfNfAVTFtrMAAAAASUVORK5CYII=', 'base64');
 await (await fc).setFiles({ name: 'pendant.png', mimeType: 'image/png', buffer: png });
 await p.waitForSelector('#mouldPage .mphoto img:not(.sk)', { timeout: 10000 }).catch(() => errs.push('photo did not show'));
@@ -237,7 +243,7 @@ await p.click('#shopYear button:has-text("spreadsheet")'); await p.waitForTimeou
 console.log('year csv:', dl.slice(dly));
 if (!dl.slice(dly).some(f => /mould-maker-year-\d{4}\.csv/.test(f))) errs.push('no year csv');
 // Week 3: variations, undo/redo, gallery, print plate
-await p.click('#nav button[data-nav="design"]'); await p.click('#steps button[data-p="design"]');
+await nav('design'); await p.click('#steps button[data-p="design"]');
 const pv = () => p.evaluate(() => { const s = JSON.parse(localStorage.getItem('mould.v5b')); return JSON.stringify([s.text, s.params, s.domain, s.layers, s.mix_zoom, s.moves || [], s.rotate_deg, s.line_mm, s.style]); });
 const before = await pv();
 await p.click('#fromEvolve'); await p.waitForSelector('#explore .xtile');
@@ -266,7 +272,7 @@ if (nv < 6 || picked === before || undone !== before || redone !== picked) errs.
 await p.click('#nav button[data-nav="library"]');
 await p.click('#libView .chip:text-is("Gallery")');
 await p.waitForSelector('#libList .gal button');
-const gal = await p.locator('#libList .gal img').count();
+await p.waitForTimeout(1500); const gal = await p.locator('#libList .gal img, #libList .gal canvas[data-drawn]').count();
 await p.locator('#libList').screenshot({ path: process.argv[3] + '/13-gallery.png' });
 await p.click('#libView .chip:text-is("List")');
 await show('#libPlate');
@@ -299,7 +305,7 @@ await show('#libCards');
 const before4 = dl.length;
 await p.click('#libCards button.big.alt'); await p.waitForTimeout(4000);
 await mouldPage();
-await p.click('#mouldPage .act:has-text("Listing")');
+await p.click('#mpTabs button[data-sub="listing"]');
 const listing = await p.inputValue('#mpListing textarea.listing');
 await p.locator('#mpListing textarea.listing').screenshot({ path: process.argv[3] + '/16-listing.png' });
 console.log('cards all stock:', dl.slice(before4), '| listing:', JSON.stringify(listing));
@@ -307,8 +313,11 @@ if (!dl.slice(before4).some(n => /^cards-all-stock-.*\.pdf$/.test(n)) || !/Test 
 if (db.moulds.length !== 1 || db.moulds[0].stock !== 1 || db.sales.length !== 1 || db.moulds[0].group !== 'Hearts') errs.push('library/shop check failed');
 // New look: Back steps to Design, then dark look screenshots of Shop and Formula
 await p.click('#nav button[data-nav="shop"]');
-if (!(await p.evaluate(() => window.MouldBack()))) errs.push('back did not step to Design');
-if (await p.evaluate(() => document.body.dataset.area) !== 'design') errs.push('back did not open Design');
+if (!(await p.evaluate(() => window.MouldBack()))) errs.push('back did not step to the Bench');
+if (await p.evaluate(() => document.body.dataset.page) !== 'bench') errs.push('back did not open the Bench');
+if (await p.evaluate(() => window.MouldBack())) errs.push('back on the Bench must leave the app');
+await nav('design'); await p.evaluate(() => { window.MouldBack(); }); if (await p.evaluate(() => document.body.dataset.page) !== 'create') errs.push('back did not step from Design to Create');
+await nav('design');
 await p.waitForTimeout(600); await p.screenshot({ path: process.argv[3] + '/17-light-design.png' });
 await p.evaluate(() => { localStorage.setItem('mould.look', 'dark'); window.MouldLook(); });
 await p.waitForTimeout(400);
@@ -390,7 +399,7 @@ await p.evaluate(() => {
   };
   MouldGH.card(); MouldGH.sync();
 });
-await p.click('#nav button[data-nav="design"]'); await p.waitForTimeout(500);
+await nav('design'); await p.waitForTimeout(500);
 await p.click('#steps button[data-p="save"]'); await p.fill('#dname', 'Bouncy spiral');
 // no token yet: GitHub on Finish says set up and sends you to Settings, where the card is open with a token box
 if ((await p.textContent('#ghFiles')).trim() !== 'GitHub: set up') errs.push('github: button does not say set up');
@@ -416,7 +425,7 @@ await p.screenshot({ path: process.argv[3] + '/31-github.png' });
 await show('#libPlate');
 if (!(await p.locator('#plateGh').count())) errs.push('plate has no Send to GitHub');
 // Photo trace: a drawn picture (disc + ring) traced on the phone becomes the design
-{ await p.click('#nav button[data-nav="design"]'); await p.click('#steps button[data-p="design"]'); await p.waitForTimeout(400);
+{ await nav('design'); await p.click('#steps button[data-p="design"]'); await p.waitForTimeout(400);
   const pic = await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 320; c.height = 240; const g = c.getContext('2d');
     g.fillStyle = '#eee'; g.fillRect(0, 0, 320, 240); g.fillStyle = '#333'; g.beginPath(); g.arc(110, 120, 60, 0, 7); g.fill();
     g.strokeStyle = '#555'; g.lineWidth = 14; g.beginPath(); g.arc(230, 120, 45, 0, 7); g.stroke(); return c.toDataURL('image/png').split(',')[1]; });
@@ -438,7 +447,7 @@ if (!(await p.locator('#plateGh').count())) errs.push('plate has no Send to GitH
   if ((await p.evaluate(() => JSON.stringify(localStorage))).includes('data:image/png')) errs.push('trace photo kept in storage');
   await p.screenshot({ path: process.argv[3] + '/33-traced.png' }); }
 // Earring section: switch to Earring, pick Cat, build the insert, save its files, then back to Pendant
-{ await p.click('#nav button[data-nav="design"]'); await p.click('#steps button[data-p="design"]'); await p.waitForTimeout(300);
+{ await nav('design'); await p.click('#steps button[data-p="design"]'); await p.waitForTimeout(300);
   await p.click('#ptypeSeg button[data-t="earring"]'); await p.waitForTimeout(1500);
   await p.waitForFunction(() => document.querySelector('#busy')?.style.display === 'none', null, { timeout: 120000 });
   await p.click('#steps button[data-p="shape"]'); await p.waitForTimeout(300);
@@ -465,19 +474,19 @@ if (!(await p.locator('#plateGh').count())) errs.push('plate has no Send to GitH
   await p.click('#libType .chip:text-is("Earrings")'); await p.waitForTimeout(300);
   await p.screenshot({ path: process.argv[3] + '/36-moulds-earrings.png' });
   await p.click('#libType .chip:text-is("All")');
-  await p.click('#nav button[data-nav="design"]'); await p.click('#steps button[data-p="design"]');
+  await nav('design'); await p.click('#steps button[data-p="design"]');
   await p.click('#ptypeSeg button[data-t="pendant"]'); await p.waitForTimeout(1500);
   await p.waitForFunction(() => document.querySelector('#busy')?.style.display === 'none', null, { timeout: 120000 }); await p.waitForTimeout(2500);
   const pe = await p.textContent('#err'), pst = await p.evaluate(() => JSON.parse(localStorage.getItem('mould.v5b')).ptype);
   console.log('back to pendant:', pst, '| err:', pe);
   if (pst !== 'pendant' || /fail|error|Abort/i.test(pe)) errs.push('switch back to pendant failed: ' + pe); }
 // Draw section: blank earring and pendant, pen strokes, the drawing becomes the design, reopen it, back button
-{ await p.click('#nav button[data-nav="draw"]'); await p.waitForTimeout(500);
+{ await nav('draw'); await p.waitForTimeout(500);
   const stroke = pts => p.evaluate(pts => { const st = document.querySelector('#pen .stage'), r = st.getBoundingClientRect(), v = MouldPen.view(), T = MouldPen.doc().T;
     const ev = (t, q) => st.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'pen', isPrimary: true, clientX: r.left + v.x + (q[0] - T.x0) / 0.05 * v.k, clientY: r.top + v.y + (T.y1 - q[1]) / 0.05 * v.k, pressure: t === 'pointerup' ? 0 : 0.6, buttons: t === 'pointerup' ? 0 : 1 }));
     ev('pointerdown', pts[0]); for (const q of pts.slice(1)) ev('pointermove', q); ev('pointerup', pts[pts.length - 1]); }, pts);
   for (const [type, shape, R, pt] of [['ear6', 'Arch', 4, 'ear6'], ['pendant', 'Plain band', 8, 'pendant']]) {
-    await p.click('#nav button[data-nav="draw"]'); await p.waitForTimeout(300); await p.click(`#p-draw [data-blank="${type}"]`); await p.waitForTimeout(300);
+    await nav('draw'); await p.waitForTimeout(300); await p.click(`#p-draw [data-blank="${type}"]`); await p.waitForTimeout(300);
     await p.screenshot({ path: process.argv[3] + `/37-draw-${type}.png` });
     await p.click(`#p-draw [data-shape="${shape}"]`); await p.waitForTimeout(400);
     await stroke(Array.from({ length: 50 }, (_, i) => [R * Math.cos(i * 0.25) * (1 - i / 70), -3 + R * Math.sin(i * 0.25) * (1 - i / 70)])); await p.waitForTimeout(500);
@@ -485,11 +494,11 @@ if (!(await p.locator('#plateGh').count())) errs.push('plate has no Send to GitH
     await p.click('#penUse'); await p.waitForTimeout(1500); await p.waitForFunction(() => document.querySelector('#busy')?.style.display === 'none', null, { timeout: 120000 }); await p.waitForTimeout(1500);
     const st = await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('mould.v5b')); return { ptype: s.ptype, art: !!s.art, page: document.body.dataset.page, err: document.querySelector('#err').textContent }; });
     console.log('drawn', type, JSON.stringify(st)); if (st.ptype !== pt || !st.art || st.page !== 'design' || /fail|error|Abort/i.test(st.err)) errs.push('drawing did not become the design: ' + type); }
-  await p.click('#nav button[data-nav="draw"]'); await p.waitForTimeout(600); const n = await p.locator('#p-draw [data-rec]').count();
+  await nav('draw'); await p.waitForTimeout(600); const n = await p.locator('#p-draw [data-rec]').count();
   await p.click('#penKeep'); await p.waitForTimeout(500); const open = await p.evaluate(() => !!MouldPen.doc()); await p.evaluate(() => MouldBack()); await p.waitForTimeout(800); const pg = await p.evaluate(() => document.body.dataset.page + (MouldPen.doc() ? ' still open' : ''));
   console.log('drawings kept:', n, '| reopened:', open, '| back to:', pg); if (n !== 2 || !open || pg !== 'draw') errs.push('Draw section flow'); }
 // Rollers: built-in pattern, 3D views, a saved mould and an own drawing on the roller, print file saved
-{ await p.click('#nav button[data-nav="roller"]'); await p.waitForTimeout(3500); const say = () => p.evaluate(() => document.querySelector('#p-roller .stat').textContent + ' | ' + [...document.querySelectorAll('#p-roller .chk')].map(x => x.textContent).join('; ') + ' | ' + [...document.querySelectorAll('#p-roller .hint')].map(x => x.textContent).join(' '));
+{ await nav('roller'); await p.waitForTimeout(3500); const say = () => p.evaluate(() => document.querySelector('#p-roller .stat').textContent + ' | ' + [...document.querySelectorAll('#p-roller .chk')].map(x => x.textContent).join('; ') + ' | ' + [...document.querySelectorAll('#p-roller .hint')].map(x => x.textContent).join(' '));
   await p.screenshot({ path: process.argv[3] + '/60-roller.png' }); await p.screenshot({ path: process.argv[3] + '/61-roller-all.png', fullPage: true });
   const fits = async w => { const r = await p.evaluate(() => { const cut = [...document.querySelectorAll('#p-roller button, #nav button, #p-roller .stat span, #p-roller .cap')].filter(x => x.offsetParent && x.scrollWidth > x.clientWidth + 1 && !x.querySelector('canvas')).map(x => x.textContent), c = document.querySelector('#p-roller .clay'), v = document.querySelector('#p-roller .rview').getBoundingClientRect(), t = document.querySelector('#p-roller .vtabs').getBoundingClientRect(), nav = [...document.querySelectorAll('#nav button')].map(x => Math.round(x.getBoundingClientRect().width)); let dark = 0, all = 0; const q = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let i = 0; i < q.length; i += 4000) { all++; if (q[i] < 150) dark++; }
       return { wide: document.documentElement.scrollWidth - innerWidth, cut, clay: [c.width, c.height, dark + '/' + all], view: [v.width | 0, v.height | 0], tabs: [t.top - v.top | 0, t.width | 0], nav }; }); console.log('roller layout', w, JSON.stringify(r)); if (r.wide > 0 || r.cut.length) errs.push('roller layout ' + w + ': ' + JSON.stringify(r)); };
@@ -506,7 +515,7 @@ if (!(await p.locator('#plateGh').count())) errs.push('plate has no Send to GitH
   const got = p.waitForEvent('download', { timeout: 90000, predicate: d => /\.stl$/.test(d.suggestedFilename()) }).catch(() => null); await p.locator('#rollSave').scrollIntoViewIfNeeded(); await p.click('#rollSave'); const f = await got; await p.waitForTimeout(1500); console.log('roller file:', f && f.suggestedFilename(), '|', await say()); if (!f || !/^roller-.*\.stl$/.test(f.suggestedFilename())) errs.push('roller print file not saved: ' + await say());
   const got2 = p.waitForEvent('download', { timeout: 30000 }).catch(() => null); await p.evaluate(() => { for (const d of document.querySelectorAll('#p-roller details')) d.open = true; }); await p.click('#p-roller .chip:text-is("Save a small fit test")'); const f2 = await got2; console.log('roller fit test:', f2 && f2.suggestedFilename()); if (!f2) errs.push('roller fit test not saved'); await fits('open'); }
 // Portrait: a drawn face (no real photo) becomes a raised portrait pendant; the photo is never stored
-{ await p.click('#nav button[data-nav="design"]'); await p.click('#steps button[data-p="design"]'); await p.waitForTimeout(400);
+{ await nav('design'); await p.click('#steps button[data-p="design"]'); await p.waitForTimeout(400);
   const face = await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 600; c.height = 800; const g = c.getContext('2d');
     g.fillStyle = '#8fa7b8'; g.fillRect(0, 0, 600, 800); g.fillStyle = '#5a3d2b'; g.beginPath(); g.ellipse(300, 330, 190, 230, 0, 0, 7); g.fill();
     g.fillStyle = '#d9a982'; g.beginPath(); g.ellipse(300, 400, 160, 210, 0, 0, 7); g.fill(); g.fillRect(240, 580, 120, 140);
@@ -555,6 +564,8 @@ if (!(await p.locator('#plateGh').count())) errs.push('plate has no Send to GitH
     if (!st.art || st.ptype !== 'pendant' || st.top !== 'full') errs.push('portrait not used as design');
     await p.screenshot({ path: process.argv[3] + '/37-portrait-design.png' }); }
   const ls = await p.evaluate(() => JSON.stringify(localStorage)); if (/data:image\/(png|jpeg)/.test(ls)) errs.push('portrait photo kept in storage'); }
+// the Bench line from new shape to sale, counted tap by tap, on data shaped like an older version's
+try { await (await import(new URL('../../../../../tools/flow.mjs', url))).flow(b, url, process.argv[3], errs); } catch (e) { errs.push('bench flow stopped: ' + e.message.split('\n').slice(0, 3).join(' ')); }
 console.log("errors:", errs);
 if (errs.length || dl.length < 3) process.exit(1);
 await b.close();

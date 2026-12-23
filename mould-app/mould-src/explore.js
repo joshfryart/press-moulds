@@ -101,8 +101,9 @@ function build() {
     el.far = h('div', { class: 'xfar' }),
     el.lean = h('div', { class: 'xlean', id: 'xLean' }),
     el.acts = h('div', { class: 'xacts' }),
+    h('div', { class: 'xsaved', hidden: true }),
     h('div', { class: 'xtrailbox' }, el.trail = h('div', { class: 'xtrail', id: 'xTrail' }), h('button', { class: 'xall', id: 'xTree', onclick: treeSheet, 'aria-label': 'Show the whole trail' }, icon('tree'), 'All')));
-  document.body.append(R); document.body.classList.add('xopen');
+  document.body.append(R); document.body.classList.add('xopen'); news = [];
 }
 function setMode(m) {
   D.mode = m; store(); run++; stopDrift(); lazy.length = 0;
@@ -141,7 +142,7 @@ function heart(st, note) {
   head(); store(); UI().toast(o ? 'Heart removed. Tap it again to put it back' : D.steer ? 'Hearted. New shapes lean this way sometimes' : 'Hearted');
 }
 // ---------- save to Moulds from here: named by itself, in the Evolve group. Tap again to take it back out
-const LIB = () => window.MouldLib, GROUP = 'Evolve', kept = new WeakMap(); let fresh1 = false;
+const LIB = () => window.MouldLib, GROUP = 'Evolve', kept = new WeakMap(); let fresh1 = false, news = [];
 function inMoulds(st) {
   const k = keyOf(st); return LIB().db().moulds.find(m => { if (!m.evo || !m.state) return false; let q = kept.get(m); if (!q || q.at !== m.updated) kept.set(m, q = { at: m.updated, k: keyOf(m.state) }); return q.k === k; });
 }
@@ -149,7 +150,13 @@ function saveIt(st, fam) {
   if (!judge.pic(st)) { UI().toast('Nothing to save here yet'); return; } const m = inMoulds(st);
   if (m) UI().toast(LIB().dropNew(m) ? 'Took ' + m.name + ' out of Moulds' : m.name + ' is already in Moulds');
   else { const n = LIB().keepNew(take(st), EVO.nameFor(st, new Set(LIB().db().moulds.map(q => q.name.toLowerCase())), fam), GROUP); if (n) UI().toast('Saved ' + n.name + ' to Moulds, Evolve group'); }
-  fresh1 = true; marks();
+  if (m) news = news.filter(id => id !== m.id); else { const n = inMoulds(st); if (n) news.push(n.id); }
+  fresh1 = true; marks(); savedBar();
+}
+function savedBar() {
+  const b = R && R.querySelector('.xsaved'); if (!b) return; const L = news.map(id => LIB().db().moulds.find(m => m.id === id)).filter(Boolean), n = L.length;
+  b.hidden = !n; if (!n) return;
+  b.replaceChildren(h('span', {}, h('b', {}, n + ' saved'), 'Named, in Moulds'), h('button', { class: 'big', onclick: () => { close(); window.MouldPlate.fill(L); } }, n === 1 ? 'Print it' : `Print these ${n}`));
 }
 const marks = () => R && R.querySelectorAll('.xsv').forEach(b => b._mark && b._mark());
 function saveBtn(cls, get, fam, words) {      // a corner button, or a chip with words

@@ -34,18 +34,23 @@ function beep() {
     setTimeout(() => A.close(), 2000);
   } catch (e) {}
 }
+// pieces pressed and not baked yet go in with the timer; stopping early puts them back on the list
+function putIn() { const ids = []; for (const p of L.db().presses) if (p.raw) { ids.push(p.id); delete p.raw; } st.batch = ids; if (ids.length) L.save(); }
+function takeOut() { if (!(st.batch || []).length) return; for (const p of L.db().presses) if (st.batch.includes(p.id)) p.raw = true; st.batch = []; L.save(); }
 function start(c) {
+  putIn();
   const m = mins(c, st.mm);
   st.end = Date.now() + m * 60000; st.rang = false; st.text = `${c.name}, ${st.mm} mm thick, ${m} min${c.temp ? ' at ' + tempTxt(c) : ''}.`; keep();
   const A = window.MouldApp; let how = '';
   if (A && typeof A.bakeAlarm === 'function') { try { how = A.bakeAlarm(st.end, 'Take the clay out: ' + st.text); } catch (e) {} }
   UI.toast(how === 'close' ? `Timer set: ${m} min. The phone may ring a minute or so late.` : `Timer set: ${m} min. Your phone will ring when it's done.`);
-  render();
+  L.renderAll();
 }
 function stop(msg) {
+  if (st.end > Date.now()) takeOut(); else st.batch = [];
   st.end = 0; st.rang = true; keep();
   const A = window.MouldApp; if (A && typeof A.bakeCancel === 'function') try { A.bakeCancel(); } catch (e) {}
-  if (msg) UI.toast(msg); render();
+  if (msg) UI.toast(msg); L.renderAll();
 }
 function add(min) {
   if (!st.end) return; st.end += min * 60000; keep();
@@ -54,7 +59,8 @@ function add(min) {
 }
 function onTick() {
   const left = st.end - Date.now(), el = $('#bakeLeft');
-  if (st.end && left <= 0 && !st.rang) { st.rang = true; keep(); beep(); UI.toast('Bake done. Take the clay out.'); render(); return; }
+  if (st.end && left <= 0 && !st.rang) { st.rang = true; st.batch = []; keep(); beep(); UI.toast('Bake done. Take the clay out.'); L.renderAll(); return; }
+  document.querySelectorAll('.bakeleft').forEach(e => { e.textContent = fmt(left); });
   if (el) el.textContent = st.end && left > 0 ? fmt(left) : 'Done';
 }
 
@@ -121,7 +127,9 @@ function render() {
 // catch the end when the app comes back to the front
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (st.end && !st.rang && Date.now() >= st.end) onTick(); else if (st.end) render(); } });
 
-window.MouldBake = { clays, render };
+const clayNow = () => { const T = clays().filter(c => c.min6 > 0); return T.find(x => x.name === st.clay) || T[0] || null; };
+window.MouldBake = { clays, render, start, stop, fmt, clay: clayNow, left: () => Math.max(0, st.end - Date.now()),
+  about: () => { const c = clayNow(); return c ? { c, min: mins(c, st.mm), mm: st.mm, temp: tempTxt(c) } : null; } };
 L.hooks.push(render, () => UI.clayUI && UI.clayUI());
 render(); if (UI.clayUI) UI.clayUI();
 if (st.end && !st.rang && Date.now() >= st.end) onTick();

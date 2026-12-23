@@ -1,29 +1,44 @@
-/* Market day: a full-screen till. Tap a pendant to put it in the basket, tap Sold to record the sale
-   (Where = Market, stock goes down). Undo takes the last sale back. Nothing leaves the phone. */
+/* Tap to sell: tap a piece for each one sold, then Sold records it (stock and cards go down). It sits on the Sell page,
+   with a full-screen version for a market table. Undo takes the last sale back. Nothing leaves the phone. */
 (function () {
 'use strict';
 const L = window.MouldLib, UI = window.MouldUI, MM = () => window.MouldMoney;
-const { h, chip, byId, today, uid, money } = L.kit;
+const { h, chip, byId, today, uid, money, WHERE } = L.kit;
 const $ = s => document.querySelector(s);
 const hint = t => h('p', { class: 'hint' }, t);
 let basket = {};                       // mould id -> count
-let lastBatch = null;                  // { ids: [sale ids], stock: { mouldId: qty } }
+let lastBatch = null;                  // { ids: [sale ids] }
 let open = false;
 
-const picture = m => L.photos.get(m.id) || (UI.sketch ? UI.sketch(Object.assign({}, m.state, { text: m.text || (m.state && m.state.text) || '' }), 200) : '');
+const WKEY = 'mould.where'; let where = localStorage.getItem(WKEY) || 'Market'; if (!WHERE.includes(where)) where = 'Market';
 function todayTotals(DB) {
-  const t = today(), ss = DB.sales.filter(s => s.date === t && s.where === 'Market');
+  const t = today(), ss = DB.sales.filter(s => s.date === t && (!open || s.where === 'Market'));
   return { n: ss.reduce((a, s) => a + s.qty, 0), sum: ss.reduce((a, s) => a + s.qty * s.price, 0) };
 }
 
+function tidy() { for (const id of Object.keys(basket)) { const m = byId(id); if (!m || basket[id] <= 0) delete basket[id]; else basket[id] = Math.min(basket[id], m.stock); if (!basket[id]) delete basket[id]; } }
+const inBasket = () => Object.values(basket).reduce((a, v) => a + v, 0);
+const basketSum = () => Object.entries(basket).reduce((a, [id, q]) => a + q * ((byId(id) || {}).price || 0), 0);
 function renderCard() {
   const DB = L.db(), host = $('#shopMarket'); if (!host) return;
-  const t = todayTotals(DB);
-  host.replaceChildren(h('h2', {}, 'Market day'),
-    hint('A big-button screen for selling at a market. Tap a piece for each one sold, then tap Sold.' + (t.n ? ` Today so far: ${t.n} sold, ${money(t.sum)}.` : '')),
-    h('button', { class: 'big', onclick: () => { open = true; renderScreen(); } }, 'Open market screen'));
+  tidy(); const t = todayTotals(DB), list = window.MouldStage.inStock(), n = inBasket();
+  const top = $('#sellToday'); if (top) top.textContent = t.n ? `Today: ${t.n} sold, ${money(t.sum)}` : 'No sales yet today';
+  host.replaceChildren();
+  if (!list.length && !lastBatch) { host.append(h('div', { class: 'card' }, hint('Nothing in stock. Press some on the Bench first.'))); }
+  else {
+    host.append(h('div', { class: 'chips', style: 'margin:4px 0' }, WHERE.map(w => chip(w, () => { where = w; localStorage.setItem(WKEY, w); renderCard(); }, w === where ? 'on' : ''))),
+      h('div', { class: 'sgrid' }, list.map(m => { const q = basket[m.id] || 0, left = m.stock - q;
+        return h('button', { class: 'stile' + (q ? ' on' : ''), 'aria-label': `${m.name}, ${left} left` + (q ? `, ${q} picked` : ''), onclick: () => { if (left <= 0) { UI.toast(`No more ${m.name} in stock`); return; } basket[m.id] = q + 1; renderCard(); } },
+          h('span', { class: 'shot' }, window.MouldPic.el(m)), q ? h('span', { class: 'cnt' }, String(q)) : null, h('b', {}, m.name), h('small', {}, (m.price ? money(m.price) : 'no price') + `, ${left} left`)); })));
+    if (n) host.append(h('div', { class: 'till' }, ...lines(renderCard), h('div', { class: 'split' }, h('button', { class: 'big', onclick: sold }, `Sold ${n} for ${money(basketSum())}`), chip('Clear', () => { basket = {}; renderCard(); }))));
+    else if (lastBatch) host.append(h('div', { class: 'till' }, chip('Undo last sale', undo)));
+  }
+  host.append(h('button', { class: 'big alt', onclick: () => { open = true; renderScreen(); } }, 'Open market screen'));
   if (open) renderScreen();
 }
+const lines = again => Object.entries(basket).map(([id, q]) => { const m = byId(id); return h('div', { class: 'bline' },
+  h('span', {}, `${q} × ${m.name}`), h('span', {}, money(q * (m.price || 0))),
+  h('button', { class: 'chip', 'aria-label': 'Take one out', onclick: () => { basket[id] = q - 1; again(); } }, '−')); });
 
 function renderScreen() {
   let scr = $('#market');
@@ -31,42 +46,38 @@ function renderScreen() {
   if (!scr) { scr = h('div', { id: 'market', class: 'market' }); document.body.append(scr); }
   document.body.style.overflow = 'hidden';
   const DB = L.db(), t = todayTotals(DB);
-  for (const id of Object.keys(basket)) { const m = byId(id); if (!m || basket[id] <= 0) delete basket[id]; else basket[id] = Math.min(basket[id], m.stock); if (!basket[id]) delete basket[id]; }
+  tidy();
   const list = DB.moulds.filter(m => m.stock > 0 || basket[m.id]).sort((a, b) => a.name.localeCompare(b.name));
-  const n = Object.values(basket).reduce((a, v) => a + v, 0);
-  const sum = Object.entries(basket).reduce((a, [id, q]) => a + q * ((byId(id) || {}).price || 0), 0);
+  const n = inBasket(), sum = basketSum();
   const tiles = list.map(m => {
-    const q = basket[m.id] || 0, left = m.stock - q, pic = picture(m);
+    const q = basket[m.id] || 0, left = m.stock - q;
     return h('button', { class: 'mtile' + (q ? ' on' : ''), disabled: left <= 0 && !q, onclick: () => {
       if (left <= 0) { UI.toast(`No more ${m.name} in stock`); return; }
       basket[m.id] = q + 1; renderScreen();
     } },
-      pic ? h('img', { src: pic, alt: '' }) : h('div', { class: 'noimg' }, m.name.slice(0, 1)),
+      h('span', { class: 'shot' }, window.MouldPic.el(m)),
       q ? h('span', { class: 'cnt' }, String(q)) : null,
       h('b', {}, m.name), h('small', {}, (m.price ? money(m.price) : 'no price') + ` · ${left} left`));
   });
-  const lines = Object.entries(basket).map(([id, q]) => { const m = byId(id); return h('div', { class: 'bline' },
-    h('span', {}, `${q} × ${m.name}`), h('span', {}, money(q * (m.price || 0))),
-    h('button', { class: 'chip', 'aria-label': 'Take one out', onclick: () => { basket[id] = q - 1; renderScreen(); } }, '−')); });
   scr.replaceChildren(
     h('div', { class: 'mhead' }, h('h1', {}, 'Market'), h('span', { class: 'muted' }, t.n ? `Today: ${t.n} sold · ${money(t.sum)}` : 'No market sales today yet'),
       h('button', { class: 'chip', onclick: () => { open = false; renderScreen(); L.renderAll(); } }, 'Close')),
-    list.length ? h('div', { class: 'mgrid' }, tiles) : hint('Nothing in stock. Add pressed pieces on the Make page first.'),
+    list.length ? h('div', { class: 'mgrid' }, tiles) : hint('Nothing in stock. Press some on the Bench first.'),
     h('div', { class: 'mbar' },
-      n ? h('div', {}, lines) : hint(lastBatch ? 'Sale recorded. Tap Undo if that was a mistake.' : 'Tap a pendant to add it.'),
+      n ? h('div', {}, lines(renderScreen)) : hint(lastBatch ? 'Sale recorded. Tap Undo if that was a mistake.' : 'Tap a pendant to add it.'),
       h('div', { class: 'two' },
         n ? chip('Clear', () => { basket = {}; renderScreen(); }) : lastBatch ? chip('Undo last sale', undo) : h('span'),
         h('button', { class: 'big', disabled: !n, onclick: sold }, n ? `Sold ${n} · ${money(sum)}` : 'Sold'))));
 }
 
 function sold() {
-  const DB = L.db(), d = today(), batch = { ids: [], stock: {} };
+  const DB = L.db(), d = today(), batch = { ids: [] };
   for (const [id, q] of Object.entries(basket)) {
     const m = byId(id); if (!m || !q) continue;
-    let rec = { id: uid(), date: d, mouldId: m.id, name: m.name, qty: q, price: m.price || 0, where: 'Market', note: '' };
+    let rec = { id: uid(), date: d, mouldId: m.id, name: m.name, qty: q, price: m.price || 0, where: open ? 'Market' : where, note: '' };
     if (MM()) rec = MM().stamp(rec, m);
-    DB.sales.push(rec); m.stock = Math.max(0, m.stock - q);
-    batch.ids.push(rec.id); batch.stock[m.id] = q;
+    DB.sales.push(rec); window.MouldStage.take(m, q, rec);
+    batch.ids.push(rec.id);
   }
   const n = Object.values(basket).reduce((a, v) => a + v, 0), sum = DB.sales.filter(s => batch.ids.includes(s.id)).reduce((a, s) => a + s.qty * s.price, 0);
   basket = {}; lastBatch = batch; L.save(); L.renderAll();
@@ -75,8 +86,8 @@ function sold() {
 function undo() {
   if (!lastBatch) return;
   const DB = L.db();
+  for (const s of DB.sales) if (lastBatch.ids.includes(s.id)) { const m = byId(s.mouldId); if (m) window.MouldStage.give(m, s.qty, s); }
   DB.sales = DB.sales.filter(s => !lastBatch.ids.includes(s.id));
-  for (const [id, q] of Object.entries(lastBatch.stock)) { const m = byId(id); if (m) m.stock += q; }
   lastBatch = null; L.save(); L.renderAll(); UI.toast('Took the last sale back');
 }
 

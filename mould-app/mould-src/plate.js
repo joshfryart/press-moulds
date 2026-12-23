@@ -6,9 +6,12 @@ const L = window.MouldLib, UI = window.MouldUI;
 const { h, chip, stepper, field, today, uid } = L.kit;
 const $ = s => document.querySelector(s);
 const hint = t => h('p', { class: 'hint' }, t);
-const pick = {};                       // mould id -> how many on the plate
+let pick = {};                         // mould id -> how many on the plate, kept if the app closes
+try { pick = JSON.parse(localStorage.getItem('mould.pick') || '{}') || {}; } catch (e) {}
+const keepPick = () => { try { localStorage.setItem('mould.pick', JSON.stringify(pick)); } catch (e) {} };
+let adding = false;                    // the full list of moulds is open
 const built = new Map();               // saved design -> insert mesh (so Save then Share does not build twice)
-let lastPlate = null;                  // [{ m, n, ml }] of the plate just made, for logging
+const ST = () => window.MouldStage;
 
 const stateOf = m => Object.assign({}, m.state, { text: m.text || (m.state && m.state.text) || '' });
 // Elegoo Mars 5 screen is about 143 x 90 mm; 140 x 88 with 1.6 mm gaps fits 12 v6 inserts turned sideways (4 x 3)
@@ -22,16 +25,22 @@ function stamp() { const d = new Date(), p = n => String(n).padStart(2, '0'); re
 function render() {
   const DB = L.db(), host = $('#libPlate'); if (!host) return;
   const ps = settings(DB);
-  host.replaceChildren(h('h2', {}, 'Print plate'), hint('Put several mould inserts in one print file. Pick how many of each, then save the file for your slicer.'));
+  host.replaceChildren(h('h2', {}, 'Print plate'), hint('Several moulds in one print file. Save it for your slicer.'));
   const list = DB.moulds.filter(m => stateOf(m).text).sort((a, b) => a.name.localeCompare(b.name));
+  for (const id of Object.keys(pick)) if (!pick[id] || !list.some(m => m.id === id)) delete pick[id];
+  waiting(host);
   if (!list.length) { host.append(hint('Save a mould with a design first.')); return; }
-  for (const id of Object.keys(pick)) if (!list.some(m => m.id === id)) delete pick[id];
-  const total = () => list.reduce((s, m) => s + (pick[m.id] || 0), 0);
-  const count = h('b', {}, '');
-  const syncCount = () => { const t = total(); count.textContent = t ? `${t} insert${t === 1 ? '' : 's'} picked` : 'None picked yet'; };
-  host.append(h('div', { class: 'list' }, list.map(m => h('div', { class: 'item' }, h('div', { class: 'head' }, L.thumb(m, 40),
-    h('div', { class: 't' }, h('div', {}, m.name), h('small', {}, m.ml ? `about ${Math.round(m.ml * 10) / 10} ml resin` : m.group)),
-    stepper(() => pick[m.id] || 0, v => { pick[m.id] = Math.min(12, v); syncCount(); }))))));
+  const on = list.filter(m => pick[m.id]), spots = m => { const t = m.state && UI.ptype(m.state); return t && t.pair && !t.old ? 2 : 1; };
+  const total = on.reduce((s, m) => s + pick[m.id] * spots(m), 0), full = ps.w === 140 && ps.h === 88;
+  const set = m => v => { pick[m.id] = Math.min(12, v); if (!pick[m.id]) delete pick[m.id]; keepPick(); render(); };
+  const cells = on.flatMap(m => Array(pick[m.id] * spots(m)).fill(m));
+  host.append(h('div', { class: 'tray', 'aria-hidden': 'true' }, Array.from({ length: Math.max(12, cells.length) }, (_, i) => { const c = document.createElement('i'); if (cells[i]) c.append(window.MouldPic.el(cells[i], 120)); return c; })),
+    h('p', { id: 'plateCount', style: 'margin:0 0 6px' }, h('b', {}, total ? (full ? `${total} of 12 spots filled` : `${total} insert${total === 1 ? '' : 's'} picked`) : 'Nothing on the plate yet')));
+  const row = m => h('div', { class: 'prow' }, h('span', { class: 'shot s44' }, window.MouldPic.el(m, 120)), h('span', { class: 't' }, m.name, m.ml ? h('small', {}, `about ${Math.round(m.ml * 10) / 10} ml resin`) : null), stepper(() => pick[m.id] || 0, set(m)));
+  host.append(...on.map(row));
+  const rest = list.filter(m => !pick[m.id]), more = h('details', { id: 'plateAdd', open: adding || !on.length }, h('summary', {}, on.length ? 'Add from Moulds' : 'Pick from Moulds'));
+  const fill = () => { if (more.open && more.childElementCount === 1) more.append(h('div', { class: 'list' }, rest.map(row))); };
+  fill(); more.ontoggle = () => { adding = more.open; fill(); }; host.append(more);
   const w = h('input', { type: 'number', inputMode: 'decimal', value: ps.w, min: '20' }), hh = h('input', { type: 'number', inputMode: 'decimal', value: ps.h, min: '20' });
   const sizeLbl = h('summary', {}, '');
   const syncSize = () => { sizeLbl.textContent = `Plate size: ${ps.w} x ${ps.h} mm (tap to change)`; };
@@ -72,30 +81,57 @@ function render() {
           ...(fails.length ? ['', 'Left out: ' + fails.join('; ')] : []), '', UI.USE, '', 'Made with Mould Maker.'].join('\n');
         const files = [[base + '.stl', 'model/stl', UI.stl(pl)], [base + '-notes.txt', 'text/plain', new TextEncoder().encode(notes + '\n')]];
         const said = `${n} insert${n === 1 ? '' : 's'} on the plate, about ${Math.round(ml * 10) / 10} ml resin.` + (fails.length ? ' Left out: ' + fails.join('; ') + '.' : '');
-        const done2 = out => { lastPlate = done; msg.textContent = said + (out ? ' ' + out : ''); render(); $('#plateMsg').textContent = msg.textContent; };
+        const done2 = out => { remember(done); msg.textContent = said + (out ? ' ' + out : ''); L.renderAll(); $('#plateMsg').textContent = msg.textContent; };
         if (share === 'github') MouldGH.send(files, 'plates', t => { msg.textContent = t; }).then(done2, e => { msg.textContent = 'Not sent: ' + e.message; host.querySelectorAll('button.big').forEach(b => b.disabled = false); });
         else done2(UI.sendFiles(files, share));
       } catch (e) { msg.textContent = 'Could not make the plate: ' + e.message; host.querySelectorAll('button.big').forEach(b => b.disabled = false); }
     };
     next();
   };
-  syncCount();
-  host.append(h('p', {}, count), h('div', { class: 'two' }, h('button', { class: 'big', onclick: go(false) }, 'Save plate file'), h('button', { class: 'big alt', onclick: go(true) }, 'Share')),
-    h('button', { class: 'big alt', id: 'plateGh', onclick: () => window.MouldGH && MouldGH.ready() ? go('github')() : UI.toast('Set up GitHub first: Make a design › Save › GitHub settings') }, 'Send to GitHub'), msg);
-  if (lastPlate) {
-    const n = lastPlate.reduce((s, d) => s + d.n, 0);
-    host.append(chip(`Log these ${n} prints as good`, () => {
-      const DB2 = L.db();
-      for (const d of lastPlate) for (let k = 0; k < d.n; k++) {
-        DB2.prints.push({ id: uid(), date: today(), kind: 'insert', mouldId: d.m.id, partId: '', name: d.m.name, ml: Math.round(d.ml * 100) / 100, result: 'Good', note: 'Print plate' });
-        const m = DB2.moulds.find(x => x.id === d.m.id); if (m) m.inserts += 1;
-      }
-      lastPlate = null; L.save(); L.renderAll(); UI.toast(`Logged ${n} good prints`);
-    }, 'on'));
-  }
+  host.append(h('div', { class: 'split' }, h('button', { class: 'big', id: 'plateSave', onclick: go(false) }, 'Save plate file'), h('button', { class: 'big alt', onclick: go(true) }, 'Share')),
+    h('button', { class: 'big alt', id: 'plateGh', onclick: () => window.MouldGH && MouldGH.ready() ? go('github')() : UI.toast('Set up GitHub first: Settings › GitHub') }, 'Send to GitHub'), msg);
+}
+// a plate that was saved waits here and on the Bench until you say how it printed
+const sig = its => its.map(i => i.id + 'x' + i.n).sort().join();
+const count = p => p.items.reduce((s, d) => s + d.n, 0);
+function remember(done) {
+  const items = done.map(d => ({ id: d.m.id, name: d.m.name, n: d.n, ml: Math.round(d.ml * 100) / 100 }));
+  if (!ST().plates().some(p => sig(p.items) === sig(items))) ST().addPlate({ id: uid(), date: today(), items });      // Save then Share is still one plate
+}
+function log(p, good) {                // good: how many of each came out well; the rest are logged as failed
+  const DB = L.db(); let ok = 0, bad = 0;
+  p.items.forEach((d, i) => {
+    const m = DB.moulds.find(x => x.id === d.id), g = good ? good[i] : d.n;
+    for (let k = 0; k < d.n; k++) {
+      const fine = k < g; fine ? ok++ : bad++;
+      DB.prints.push({ id: uid(), date: today(), kind: 'insert', mouldId: d.id, partId: '', name: d.name, ml: d.ml, result: fine ? 'Good' : 'Failed', note: 'Print plate' });
+      if (fine && m) { m.inserts += 1; m.updated = Date.now(); }
+    }
+  });
+  settle(p); UI.toast(`Logged ${ok} good print${ok === 1 ? '' : 's'}` + (bad ? `, ${bad} failed` : ''));
+}
+function settle(p) { if (sig(Object.keys(pick).map(id => ({ id, n: pick[id] }))) === sig(p.items)) { pick = {}; keepPick(); } window.MouldSheet.close(); ST().dropPlate(p); L.save(); L.renderAll(); }
+function some(p) {
+  const good = p.items.map(d => d.n);
+  window.MouldSheet.open('How the plate printed', h('div', { class: 'shtop' }, h('div', {}, h('h2', {}, 'How many came out good?'), h('small', {}, 'The rest are logged as failed.'))),
+    p.items.map((d, i) => h('div', { class: 'kv' }, h('span', {}, d.name), stepper(() => good[i], v => { good[i] = Math.min(d.n, v); }))),
+    h('button', { class: 'big', onclick: () => log(p, good) }, 'Log this plate'));
+}
+function plateRow(p) {
+  const n = count(p);
+  return h('div', { class: 'say plateout' }, h('div', {}, h('b', {}, `${n} on a plate since ${p.date === today() ? 'today' : p.date}`), h('small', {}, p.items.slice(0, 3).map(d => d.name).join(', ') + (p.items.length > 3 ? '…' : '')),
+    h('div', { class: 'btns', style: 'margin-top:8px' }, h('button', { class: 'chip on', onclick: () => log(p) }, `Log these ${n} as good`), chip('Some failed', () => some(p)), chip('Not printed', () => { settle(p); UI.toast('Plate dropped. Nothing logged.'); }))));
+}
+function waiting(host) { for (const p of ST().plates()) host.append(plateRow(p)); }
+function show() { if (window.MouldNav) MouldNav.reveal('#libPlate'); render(); window.scrollTo(0, 0); }
+// new moulds from the Bench, or the ones just saved in Evolve: up to 12 on the plate, then show it
+function fill(list) {
+  const last = ST().plates().some(p => sig(p.items) === sig(Object.keys(pick).map(id => ({ id, n: pick[id] })))); if (last) pick = {};
+  let n = Object.values(pick).reduce((a, v) => a + v, 0);
+  for (const m of list) { if (n >= ST().SPOTS) break; if (!pick[m.id]) { pick[m.id] = 1; n++; } }
+  keepPick(); adding = false; show();
 }
 L.hooks.push(render);
 // from a mould's own page: one more of it on the plate, then show the plate (Make › Print)
-window.MouldPlate = { add: id => { pick[id] = Math.min(12, (pick[id] || 0) + 1); if (window.MouldNav) MouldNav.reveal('#libPlate'); render();
-  const c = $('#libPlate'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); UI.toast('Added to the print plate'); } };
+window.MouldPlate = { row: plateRow, fill, show, add: id => { pick[id] = Math.min(12, (pick[id] || 0) + 1); keepPick(); show(); UI.toast('Added to the print plate'); } };
 })();

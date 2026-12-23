@@ -192,7 +192,7 @@ function renderImport() {
           const m = byId(imp.map[l.item]);
           const rec = stamp({ id: uid(), date: l.date, mouldId: m ? m.id : '', name: m ? m.name : l.item, qty: l.qty, price: Math.round(l.amount / l.qty * 100) / 100,
             where: imp.where, note: 'imported', imp: l.key }, m);
-          DB.sales.push(rec); if (m && imp.stock) m.stock = Math.max(0, m.stock - l.qty);
+          DB.sales.push(rec); if (m && imp.stock) window.MouldStage.take(m, l.qty, rec);
         }
         DB.importMap = Object.assign({}, DB.importMap || {}, imp.map);
         const n = add.length; imp = null; L.save(); L.renderAll(); UI.toast(`Added ${n} sales.`);

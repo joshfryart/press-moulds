@@ -939,19 +939,25 @@ window.MouldUI = {
 };
 
 // ---------- wiring
-// Design steps Start / Mix / Shape / Finish; bottom nav Design / Draw / Moulds / Make / Shop; a mould's own page sits under Moulds; Settings opens from the gear
+// Design steps Start / Mix / Shape / Finish sit under Create, with Draw and Roller; a mould's own page sits under Moulds; Settings opens from the gear
 const DESIGN = ['design', 'mix', 'shape', 'save'];
 const areaOf = p => DESIGN.includes(p) ? 'design' : p === 'mpage' ? 'library' : p;
-let backTo = 'design';
+// bottom nav: Bench (with Print / Press / Cards), Create (with every way to make a design), Moulds, Sell
+const navOf = p => DESIGN.includes(p) || p === 'draw' || p === 'roller' || p === 'create' ? 'create' : p === 'make' || p === 'bench' ? 'bench' : p === 'mpage' ? 'library' : p;
+const TITLE = { create: 'Create', library: 'Moulds', shop: 'Sell', settings: 'Settings' };
+let backTo = 'bench';
 function page(p) {
   const was = S.page;
-  if (!document.getElementById('p-' + p)) p = 'design';
-  if (p === 'settings' && was !== 'settings') backTo = was || 'design';
+  if (!document.getElementById('p-' + p)) p = 'bench';
+  if (window.MouldSheet) window.MouldSheet.close();
+  if (p !== 'library' && window.MouldLib && window.MouldLib.endPick) window.MouldLib.endPick();
+  if (p === 'settings' && was !== 'settings') backTo = was || 'bench';
   S.page = p; persist();
   if (DESIGN.includes(p)) try { localStorage.setItem('mould.lastDesign', p); } catch (e) {}
   document.body.dataset.area = areaOf(p); document.body.dataset.page = p;
   document.querySelectorAll('#steps button').forEach(b => { b.classList.toggle('on', b.dataset.p === p); b.setAttribute('aria-selected', b.dataset.p === p); });
-  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.nav === areaOf(p)));
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.nav === navOf(p)));
+  const mk = document.querySelector('.mark'); if (mk) mk.textContent = TITLE[p] || 'Mould Maker';
   document.querySelectorAll('.page').forEach(s => s.classList.toggle('on', s.id === 'p-' + p));
   if (was !== p && (areaOf(was) !== areaOf(p) || !DESIGN.includes(p))) window.scrollTo(0, 0);
   if (p === 'draw' && window.MouldPen) window.MouldPen.home();
@@ -959,10 +965,8 @@ function page(p) {
   if (window.MouldLib) { if (!DESIGN.includes(p)) window.MouldLib.renderAll(); else if (p === 'save' && window.MouldLib.renderLibSave) window.MouldLib.renderLibSave(); }
 }
 document.querySelectorAll('#steps button').forEach(b => b.onclick = () => page(b.dataset.p));
-document.querySelectorAll('#nav button').forEach(b => b.onclick = () => {
-  const a = b.dataset.nav;
-  page(a === 'design' ? (DESIGN.includes(S.page) ? 'design' : (localStorage.getItem('mould.lastDesign') || 'design')) : a);
-});
+document.querySelectorAll('#nav button').forEach(b => b.onclick = () => { page(b.dataset.nav); if (b.dataset.nav === 'shop') setTab('shop', 'today'); });
+$('#find').onclick = () => { page('library'); const f = document.querySelector('#libFind'); if (f) f.focus(); };
 $('#gear').onclick = () => page(S.page === 'settings' ? backTo : 'settings');
 $('#setBack').onclick = () => page(backTo);
 // tabs inside a page (Make: Print / Press / Cards, Shop: Today / Sales / Money / Stock); the last one picked stays
@@ -990,15 +994,17 @@ function reveal(sel) {
   return el;
 }
 window.MouldNav = { reveal, setTab, page: p => page(p) };
-// Android Back: close the market screen, leave Settings or a mould's page, go back to Design, then Start; only then leave the app.
+// Android Back: close a sheet or the market screen, leave Settings or a mould's page, step back through a design to Create, then to Bench; only then leave the app.
 window.MouldBack = () => {
+  if (window.MouldSheet && window.MouldSheet.close()) return true;
   if (window.MouldExplore && window.MouldExplore.back()) return true;
   if (window.MouldPenBack && window.MouldPenBack()) return true;
   const mk = document.querySelector('#market .mhead .chip'); if (mk) { mk.click(); return true; }
   if (S.page === 'settings') { page(backTo); return true; }
   if (S.page === 'mpage') { page('library'); return true; }
-  if (!DESIGN.includes(S.page)) { page(localStorage.getItem('mould.lastDesign') || 'design'); return true; }
-  if (S.page !== 'design') { page('design'); return true; }
+  if (DESIGN.includes(S.page)) { page(S.page === 'design' ? 'create' : 'design'); return true; }
+  if (S.page === 'draw' || S.page === 'roller') { page('create'); return true; }
+  if (S.page !== 'bench') { page('bench'); return true; }
   return false;
 };
 // Look: Auto (follows the phone), Light, Dark
@@ -1074,7 +1080,7 @@ $('#eq').addEventListener('input', () => { dropBake(true); S.text = $('#eq').val
 
 $('#eq').value = S.text;
 document.querySelectorAll('.vtabs .pill').forEach(x => x.classList.toggle('on', x.dataset.v === S.view));
-buildExamples(); buildClayUI(); buildFilesUI(); page(S.page === 'mould' ? 'shape' : S.page === 'mpage' ? 'library' : (S.page || 'design')); reparse(); cur = snap(); undoBtns();
+buildExamples(); buildClayUI(); buildFilesUI(); page('bench'); reparse(); cur = snap(); undoBtns();
 
 // manifold (wasm) arrives from the module script at the end of the page
 busy(true, 'Setting up v6 parts…');

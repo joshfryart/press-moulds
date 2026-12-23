@@ -208,6 +208,14 @@ async function preview(cv, m) {
   if (f.per) drawSheet(cv.getContext('2d'), f, ts.slice(0, f.per), '#C8A57A');
   else drawCard(cv.getContext('2d'), f, ts[0].name, ts[0].formula);
 }
+// cards made count towards the pieces that need one (Bench) and the mould's own page
+function made(ms) { for (const m of new Set(ms)) { window.MouldStage.addCards(m, ms.filter(x => x === m).length); } LIB.save(); LIB.renderAll(); }
+async function make(list) {            // from the Bench and a mould's page: [{ m, n }] in the format last used
+  const ms = list.flatMap(x => Array(x.n).fill(x.m)); if (!ms.length) return;
+  const data = await makeFile(ms), f = FORMATS[fmt], one = list.length === 1;
+  const nm = one ? ms[0].name.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() || 'card' : 'cards';
+  const msg = UI.sendFiles([[`${nm}-${f.file}.pdf`, 'application/pdf', data]], false); made(ms); return msg;
+}
 function render() {
   const host = $('#libCards'); if (!host) return;
   const DB = LIB.db(), list = DB.moulds.slice().sort((a, b) => a.name.localeCompare(b.name));
@@ -224,7 +232,7 @@ function render() {
     try {
       const data = await makeFile(ms), f = FORMATS[fmt];
       const nm = ms.length === 1 ? ms[0].name.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() || 'card' : 'cards';
-      const msg = UI.sendFiles([[`${nm}-${f.file}.pdf`, 'application/pdf', data]], false); UI.toast(msg || 'Saved');
+      const msg = UI.sendFiles([[`${nm}-${f.file}.pdf`, 'application/pdf', data]], false); UI.toast(msg || 'Saved'); made(ms); return;
     } catch (e) { UI.toast('Could not make the card: ' + e.message); }
     label();
   };
@@ -236,7 +244,7 @@ function render() {
     all.disabled = true; all.textContent = 'Making…';
     try {
       const data = await makeFile(ms), f = FORMATS[fmt];
-      const msg = UI.sendFiles([[`cards-all-stock-${f.file}.pdf`, 'application/pdf', data]], false); UI.toast(msg || 'Saved');
+      const msg = UI.sendFiles([[`cards-all-stock-${f.file}.pdf`, 'application/pdf', data]], false); UI.toast(msg || 'Saved'); made(ms); return;
     } catch (e) { UI.toast('Could not make the cards: ' + e.message); }
     allLabel();
   };
@@ -256,6 +264,6 @@ function render() {
   label(); allLabel(); preview(cv, chosen());
 }
 function pick(id) { picked.clear(); picked.add(id); render(); const c = $('#libCards'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
-window.MouldCards = { render, pick, makeFile, makeTest57, drawCard, FORMATS };
+window.MouldCards = { make, format: v => { if (v && FORMATS[v]) { fmt = v; localStorage.setItem('mould.cardfmt', v); render(); } return fmt; }, render, pick, makeFile, makeTest57, drawCard, FORMATS };
 render();
 })();

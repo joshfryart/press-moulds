@@ -52,7 +52,7 @@ function renderPress() {
     h('div', { class: 'btns' }, chip('Add to stock', () => {
       const m = byId(sel.value); if (!m) { UI.toast('Pick a mould'); return; }
       if (!good && !bad) { UI.toast('Nothing to add'); return; }
-      DB.presses.push(Object.assign({ id: uid(), date: date.value || today(), mouldId: m.id, name: m.name, good, bad, note: note.value.trim() }, rel ? { release: rel } : {}));
+      DB.presses.push(Object.assign({ id: uid(), date: date.value || today(), mouldId: m.id, name: m.name, good, bad, note: note.value.trim() }, rel ? { release: rel } : {}, good && window.MouldBake && window.MouldBake.clay() ? { raw: true } : {}));
       m.stock += good; m.updated = Date.now(); pr = { mouldId: m.id, good, bad: 0 };
       L.save(); L.renderAll(); UI.toast(`Added ${good} ${m.name} to stock. ${m.stock} now.`);
     }, 'on'))));
