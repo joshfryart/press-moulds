@@ -127,8 +127,8 @@ function buildSize() {
   const c = ui.size; c.replaceChildren(el('div', 'lbl', 'Look'));
   seg(c, [['pressed', 'Pressed in'], ['raised', 'Stands up']], () => o.style, k => { o.style = k; buildPick(); refresh(); });
   if (o.src === 'pat') sl(c, 'size', 'Pattern size', 50, 250, 5, '%'); else sl(c, 'motif', o.src === 'own' ? 'Tile size' : o.src === 'text' ? 'Letter height' : 'Design size', 6, 40, 0.5, 'mm');
-  if (o.src === 'art') { sl(c, 'gap', 'Gap', 0, 20, 0.5, 'mm'); sl(c, 'turn', 'Turn', -180, 180, 5, '°'); seg(c, [['half', 'Half step'], ['grid', 'Straight'], ['flip', 'Flip every 2nd']], () => o.lay, k => { o.lay = k; refresh(); }); }
-  if (o.src === 'text') { sl(c, 'gap', 'Gap', 0, 20, 0.5, 'mm'); seg(c, [['half', 'Half step'], ['grid', 'Straight'], ['flip', 'Both ways up']], () => o.lay, k => { o.lay = k; refresh(); }); sl(c, 'depth', 'Depth', 0.3, 2, 0.05, 'mm'); return; }
+  if (o.src === 'art') { if (o.lay !== 'all') sl(c, 'gap', 'Gap', 0, 20, 0.5, 'mm'); sl(c, 'turn', 'Turn', -180, 180, 5, '°'); seg(c, [['half', 'Half step'], ['grid', 'Straight'], ['flip', 'Flipped'], ['all', 'All over']], () => o.lay, k => { o.lay = k; if (k === 'all' && o.motif < 22) o.motif = 28; buildSize(); refresh(); }); }
+  if (o.src === 'text') { sl(c, 'gap', 'Gap', 0, 20, 0.5, 'mm'); seg(c, [['half', 'Half step'], ['grid', 'Straight'], ['flip', 'Both ways up']], () => o.lay === 'all' ? 'half' : o.lay, k => { o.lay = k; refresh(); }); sl(c, 'depth', 'Depth', 0.3, 2, 0.05, 'mm'); return; }
   const p = R.PATS.find(q => q.k === o.pat); if (!(o.src === 'pat' && p && p.soft)) { sl(c, 'line', 'Line width', 0.5, 4, 0.1, 'mm'); seg(c, [['flat', 'Flat lines'], ['round', 'Round lines']], () => o.edge, k => { o.edge = k; refresh(); }); }
   sl(c, 'depth', 'Depth', 0.3, 2, 0.05, 'mm');
   if (o.src === 'pat' && p && p.make) c.append(btn('chip', 'Another one like this', () => { o.seed = o.seed % 9999 + 1; refresh(); }));
@@ -136,9 +136,10 @@ function buildSize() {
 function buildRoller() {
   const c = ui.body; c.replaceChildren(el('div', 'lbl', 'Roller'));
   sl(c, 'W', 'Pattern width', 20, 100, 1, 'mm'); sl(c, 'D', 'Roller across', 24, 80, 1, 'mm');
-  seg(c, [['grips', 'With grips'], ['bare', 'Roller only']], () => o.hold, k => { o.hold = k; refresh(); });
+  seg(c, [['grips', 'With grips'], ['bare', 'Roller only']], () => o.hold, k => { o.hold = k; buildRoller(); refresh(); });
   sl(c, 'rail', 'Side rails (clay thickness)', 0, 8, 0.5, 'mm');
   const d = el('details'); d.append(el('summary', '', 'Fit and strength')); sl(d, 'fit', 'Gap round the grips', 0.15, 0.6, 0.05, 'mm'); sl(d, 'wall', 'Wall', 2, 5, 0.25, 'mm'); sl(d, 'draft', 'Side slope', 10, 45, 1, '°');
+  if (o.hold === 'grips') d.append(el('p', 'hint', 'New resin or new settings? Print this first: a ring, a screw and a nut. The ring must spin on both, and the screw must turn in by hand. Tight: more gap. Wobbly: less.'), btn('chip', 'Save a small fit test', fitTest));
   c.append(d, btn('chip', 'Back to normal sizes', () => { for (const k of ['D', 'W', 'wall', 'fit', 'draft', 'rail', 'hold', 'depth', 'line']) o[k] = R.DEF[k]; buildSize(); buildRoller(); refresh(); }));
 }
 const nameOf = () => (o.src === 'pat' ? (R.PATS.find(p => p.k === o.pat) || {}).n : o.src === 'own' ? 'My drawing' : o.src === 'text' ? o.text.trim() || 'Words' : (moulds().find(m => m.id === o.id) || {}).name || 'design').trim();
@@ -155,6 +156,10 @@ function save(share) {
     const said = `${n} print file${n > 1 ? 's' : ''}, about ${ml.toFixed(0)} ml resin.`; p = share === 'github' ? G.MouldGH.send(files, 'rollers', say).then(t => said + ' ' + (t || '')) : Promise.resolve(said + ' ' + (UI.sendFiles(files, share) || ''));
   } catch (e) { p = Promise.reject(e); }
     p.then(t => { busy = false; if (last) stats(); say(t); }, e => { busy = false; if (last) stats(); fail(e); }); }, 40);
+}
+function fitTest() {
+  if (busy) return; if (!UI.ready()) { UI.toast('Still setting up'); return; }
+  try { const b = R.fitTest(o); if (G.MouldCore.edgeCheck(b.plates[0].mesh) !== 0) throw new Error('the print file did not close'); UI.toast(`Fit test, about ${b.ml.toFixed(0)} ml. ` + (UI.sendFiles([[`roller-fit-test-gap-${o.fit.toFixed(2)}.stl`, 'model/stl', UI.stl(b.plates[0].mesh)]], false) || '')); } catch (e) { UI.toast('Could not build it: ' + e.message); }
 }
 function make() {
   const host = document.getElementById('p-roller'); if (!host) return; made = true;

@@ -98,6 +98,7 @@ function relax(H, nx, ny, px, py, o) {
 function box(lines) { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const l of lines) for (const [x, y] of l) { if (!isFinite(x + y)) continue; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } return [x0, x1, y0, y1]; }
 // o.src: 'pat' built-in | 'art' { lines } or { heightAt } from a saved mould or drawing | 'own' strokes drawn on the tile (0..1)
 function cellOf(o, art) {
+  if (o.src === 'art' && art && o.lay === 'all') return { w: 2 * o.motif, h: 2 * o.motif, m: o.motif };      // mirrored every second time, so any design runs on without a break
   if (o.src === 'art' && art) { const m = o.motif + o.gap, half = o.lay === 'half' || o.lay === 'flip'; return { w: half ? 2 * m : m, h: half ? m : m, half, m }; }
   if (o.src === 'text') { const a = art ? art.asp : 3, w = a * o.motif + o.gap, h = o.motif + o.gap, half = o.lay !== 'grid'; return { w, h: half ? 2 * h : h, half, gw: w, gh: h }; }      // words read along the roll
   if (o.src === 'own') return { w: o.motif * 1.6, h: o.motif * 1.6 };
@@ -111,13 +112,14 @@ function tile(o, art, res) {
   const L = layout(o, art), nx = Math.max(8, Math.round(L.tw / res)), ny = Math.max(8, Math.round(L.th / res)), px = L.tw / nx, py = L.th / ny;
   const run = o.depth * Math.tan(o.draft * PI / 180), pad = run + 0.3, lw = o.line; let H, T = null, soft = false;
   if (o.src === 'art' && art) {
-    const c = L.cell, m = c.m * L.s, R = o.motif * L.s / 2, spots = o.lay === 'half' ? [[m / 2, m / 2, 1], [m * 1.5, m, 1]] : o.lay === 'flip' ? [[m / 2, m / 2, 1], [m * 1.5, m / 2, -1]] : [[m / 2, m / 2, 1]];
+    const c = L.cell, m = c.m * L.s, R = o.motif * L.s / 2, all = o.lay === 'all', spots = all ? [[m / 2, m / 2, 1, 1], [m * 1.5, m / 2, -1, 1], [m / 2, m * 1.5, 1, -1], [m * 1.5, m * 1.5, -1, -1]] : o.lay === 'half' ? [[m / 2, m / 2, 1], [m * 1.5, m, 1]] : o.lay === 'flip' ? [[m / 2, m / 2, 1], [m * 1.5, m / 2, -1]] : [[m / 2, m / 2, 1]];
     const tr = o.turn * PI / 180;
     if (art.heightAt) { soft = true; H = new Float32Array(nx * ny); const hw = art.half || 14, co = Math.cos(tr), si = Math.sin(tr);
-      for (const [cx, cy, fx] of spots) for (let j = Math.floor((cy - R * 1.42) / py); j <= (cy + R * 1.42) / py; j++) for (let i = Math.floor((cx - R * 1.42) / px); i <= (cx + R * 1.42) / px; i++) {
-        const u = (i * px - cx) * hw / R, v = (j * py - cy) * hw / R, x = (u * co + v * si) * fx, y = -u * si + v * co, z = clamp(art.heightAt(x, y), 0, 1), k = mod(j, ny) * nx + mod(i, nx); if (z > H[k]) H[k] = z; }
-    } else { const B = box(art.lines), sc = 2 * (R - lw / 2) / Math.max(1e-6, B[1] - B[0], B[3] - B[2]), mx = (B[0] + B[1]) / 2, my = (B[2] + B[3]) / 2, parts = [];
-      for (const [cx, cy, fx] of spots) for (const l of art.lines) { const P = l.filter(p => isFinite(p[0] + p[1])).map(p => [p[0] - mx, p[1] - my]); if (P.length) parts.push(S(thin(xf(P.map(([a, b]) => [a * fx, b]), sc, tr, cx, cy), px))); }
+      const far = all ? R : R * 1.42, zoom = all ? hw * 0.7 / R : hw / R;      // all over: only the middle square, a disc has no corners
+      for (const [cx, cy, fx, fy = 1] of spots) for (let j = Math.floor((cy - far) / py); j <= (cy + far) / py; j++) for (let i = Math.floor((cx - far) / px); i <= (cx + far) / px; i++) {
+        const u = (i * px - cx) * zoom * (all ? fx : 1), v = (j * py - cy) * zoom * fy, x = (u * co + v * si) * (all ? 1 : fx), y = -u * si + v * co, z = clamp(art.heightAt(x, y), 0, 1), k = mod(j, ny) * nx + mod(i, nx); if (z > H[k]) H[k] = z; }
+    } else { const B = box(art.lines), sc = all ? 2 * R * fillOf(art.lines, B, tr) / Math.max(1e-6, B[1] - B[0], B[3] - B[2]) : 2 * (R - lw / 2) / Math.max(1e-6, B[1] - B[0], B[3] - B[2]), mx = (B[0] + B[1]) / 2, my = (B[2] + B[3]) / 2, parts = [];
+      for (const [cx, cy, fx, fy = 1] of spots) for (const l of art.lines) { const P = l.filter(p => isFinite(p[0] + p[1])).map(p => [p[0] - mx, p[1] - my]); if (P.length && all) for (const q of clipBox(xf(P, sc, tr, 0, 0), R)) parts.push(S(thin(q.map(([a, b]) => [cx + a * fx, cy + b * fy]), px))); else if (P.length) parts.push(S(thin(xf(P.map(([a, b]) => [a * fx, b]), sc, tr, cx, cy), px))); }
       T = rasterParts(parts, nx, ny, L.tw, L.th, lw, pad); }
   } else if (o.src === 'text') { if (!art) throw new Error('type a word first'); T = words(o, art, L, nx, ny, px, py, pad);
   } else if (o.src === 'own') {
@@ -142,6 +144,14 @@ function words(o, art, L, nx, ny, px, py, pad) {
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = (j + P) * W + i + P, z = A[j * nx + i]; D[j * nx + i] = clamp(z > 0.5 ? (Math.sqrt(b[k]) - 0.5) * q : -(Math.sqrt(a[k]) - 0.5) * q, -pad, pad); }
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { let t = 0; for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) t += D[mod(j + y, ny) * nx + mod(i + x, nx)] * (x ? 1 : 2) * (y ? 1 : 2); T[j * nx + i] = t / 16; }
   return T;
+}
+// how much to enlarge a design so its lines fill a whole square: a round one has empty corners, a turned one too
+function fillOf(lines, B, tr) { const mx = (B[0] + B[1]) / 2, my = (B[2] + B[3]) / 2, h = Math.max(B[1] - B[0], B[3] - B[2]) / 2 || 1; let far = 0; for (const l of lines) for (const [x, y] of l) if (isFinite(x + y)) far = Math.max(far, Math.hypot(x - mx, y - my)); const disc = far < h * 1.12; return disc ? 1.36 : Math.abs(Math.cos(tr)) + Math.abs(Math.sin(tr)); }
+function clipBox(P, R) {         // the pieces of a line inside the square -R..R
+  const out = []; let cur = null; if (P.length === 1) return Math.max(Math.abs(P[0][0]), Math.abs(P[0][1])) <= R ? [P] : [];
+  for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], d = [b[0] - a[0], b[1] - a[1]]; let t0 = 0, t1 = 1; for (const k of [0, 1]) { if (Math.abs(d[k]) < 1e-12) { if (Math.abs(a[k]) > R) t1 = -1; continue; } const p = (-R - a[k]) / d[k], q = (R - a[k]) / d[k]; t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q)); }
+    if (t1 < t0) { cur = null; continue; } const at = t => [a[0] + d[0] * t, a[1] + d[1] * t]; if (!cur || t0 > 0) { cur = [at(t0)]; out.push(cur); } cur.push(at(t1)); if (t1 < 1) cur = null; }
+  return out;
 }
 function thin(P, tol) { const o = [P[0]]; for (let i = 1; i < P.length; i++) { const a = o[o.length - 1]; if (Math.hypot(P[i][0] - a[0], P[i][1] - a[1]) >= tol || i === P.length - 1) o.push(P[i]); } return o; }
 
@@ -238,6 +248,19 @@ function build(o, art, res) {
     return { plates, parts: own, ml, field: f, tile: t };
   }, () => []);
 }
+// a small print that proves the two fits before the whole roller: a ring with the roller's bore, and both plugs with the real screw
+function fitTest(o) {
+  o = Object.assign({}, o, { D: Math.min(o.D, 30), style: 'pressed' });      // the gap is the same on a smaller ring, with less resin
+  const V = G.V5B, d = dims(o), g = gripDims(o), jr = g.jr, h = 6;
+  return V.scoped(() => {
+    const { Manifold } = V.M, disc = H => { let m = lathe([[0, 0], [jr - 0.6, 0], [jr, 0.6], [jr, H - 0.6], [jr - 0.6, H], [0, H]]); const hr = Math.min(3.6, (jr - 2.2 - g.rod - 1.6) / 2); if (hr >= 1.5) { const at = jr - 2.2 - hr, n = Math.max(3, Math.min(8, Math.floor(TAU * at / (2 * hr + 2.2)))); for (let i = 0; i < n; i++) m = m.subtract(Manifold.cylinder(H + 2, hr, hr, 40).translate([at * Math.cos(TAU * i / n), at * Math.sin(TAU * i / n), -1])); } return m; };
+    const ring = lathe([[d.bore + CH, 0], [d.bore + o.wall - CH, 0], [d.bore + o.wall, CH], [d.bore + o.wall, 8 - CH], [d.bore + o.wall - CH, 8], [d.bore + CH, 8], [d.bore, 8 - CH], [d.bore, CH]]);
+    const lead = lathe([[0, h - 1], [6, h - 1], [6, h + TH.L - 1.7], [TH.r - 1, h + TH.L], [0, h + TH.L]], 64), plug = disc(h).add(screw(TH.r, TH.L).translate([0, 0, h - 0.5]).intersect(lead)), H = TH.L + 1.5;
+    const nut = disc(H).subtract(screw(TH.r + 0.3, H + 2).translate([0, 0, -1])).subtract(lathe([[0, H - 1.2], [TH.r + 0.3, H - 1.2], [TH.r + TH.e + 1, H + 0.2], [TH.r + TH.e + 1, H + 1], [0, H + 1]], 64));
+    const parts = [{ name: 'ring', m: ring }, { name: 'screw', m: plug }, { name: 'nut', m: nut }], own = {}; for (const p of parts) own[p.name] = flat(p.m.getMesh());
+    const it = setPlate(o, parts); return { parts: own, ml: parts.reduce((a, p) => a + p.m.volume() / 1000, 0), plates: it.map(q => ({ names: q.map(p => p.name), big: q.some(p => p.big), z: Math.max(...q.map(p => p.z)), mesh: joinMesh(q.map(p => flat(p.m.getMesh()))) })) };
+  }, () => []);
+}
 /* ---------- what the clay looks like after one roll ---------- */
 function strip(o, f, len, res, thick) {   // clay height (mm, 0 = top of the plain clay) for len mm of rolling
   const R = f.d.R, nx = Math.round(len / res), step = f.C / f.N, ny = f.rows + 1, Z = new Float32Array(nx * ny).fill(0), sunk = o.style !== 'pressed';
@@ -285,6 +308,7 @@ function checks(o, t, f) {
   const thinOf = inv => {      // share of the design (or the gaps) narrower than w
     const w = 0.5, r = w / 2, P = 8, nx = t.nx + 2 * P, ny = t.ny + 2 * P, M = new Uint8Array(nx * ny); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) M[j * nx + i] = (H[mod(j - P, t.ny) * t.nx + mod(i - P, t.nx)] > 0.5) !== inv ? 1 : 0;
     const p = (t.px + t.py) / 2, E = G.MouldCore.edt2(M.map(v => 1 - v), nx, ny), core = new Uint8Array(nx * ny); for (let k = 0; k < core.length; k++) core[k] = Math.sqrt(E[k]) * p > r ? 1 : 0; const E2 = G.MouldCore.edt2(core, nx, ny); let bad = 0, all = 0; for (let j = P; j < ny - P; j++) for (let i = P; i < nx - P; i++) { const k = j * nx + i; if (!M[k]) continue; all++; if (Math.sqrt(E2[k]) * p > r + p) bad++; } return all ? bad / all : 0; };
+  if (!t.soft && on > 0.7) add('warn', 'The lines run together into one patch. Make the design bigger or the lines thinner.');
   const lines = thinOf(false), gaps = thinOf(true);
   if (!t.soft && lines > 0.04) add('warn', `${Math.round(lines * 100)}% of the design is under 0.5 mm wide. Fine lines fade in clay. Make lines thicker or the pattern bigger.`);
   if (!t.soft && gaps > 0.04) add('warn', `${Math.round(gaps * 100)}% of the gaps are under 0.5 mm. They may fill or clog. Use thinner lines or a bigger pattern.`);
@@ -295,5 +319,5 @@ function checks(o, t, f) {
   if (d.L > PLATE.z) add('bad', 'Roller is taller than the printer.'); if (2 * d.Rmax > PLATE.h) add('bad', 'Roller is wider than the plate.');
   return { list: out, effort, push, on, repeats: t.n, tw: t.tw, th: t.th, C: f.C };
 }
-G.MouldRollerCore = { DEF, PATS, PLATE, BAND, TH, PLAY, layout, tile, field, dims, gripDims, rollerMesh, rollerPart, grip, rail, build, strip, shade, scene, checks, solid, flat, joinMesh, setPlate };
+G.MouldRollerCore = { DEF, PATS, PLATE, BAND, TH, PLAY, layout, tile, field, dims, gripDims, rollerMesh, rollerPart, grip, rail, build, fitTest, strip, shade, scene, checks, solid, flat, joinMesh, setPlate };
 })(typeof window !== 'undefined' ? window : globalThis);
