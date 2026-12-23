@@ -392,8 +392,10 @@ function reset(idx, x) {      // always from the last kept shape, so a drag past
 }
 
 // ---------- Blend: this design in one corner, another in the far corner, 7 in between
+const mixes = new Map(); let mix = null;      // the sets of 7 seen for each pair, so a mix you only saw can be found again
+function mixOf() { const k = D.cur + '|' + keyOf(mate.st) + '|' + [D.keep, D.easy].join(); if (!mixes.has(k)) { mixes.set(k, { sets: [], at: -1 }); if (mixes.size > 12) mixes.delete(mixes.keys().next().value); } return mix = mixes.get(k); }
 function blendUI() {
-  el.acts.replaceChildren(...[act('xMate', 'moulds', mate ? 'Other design' : 'Pick a design', mateSheet), mate ? act('xSwap', 'spark', D.morph ? 'Mix 7' : '7 more', () => { settle(); if (D.morph) { D.morph = false; setMode('blend'); } else blendGo(); }) : null, mate && !D.morph ? act('xMorph', 'play', 'Slide', () => { D.morph = true; store(); setMode('blend'); }) : null].filter(Boolean));
+  el.acts.replaceChildren(...[mate && !D.morph ? h('button', { class: 'chip xsq', id: 'xMixBack', 'aria-label': 'The 7 before these', onclick: () => blendGo(-1) }, icon('undo')) : null, act('xMate', 'moulds', mate ? 'Other' : 'Pick a design', mateSheet), mate ? act('xSwap', 'spark', D.morph ? 'Mix 7' : '7 more', () => { settle(); if (D.morph) { D.morph = false; setMode('blend'); } else blendGo(1); }) : null, mate && !D.morph ? act('xMorph', 'play', 'Slide', () => { D.morph = true; store(); setMode('blend'); }) : null].filter(Boolean));
   if (mate && D.morph) morphUI(); else if (mate) blendGo(); else { el.stage.replaceChildren(h('div', { class: 'xempty' }, h('p', {}, 'Cross this design with another one: a heart, an old step, one of your moulds, or a surprise.'), h('button', { class: 'big', id: 'xPickMate', onclick: mateSheet }, 'Pick a design to blend with'))); info('Blend takes two designs.'); }
 }
 // one long slider from this design to the other: stop anywhere, letting go keeps the place as a step
@@ -408,12 +410,15 @@ function morphUI() {
   const chips = () => el.lean.replaceChildren(...W.map((w, i) => h('button', { class: 'chip' + (i === k ? ' on' : ''), 'data-way': i, onclick: () => { k = i; chips(); if (t > 0.01 && t < 0.99) go(true); else set(0.5); } }, cap(w.name)))); chips();
   tuneDraw(true); info('Slide from this one to the other. Stop where you like it.');
 }
-async function blendGo() {
-  const me = ++run, alive = () => me === run && R, c = cur(); kids = []; const { g, t } = tileGrid(false); el.stage.replaceChildren(g);
+async function blendGo(way) {      // 1: new mixes (or the next set after going back), -1: the set before, none: the last set seen
+  const M = mixOf(); M.sets = M.sets.filter(q => q.filter(Boolean).length > 3); M.at = Math.min(M.at + (way || 0), M.sets.length); if (M.at < 0) M.at = 0; const old = M.sets[M.at]; if (M.sets.length > 8) { M.sets.shift(); M.at--; }
+  const bk = R.querySelector('#xMixBack'); if (bk) bk.disabled = M.at < 1;
+  const me = ++run, alive = () => me === run && R, c = cur(); kids = old || []; const set = kids, { g, t } = tileGrid(false); el.stage.replaceChildren(g);
   fill(t[0], c.st, 'this one'); t[0].classList.add('mid'); fill(t[8], mate.st, mate.note || 'the other'); t[8].classList.add('mid'); t[0].onclick = () => peek(c.st, 'this one', null); t[8].onclick = mateSheet;
-  info('Between the two orange ones: 7 mixes. Tap one you like.'); await wait(); if (!alive()) return;
-  await EVO.blend(c.st, mate.st, ctx(0.5), 7, (i, k) => { if (!alive()) return; const b = t[i + 1]; if (!b || i > 6) return; kids[i] = k; fill(b, k.st, k.note);
-    const goTo = () => { addNode(k.st, k.note, D.cur); setMode('grow'); }; press(b, goTo, () => peek(k.st, k.note, goTo, k.why)); }, alive);
+  info('Between the two orange ones: 7 mixes. Tap one you like.'); await wait(); if (!alive()) return; if (!old) M.sets[M.at] = set;
+  const show = (i, k) => { if (!alive()) return; const b = t[i + 1]; if (!b || i > 6) return; set[i] = k; fill(b, k.st, k.note); b.classList.toggle('hard', k.hard === undefined ? k.hard = hard(k.st) : k.hard);
+    const goTo = () => { addNode(k.st, k.note, D.cur); setMode('grow'); }; press(b, goTo, () => peek(k.st, k.note, goTo, k.why)); };
+  if (old) old.forEach((k, i) => k && show(i, k)); else await EVO.blend(c.st, mate.st, ctx(0.5), 7, show, alive);
   if (alive()) t.forEach(b => { if (b.classList.contains('wait')) { b.classList.remove('wait'); b.disabled = true; } });
 }
 const mine = (st, me) => { const o = Object.assign({}, st); for (const k of ['ptype', 'ear', 'top', 'amp_mm', 'fill_pct', 'off_x', 'off_y', 'mirror', 'style']) if (me[k] !== undefined) o[k] = me[k]; return o; };      // a partner lends its picture, never its kind of piece
