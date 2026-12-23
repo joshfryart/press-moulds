@@ -288,7 +288,7 @@ body.xopen .toast { bottom: auto; top: calc(6px + env(safe-area-inset-top)); tra
 .xhard { display: block; border: 0; background: none; padding: 4px 0; min-height: 40px; color: var(--warn, #8a4b00); font: var(--t-label); font-size: .8125rem; text-align: left; text-decoration: underline; }
 .xtile.hard::after { content: '!'; position: absolute; right: 5px; top: 5px; width: 18px; height: 18px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font: 700 .8rem/18px Bric, sans-serif; text-align: center; }
 .xacts .xsq { flex: 0 0 48px; padding: 0; justify-content: center; } .xacts .chip:disabled { opacity: .4; }
-@media (max-height: 700px) { .xp { gap: 5px; } .xt small, .xfl small { display: none; } .xt1 { width: 44px; height: 44px; } .xall { height: 44px; } .xseg button { min-height: 40px; } .xfar input { height: 30px; } .xnote { font-size: .8125rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } .xlean .chip { min-height: 38px; } .xtile { padding: 2px 1px 15px; } .xtile small { font-size: .6875rem; left: 3px; right: 3px; bottom: 4px; } .xgrid { width: 100cqw; } .xtile { aspect-ratio: auto; height: calc((100cqh - 14px) / 3); } }
+@media (max-height: 700px) { .xp { gap: 5px; } .xt small, .xfl small { display: none; } .xt1 { width: 44px; height: 44px; } .xall { height: 44px; } .xseg button { min-height: 40px; } .xfar input { height: 30px; } .xnote { font-size: .8125rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } .xlean .chip { min-height: 38px; } .xtile { padding: 2px 1px 15px; } .xtile small { font-size: .6875rem; left: 3px; right: 3px; bottom: 4px; } .xacts { gap: 6px; } .xacts .chip { padding: 0 6px; } .xgrid { width: 100cqw; } .xtile { aspect-ratio: auto; height: calc((100cqh - 14px) / 3); } }
 #xMorphCv { width: 100%; } .xfar .xmo { display: flex; gap: 10px; align-items: center; } .xmo input { flex: 1; min-width: 0; } .xmo button { flex: none; } .xmo button { border: 0; padding: 2px; border-radius: 12px; background: var(--stage); } .xmo canvas { width: 48px; height: 48px; display: block; } .xinfo.nosel .xheart { visibility: hidden; }
 .xlean { flex: none; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -10px; padding: 0 10px; } .xlean:empty { display: none; } .xlean .chip { flex: none; min-height: 40px; padding: 0 14px; }
 .xinfo { flex: none; display: flex; align-items: center; gap: 8px; min-height: 44px; } .xnote { flex: 1; font: var(--t-body); font-size: .9375rem; line-height: 1.3; }
@@ -5464,7 +5464,14 @@ G.MouldPortraitCore = { cropRGBA, NX, NY, PX, TOP, DSIZE, CROP, cropFor, eyesOf,
     return O;
   }
   // a plain name for one number of a formula
-  function numName(st, q) { const I = info(st), p0 = I.kind === 'polar' ? petals(st) : null; if (p0 && p0.n > 2 && p0.n < 25) { const p = petals(setKnobs(st, [[q, q.v * 1.25]])); return p && Math.abs(p.wide - p0.wide) / 0.03 >= Math.abs(p.low - p0.low) / 0.06 ? 'petal width' : 'petal depth'; } return { parametric: 'loop size', explicit: 'wave shape' }[I.kind] || 'shape number'; }
+  // plain name for a number's slider, from what it does to the picture
+  function numName(st, q, J) {
+    const nm = numName0(st, q); if (nm !== 'shape number' || !J) return nm;
+    let a, b; try { a = J.pic(st); b = J.pic(setKnobs(st, [[q, q.v * 1.3]])); graceOf(J, a); graceOf(J, b); } catch (e) { return nm; } const x = a && a.gr, y = b && b.gr; if (!x || !y) return nm;
+    const L = [['size', Math.abs(y.size - x.size) / 0.09], ['detail', x.len && y.len ? Math.abs(Math.log(y.len / x.len)) / 0.17 : 0], ['fullness', Math.abs(Math.log((y.ink + 0.01) / (x.ink + 0.01))) / 0.12]].filter(p => isFinite(p[1])).sort((i, j) => j[1] - i[1]);
+    return L.length && L[0][1] > 0.35 ? L[0][0] : 'bend';
+  }
+  function numName0(st, q) { const I = info(st), p0 = I.kind === 'polar' ? petals(st) : null; if (p0 && p0.n > 2 && p0.n < 25) { const p = petals(setKnobs(st, [[q, q.v * 1.25]])); return p && Math.abs(p.wide - p0.wide) / 0.03 >= Math.abs(p.low - p0.low) / 0.06 ? 'petal width' : 'petal depth'; } return { parametric: 'loop size', explicit: 'wave shape' }[I.kind] || 'shape number'; }
 
   G.MouldEvolve = { morph, numName, numbers, nudge, GROUPS, LEANS, leans, gauge, target, kid, brood, learn, glide, blend, parts, OPS: Object.keys(OPS), info, keyOf, addMove, setKnob };
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -10027,7 +10034,7 @@ function tuneList() {
   let k = 0; const knobs = (I.crit || []).concat(I.cont || []).slice(0, 9);
   if (knobs.length) out.push(h('h3', {}, 'Shape numbers'));
   for (const q of knobs) {
-    const den = q.crit && q.ang ? [1, 2, 3, 4, 5, 6].find(d => Math.abs(q.v * d - Math.round(q.v * d)) < 0.002) || 0 : 0, cr = q.crit && Number.isInteger(q.v), idx = I.knobs.indexOf(q), v = q.v, a = Math.max(Math.abs(v), 0.2), name = cr && q.ang ? (++k > 1 ? 'Repeats ' + k : 'Repeats') : cap(uniq(EVO.numName ? EVO.numName(st, q) : 'shape'));
+    const den = q.crit && q.ang ? [1, 2, 3, 4, 5, 6].find(d => Math.abs(q.v * d - Math.round(q.v * d)) < 0.002) || 0 : 0, cr = q.crit && Number.isInteger(q.v), idx = I.knobs.indexOf(q), v = q.v, a = Math.max(Math.abs(v), 0.2), name = cr && q.ang ? (++k > 1 ? 'Repeats ' + k : 'Repeats') : cap(uniq(EVO.numName ? EVO.numName(st, q, judge) : 'shape'));
     if (den > 1) { out.push(sl(++k > 1 ? 'Repeats ' + k : 'Repeats', Math.round(v * den), v < 0 ? -Math.max(12, 2 * den) : 1, v < 0 ? -1 : Math.max(16, Math.round(v * den * 1.6)), 1, x => reset(idx, x / den))); continue; }
     out.push(cr ? sl(name, v, v < 0 ? Math.min(-12, v * 2) : 1, v < 0 ? -1 : Math.max(12, v * 2), 1, x => reset(idx, x)) : sl(name, v, Math.round((q.p ? v - a * 1.6 : Math.max(v - a * 1.6, a * 0.03)) * 1000) / 1000, Math.round((v + a * 1.6) * 1000) / 1000, a > 4 ? 0.05 : 0.01, x => reset(idx, x)));
   }
@@ -10058,7 +10065,7 @@ function morphUI() {
   const A = copy(cur().st), B = copy(mate.st), nmB = mate.note || 'the other'; let W = []; try { W = EVO.morph(A, B, judge); } catch (e) {}
   if (!W.length) { D.morph = false; UI().toast('These two can\'t slide into each other. Here are 7 mixes'); setMode('blend'); return; }
   let k = 0, t = 0; const cv = h('canvas', { class: 'xtcv', id: 'xMorphCv' }), a = h('canvas', {}), b = h('canvas', {}), rg = h('input', { type: 'range', min: 0, max: 100, step: 0.5, id: 'xMorphT', 'aria-label': 'From this design to the other' }); rg.value = 0;
-  el.stage.replaceChildren(h('div', { class: 'xgl' }, h('div', { class: 'xpad' }, cv))); tn = { st: A, good: A, hist: [], name: 'on the way to ' + nmB, cv, list: null, dirty: false, node: null, px: 260, raf: 0 };
+  el.stage.replaceChildren(h('div', { class: 'xgl' }, h('div', { class: 'xpad' }, cv))); tn = { st: A, good: A, hist: [], name: 'between the two', cv, list: null, dirty: false, node: null, px: 260, raf: 0 };
   el.far.replaceChildren(h('div', { class: 'xmo' }, h('button', { 'aria-label': 'This design', onclick: () => set(0) }, a), rg, h('button', { 'aria-label': nmB, onclick: () => set(1) }, b))); later(a, A, 96); later(b, B, 96);
   const at = () => t <= 0.01 ? copy(A) : t >= 0.99 ? copy(B) : W[k].at(t), go = done => { t = +rg.value / 100; let st = null; try { st = at(); } catch (e) {} if (st) tuneSet(mine(Object.assign(take(A), take(st)), A), done); }, set = v => { rg.value = v * 100; go(true); };
   rg.oninput = () => go(false); rg.onchange = () => go(true);

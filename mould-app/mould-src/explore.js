@@ -370,7 +370,7 @@ function tuneList() {
   let k = 0; const knobs = (I.crit || []).concat(I.cont || []).slice(0, 9);
   if (knobs.length) out.push(h('h3', {}, 'Shape numbers'));
   for (const q of knobs) {
-    const den = q.crit && q.ang ? [1, 2, 3, 4, 5, 6].find(d => Math.abs(q.v * d - Math.round(q.v * d)) < 0.002) || 0 : 0, cr = q.crit && Number.isInteger(q.v), idx = I.knobs.indexOf(q), v = q.v, a = Math.max(Math.abs(v), 0.2), name = cr && q.ang ? (++k > 1 ? 'Repeats ' + k : 'Repeats') : cap(uniq(EVO.numName ? EVO.numName(st, q) : 'shape'));
+    const den = q.crit && q.ang ? [1, 2, 3, 4, 5, 6].find(d => Math.abs(q.v * d - Math.round(q.v * d)) < 0.002) || 0 : 0, cr = q.crit && Number.isInteger(q.v), idx = I.knobs.indexOf(q), v = q.v, a = Math.max(Math.abs(v), 0.2), name = cr && q.ang ? (++k > 1 ? 'Repeats ' + k : 'Repeats') : cap(uniq(EVO.numName ? EVO.numName(st, q, judge) : 'shape'));
     if (den > 1) { out.push(sl(++k > 1 ? 'Repeats ' + k : 'Repeats', Math.round(v * den), v < 0 ? -Math.max(12, 2 * den) : 1, v < 0 ? -1 : Math.max(16, Math.round(v * den * 1.6)), 1, x => reset(idx, x / den))); continue; }
     out.push(cr ? sl(name, v, v < 0 ? Math.min(-12, v * 2) : 1, v < 0 ? -1 : Math.max(12, v * 2), 1, x => reset(idx, x)) : sl(name, v, Math.round((q.p ? v - a * 1.6 : Math.max(v - a * 1.6, a * 0.03)) * 1000) / 1000, Math.round((v + a * 1.6) * 1000) / 1000, a > 4 ? 0.05 : 0.01, x => reset(idx, x)));
   }
@@ -401,7 +401,7 @@ function morphUI() {
   const A = copy(cur().st), B = copy(mate.st), nmB = mate.note || 'the other'; let W = []; try { W = EVO.morph(A, B, judge); } catch (e) {}
   if (!W.length) { D.morph = false; UI().toast('These two can\'t slide into each other. Here are 7 mixes'); setMode('blend'); return; }
   let k = 0, t = 0; const cv = h('canvas', { class: 'xtcv', id: 'xMorphCv' }), a = h('canvas', {}), b = h('canvas', {}), rg = h('input', { type: 'range', min: 0, max: 100, step: 0.5, id: 'xMorphT', 'aria-label': 'From this design to the other' }); rg.value = 0;
-  el.stage.replaceChildren(h('div', { class: 'xgl' }, h('div', { class: 'xpad' }, cv))); tn = { st: A, good: A, hist: [], name: 'on the way to ' + nmB, cv, list: null, dirty: false, node: null, px: 260, raf: 0 };
+  el.stage.replaceChildren(h('div', { class: 'xgl' }, h('div', { class: 'xpad' }, cv))); tn = { st: A, good: A, hist: [], name: 'between the two', cv, list: null, dirty: false, node: null, px: 260, raf: 0 };
   el.far.replaceChildren(h('div', { class: 'xmo' }, h('button', { 'aria-label': 'This design', onclick: () => set(0) }, a), rg, h('button', { 'aria-label': nmB, onclick: () => set(1) }, b))); later(a, A, 96); later(b, B, 96);
   const at = () => t <= 0.01 ? copy(A) : t >= 0.99 ? copy(B) : W[k].at(t), go = done => { t = +rg.value / 100; let st = null; try { st = at(); } catch (e) {} if (st) tuneSet(mine(Object.assign(take(A), take(st)), A), done); }, set = v => { rg.value = v * 100; go(true); };
   rg.oninput = () => go(false); rg.onchange = () => go(true);

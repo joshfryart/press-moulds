@@ -787,7 +787,14 @@
     return O;
   }
   // a plain name for one number of a formula
-  function numName(st, q) { const I = info(st), p0 = I.kind === 'polar' ? petals(st) : null; if (p0 && p0.n > 2 && p0.n < 25) { const p = petals(setKnobs(st, [[q, q.v * 1.25]])); return p && Math.abs(p.wide - p0.wide) / 0.03 >= Math.abs(p.low - p0.low) / 0.06 ? 'petal width' : 'petal depth'; } return { parametric: 'loop size', explicit: 'wave shape' }[I.kind] || 'shape number'; }
+  // plain name for a number's slider, from what it does to the picture
+  function numName(st, q, J) {
+    const nm = numName0(st, q); if (nm !== 'shape number' || !J) return nm;
+    let a, b; try { a = J.pic(st); b = J.pic(setKnobs(st, [[q, q.v * 1.3]])); graceOf(J, a); graceOf(J, b); } catch (e) { return nm; } const x = a && a.gr, y = b && b.gr; if (!x || !y) return nm;
+    const L = [['size', Math.abs(y.size - x.size) / 0.09], ['detail', x.len && y.len ? Math.abs(Math.log(y.len / x.len)) / 0.17 : 0], ['fullness', Math.abs(Math.log((y.ink + 0.01) / (x.ink + 0.01))) / 0.12]].filter(p => isFinite(p[1])).sort((i, j) => j[1] - i[1]);
+    return L.length && L[0][1] > 0.35 ? L[0][0] : 'bend';
+  }
+  function numName0(st, q) { const I = info(st), p0 = I.kind === 'polar' ? petals(st) : null; if (p0 && p0.n > 2 && p0.n < 25) { const p = petals(setKnobs(st, [[q, q.v * 1.25]])); return p && Math.abs(p.wide - p0.wide) / 0.03 >= Math.abs(p.low - p0.low) / 0.06 ? 'petal width' : 'petal depth'; } return { parametric: 'loop size', explicit: 'wave shape' }[I.kind] || 'shape number'; }
 
   G.MouldEvolve = { morph, numName, numbers, nudge, GROUPS, LEANS, leans, gauge, target, kid, brood, learn, glide, blend, parts, OPS: Object.keys(OPS), info, keyOf, addMove, setKnob };
 })(typeof window !== 'undefined' ? window : globalThis);
