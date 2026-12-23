@@ -619,7 +619,7 @@
     ctx.g0 = graceOf(J, pic0); const pretty = ctx.g0 ? ctx.g0.score : 0, want = ctx.g0 ? lerp(pretty - 0.03, clamp(pretty, 0.62, 0.8), up(0.1, 0.5, f)) : 0, odd = i => f > 0.7 && (i === 2 || i === 6);      // one or two of a wild set may be odd
     const gl = ctx.lean ? (LEAN[ctx.lean].m === 'line' ? 0 : gauge(ctx.lean, st, pic0)) : 0; let dud = 0;      // dud: kids in a row that could not go that way
     const bare = clamp((pr0.ink || 0) * 0.6, 0.1, 0.16);
-    const goodPress = pic => { const p = easy || pic.ink !== undefined ? pressOf(J, pic) : null; if (p && p.ink !== undefined && p.ink < bare && p.ink < (pr0.ink || 1) * 0.75) return 0.12 + (bare - p.ink); if (!easy) return 0; return p.ok || p.score >= pr0.score - 0.02 ? 0 : clamp(pr0.score - p.score, 0.05, 1); };
+    const goodPress = pic => { const p = easy || pic.ink !== undefined ? pressOf(J, pic) : null; if (p && p.ink !== undefined && p.ink < bare && p.ink < (pr0.ink || 1) * 0.75) return 0.12 + (bare - p.ink); if (!easy) return 0; return p.ok ? 0 : p.score >= pr0.score - 0.02 ? (pr0.ok ? 0 : 0.14) : clamp(pr0.score - p.score, 0.05, 1); };
     for (let i = 0; i < n; i++) {
       let best = null, how = roles[i], tries = 0; const makers = how === 'toward' ? towards(st, pick(ctx.liked, ctx.rnd), ctx, I) : null;
       for (let t = 0; t < (!ctx.lean ? 14 : dud > 1 ? 6 : 9); t++) {
@@ -776,5 +776,18 @@
     const res = out.map(k => k.kid); res.tries = total; return res;
   }
 
-  G.MouldEvolve = { numbers, nudge, GROUPS, LEANS, leans, gauge, target, kid, brood, learn, glide, blend, parts, OPS: Object.keys(OPS), info, keyOf, addMove, setKnob };
+  // ways to slide all the way from a to b: [{name, at(0..1)}], real melts first. Only ways that draw half way
+  const flowIn = (o, t) => { o.moves = mvs(o).map(m => m.a !== undefined && m.k !== 'sym' && m.k !== 'echo' ? Object.assign({}, m, { a: +(m.a * t).toFixed(3) }) : m); };      // the bend grows with the slider
+  const RUN = { 'half A, half B': (o, t, L) => { if (L) L.y = Math.round(lerp(-85, 70, t)); }, 'half B, half A': (o, t, L) => { if (L) L.x = Math.round(lerp(-85, 85, t)); }, 'A fades to B': (o, t, L) => { if (L) L.y = Math.round(lerp(-120, 100, t)); }, 'B round the edge': (o, t, L) => { if (L) L.size = Math.round(lerp(110, 12, t)); },
+    'A with B’s flow': flowIn, 'B with A’s flow': (o, t) => flowIn(o, 1 - t) };
+  function morph(a, b, J) {
+    const W = ways(a, b), seen = new Set(), O = [];
+    W.sort((p, q) => (q.hi - q.lo > 0.6 ? 1 : 0) - (p.hi - p.lo > 0.6 ? 1 : 0) || q.w - p.w);
+    for (const w of W) { const name = PLAIN[w.name] || w.name; if (seen.has(name) || O.length > 5) continue; const run = RUN[w.name], at = t => { const o = clone(w.at(lerp(Math.max(w.lo, 0.01), Math.min(w.hi, 0.99), t))); if (o && run) run(o, t, (o.layers || [])[(o.layers || []).length - 1]); return o; }; let ok = false; try { const o = at(0.5); ok = o && usable(o) && !!J.pic(o); } catch (e) {} if (ok) { seen.add(name); O.push({ name, at }); } }
+    return O;
+  }
+  // a plain name for one number of a formula
+  function numName(st, q) { const I = info(st), p0 = I.kind === 'polar' ? petals(st) : null; if (p0 && p0.n > 2 && p0.n < 25) { const p = petals(setKnobs(st, [[q, q.v * 1.25]])); return p && Math.abs(p.wide - p0.wide) / 0.03 >= Math.abs(p.low - p0.low) / 0.06 ? 'petal width' : 'petal depth'; } return { parametric: 'loop size', explicit: 'wave shape' }[I.kind] || 'shape number'; }
+
+  G.MouldEvolve = { morph, numName, numbers, nudge, GROUPS, LEANS, leans, gauge, target, kid, brood, learn, glide, blend, parts, OPS: Object.keys(OPS), info, keyOf, addMove, setKnob };
 })(typeof window !== 'undefined' ? window : globalThis);

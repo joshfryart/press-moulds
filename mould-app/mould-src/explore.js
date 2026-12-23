@@ -33,10 +33,10 @@ function storeNow() {
 }
 const kidsOf = id => Object.values(D.nodes).filter(n => n.p === id).sort((a, b) => a.t - b.t);
 const pathTo = id => { const o = []; for (let n = D.nodes[id]; n; n = D.nodes[n.p]) o.unshift(n); return o; };
-function prune(max) {     // oldest tips go first; the way to where you are always stays
-  const safe = new Set(pathTo(D.cur).map(n => n.id)); let ids = Object.keys(D.nodes);
+function prune(max) {     // glide steps and the oldest tips go first, hearted ones last; the way to where you are always stays
+  const safe = new Set(pathTo(D.cur).map(n => n.id)); let ids = Object.keys(D.nodes); const hk = new Set(D.liked.map(l => keyOf(l.st))), rank = i => D.nodes[i].t + (hk.has(keyOf(D.nodes[i].st)) ? 2e6 : /^glide/.test(D.nodes[i].note) ? 0 : 1e6);
   while (ids.length > max) {
-    const par = new Set(ids.map(i => D.nodes[i].p)), tip = ids.filter(i => !par.has(i) && !safe.has(i)).sort((a, b) => D.nodes[a].t - D.nodes[b].t)[0];
+    const par = new Set(ids.map(i => D.nodes[i].p)), tip = ids.filter(i => !par.has(i) && !safe.has(i)).sort((a, b) => rank(a) - rank(b))[0];
     if (tip) delete D.nodes[tip];
     else { const p = pathTo(D.cur); if (p.length < 3) break; delete D.nodes[p[0].id]; p[1].p = null; safe.delete(p[0].id); }
     ids = Object.keys(D.nodes);
@@ -46,11 +46,12 @@ const cur = () => D.nodes[D.cur];
 function addNode(st, note, p, extra) { const id = 's' + (++D.n).toString(36); D.nodes[id] = Object.assign({ id, p: p || null, st: take(st), note: note || '', t: D.n }, extra || {}); D.cur = id; store(); return D.nodes[id]; }
 
 // ---------- pictures
-const cache = new Map();
+const cache = new Map(); let cachePx = 0;      // up to about 40 MB of pictures
 const keyOf = st => EVO.keyOf(st) + '|' + [st.top, st.ptype, st.fill_pct, st.mirror, st.off_x, st.off_y, st.amp_mm, st.depth1].join();
 function pic(st, px) {       // cached canvas of a design
   const k = px + '|' + keyOf(st); let c = cache.get(k);
-  if (!c) { c = document.createElement('canvas'); c.width = c.height = px; try { VIEW.draw(c, st, { look: 'clay' }); } catch (e) {} cache.set(k, c); if (cache.size > 260) cache.delete(cache.keys().next().value); }
+  if (!c) { c = document.createElement('canvas'); c.width = c.height = px; try { VIEW.draw(c, st, { look: 'clay' }); } catch (e) {} if (px > 400) return c; cache.set(k, c); cachePx += px * px; while (cachePx > 1e7) { const o = cache.keys().next().value; cachePx -= cache.get(o).width ** 2; cache.delete(o); } }
+  else { cache.delete(k); cache.set(k, c); }
   return c;
 }
 function put(cv, st, px) { cv.width = cv.height = px; cv.getContext('2d').drawImage(pic(st, px), 0, 0); }
@@ -75,7 +76,8 @@ function open() {
   if (st.art) { UI().toast('Drawings can\'t evolve yet. Start from a formula, a mix or a photo trace'); return; }
   if (!st.baked) try { C.parse(st.text); } catch (e) { UI().toast('Fix the formula first'); return; }
   const now = take(st), same = Object.values(D.nodes).find(n => keyOf(n.st) === keyOf(now));
-  if (same) D.cur = same.id; else addNode(now, 'start', null);
+  if (D.src === keyOf(now) && cur()) {} else if (same) D.cur = same.id; else addNode(now, 'start', null);      // left without Use: carry on where you were
+  D.src = keyOf(now); store();
   build(); setMode(D.mode === 'blend' || !el ? 'grow' : D.mode);
 }
 function close() { if (!R) return; settle(); run++; stopDrift(); storeNow(); R.remove(); R = null; document.body.classList.remove('xopen'); }
@@ -111,14 +113,15 @@ function settle() {      // makes it a step, so nothing you saw and used is lost
   if (gs) rest(true); else if (tn && tn.dirty) tuneKeep(); else if (mp && mp.sel) { mapKeep(); }
 }
 function info(txt) {
-  const st = shown(), on = liked(st), h0 = hard(st);
-  el.info.replaceChildren(h('span', { class: 'xnote' }, txt, h0 && D.mode !== 'blend' ? h('button', { class: 'xhard', id: 'xEasier', onclick: easier }, 'Fine lines, may stick. Make it easier') : null), h('button', { class: 'xheart' + (on ? ' on' : ''), id: 'xHeart', 'aria-label': on ? 'Remove heart' : 'Heart this one', onclick: () => { heart(shown(), cur().note); info(txt); trail(); if (mp) mp.dirty = true; } }, icon('heart')));
+  const st = shown(), on = liked(st), h0 = !(mp && !mp.sel) && hard(st);
+  el.info.classList.toggle('nosel', !!(mp && !mp.sel));
+  el.info.replaceChildren(h('span', { class: 'xnote' }, txt, h0 && !(mp && !mp.sel) && !(D.mode === 'blend' && !tn) ? h('button', { class: 'xhard', id: 'xEasier', onclick: easier }, 'Fine lines, may stick. Make it easier') : null), h('button', { class: 'xheart' + (on ? ' on' : ''), id: 'xHeart', 'aria-label': on ? 'Remove heart' : 'Heart this one', onclick: () => { heart(shown(), mp && mp.sel ? mp.sel.name.toLowerCase() : tn && tn.dirty ? tn.name : cur().note); info(txt); trail(); if (mp) mp.dirty = true; } }, icon('heart')));
 }
 async function easier() {      // a close relative with thicker, wider spaced lines
-  settle(); const st = cur().st, c = ctx(0.3); c.keep = ['form', 'sym', 'flow', 'line', 'outline']; c.easy = true; c.taste = null; c.liked = []; c.last = null; const me = ++run; let best = null, bs = -1; const p0 = judge.pic(st), pr = p0 ? judge.press(p0) : { score: 0 };
+  settle(); const from = D.cur, st = cur().st, c = ctx(0.3); c.keep = ['form', 'sym', 'flow', 'line', 'outline']; c.easy = true; c.taste = null; c.liked = []; c.last = null; const me = ++run; let best = null, bs = -1; const p0 = judge.pic(st), pr = p0 ? judge.press(p0) : { score: 0 };
   info('Looking for an easier one…'); await wait();
   for (const far of [0.25, 0.55]) { c.far = far; await EVO.brood(st, c, 8, (i, k) => { const p = judge.pic(k.st), q = p && judge.press(p); if (q && q.score + (q.ok ? 1 : 0) > bs) { bs = q.score + (q.ok ? 1 : 0); best = k; } }, () => me === run && R); if (bs >= 1) break; }
-  if (me !== run || !R) return; if (!best || (bs < 1 && bs <= pr.score)) { setMode(D.mode); UI().toast('Could not find an easier one close by. Try zooming or thinner lines in Tune'); return; }
+  if (me !== run || !R) return; if (D.cur !== from || shown() !== cur().st) { info('Stopped looking: you moved on.'); return; } if (!best || (bs < 1 && bs <= pr.score)) { setMode(D.mode); UI().toast('Could not find an easier one close by. Try zooming or thinner lines in Tune'); return; }
   addNode(best.st, 'easier to press', D.cur); setMode(D.mode); UI().toast(bs >= 1 ? 'Easier to press now. The one before is on the trail' : 'A little easier. The one before is on the trail');
 }
 const liked = st => { const k = keyOf(st); return D.liked.find(l => keyOf(l.st) === k); };
@@ -136,12 +139,12 @@ function farUI() {
   const nm = h('b', {}, farName(D.far)), say = h('small', {}, FARSAY[farName(D.far)]);
   const rg = h('input', { type: 'range', min: 0, max: 100, step: 1, id: 'xFar', 'aria-label': 'How far to go' }); rg.value = D.far;
   rg.oninput = () => { D.far = +rg.value; nm.textContent = farName(D.far); say.textContent = glideM ? '' : FARSAY[farName(D.far)]; };
-  rg.onchange = () => { store(); if (D.mode === 'grow') grow(); else if (D.mode === 'glide') { rest(true); newGlide(); } else { settle(); D.map = null; mapUI(); } };
+  rg.onchange = () => { store(); if (D.mode === 'grow') grow(); else if (D.mode === 'glide') { rest(true); newGlide(); } else { settle(); const m = mp && mp.m, L = mp && mp.map.lands(m.x - 6, m.y - 6, m.x + 6, m.y + 6).sort((a, b) => Math.hypot(a.x - m.x, a.y - m.y) - Math.hypot(b.x - m.x, b.y - m.y))[0]; if (m) { m.step = D.far / 100; mapUI(); const f = L && L.name !== 'Start' && mp.map.find(L.name); if (f) { mp.m.x = f.x; mp.m.y = f.y; } else mp.m.x = mp.m.y = 0; mp.ring = null; mp.dirty = true; } } };
   if (glideM) say.textContent = '';
   el.far.replaceChildren(h('div', { class: 'xfl' }, h('span', {}, TT), h('span', {}, nm, ' ', say)), rg);
 }
 const act = (id, ic, name, fn, on) => h('button', { class: 'chip' + (on ? ' on' : ''), id, onclick: fn }, ic ? icon(ic) : null, name);
-const keepAct = () => { const n = D.keep.length; return act('xKeep', 'lock', n ? 'Keep ' + n : 'Keep', keepSheet, n > 0); };
+const keepAct = () => { const n = D.keep.length; return act('xKeep', 'lock', n ? 'Lock ' + n : 'Lock', keepSheet, n > 0); };
 
 // ---------- trail strip: the way here, then the last way onward from here
 function trail() {
@@ -165,12 +168,13 @@ let tiles = null;
 const tpx = () => Math.min(360, Math.round((R.clientWidth / 3) * Math.min(2.6, devicePixelRatio || 1)));
 const sets = []; let atSet = -1;            // the last sets of 8, so a shape you only saw can be found again
 function growUI() {
-  el.acts.replaceChildren(h('button', { class: 'chip xsq', id: 'xLast', 'aria-label': 'The 8 before these', onclick: lastSet }, icon('undo')), act('xMore', 'spark', '8 more', () => grow(sets[atSet] && sets[atSet].fresh)), keepAct(), act('xJump', 'dice', 'New start', () => grow(true)));
+  el.acts.replaceChildren(h('button', { class: 'chip xsq', id: 'xLast', 'aria-label': 'The 8 before these', onclick: lastSet }, icon('undo')), h('button', { class: 'chip xsq', id: 'xNext', 'aria-label': 'The 8 after these', onclick: nextSet }, icon('redo')), act('xMore', 'spark', '8 more', () => grow(sets[atSet] && sets[atSet].fresh)), keepAct(), act('xJump', 'dice', 'New start', () => grow(true)));
   let k = sets.length - 1; while (k >= 0 && !(sets[k].from === D.cur && !sets[k].fresh && sets[k].key === setKey() && sets[k].kids.filter(Boolean).length > 5)) k--;
   if (k >= 0) showSet(k); else grow();
 }
 const setKey = () => [D.far, D.keep, D.easy, D.lean].join();
-const lastBtn = () => { const b = R && R.querySelector('#xLast'); if (b) b.disabled = atSet < 1; };
+const nextSet = () => { if (atSet >= sets.length - 1) return; run++; const s = sets[atSet + 1]; if (D.nodes[s.from]) D.cur = s.from; showSet(atSet + 1); trail(); };
+const lastBtn = () => { const f = R && R.querySelector('#xNext'); if (f) f.disabled = atSet >= sets.length - 1; const b = R && R.querySelector('#xLast'); if (b) b.disabled = atSet < 1; };
 function lastSet() { if (atSet < 1) return; run++; const s = sets[atSet - 1]; if (D.nodes[s.from]) D.cur = s.from; showSet(atSet - 1); trail(); }
 function fill(t, st, note) { t.classList.remove('wait'); put(t.firstChild, st, tpx()); t.lastChild.textContent = note || ''; }
 function mid(t) { const c = cur(); fill(t[4], c.st, 'you are here'); t[4].onclick = () => peek(c.st, c.note, null); info(c.note === 'start' || !c.note ? 'Tap one you like and 8 more grow from it. Hold one for a bigger look.' : cap(c.note)); }
@@ -185,6 +189,7 @@ function showSet(n) {
 }
 async function grow(fresh) {
   const me = ++run, alive = () => me === run && R, c = cur(); kids = [];
+  for (let k = sets.length - 1; k >= 0; k--) if (sets[k].kids.filter(Boolean).length < 4) sets.splice(k, 1);
   sets.push({ from: c.id, fresh: !!fresh, key: setKey(), kids }); if (sets.length > 24) sets.shift(); atSet = sets.length - 1; lastBtn();
   const mine = kids, { g, t } = tileGrid(true); tiles = t; el.stage.replaceChildren(g); mid(t);
   await wait(); if (!alive()) return;
@@ -193,14 +198,14 @@ async function grow(fresh) {
   else await EVO.brood(c.st, ctx(D.far / 100), 8, onKid, alive);
   if (!alive()) return;
   t.forEach(b => { if (b.classList.contains('wait')) { b.classList.remove('wait'); b.disabled = true; } });
-  if (!mine.some(Boolean)) info('Nothing left to change. Unlock something in Keep, or go further.');
+  if (!mine.some(Boolean)) info('Nothing left to change. Unlock something in Lock, or go further.');
 }
 async function starts(onKid, alive) {      // 8 fresh designs that have nothing to do with this one
   const pics = []; let i = 0;
   for (let k = 0; i < 8 && k < 90 && alive(); k++) {
     await wait(); let r; try { r = RND.randomFormula(); const sp = C.parse(r.text), st = Object.assign(take(cur().st), { text: r.text, params: r.params || {}, domain: r.domain ? { [sp.kind]: r.domain } : {}, layers: [], moves: [], baked: null, mix_zoom: 100, rotate_deg: 0 });
       const p = judge.pic(st); if (!p || (D.easy && k < 70 && !judge.press(p).ok) || (k < 50 && VIEW.grace(p).score < 0.55) || pics.some(q => judge.diff(p, q) < 0.35)) continue;
-      pics.push(p); onKid(i++, { st, note: 'new start', ops: [], how: 'new' }); } catch (e) {}
+      pics.push(p); onKid(i++, { st, note: { polar: 'a flower line', implicit: 'an all-over pattern', param: 'a looping line', surface: 'soft hills', scalar: 'soft hills' }[sp.kind] || 'new start', ops: [], how: 'new' }); } catch (e) {}
   }
 }
 function press(b, tap, hold) {       // tap or press and hold
@@ -242,10 +247,12 @@ function drawGlide(fine) {
   if (!fine) { const ms = performance.now() - t0; gs.px = Math.max(130, Math.min(420, Math.round(gs.px * (ms > 34 ? 0.85 : ms < 16 ? 1.08 : 1)))); }
   gs.dot.style.left = 50 + gs.u * 32 + '%'; gs.dot.style.top = 50 - gs.v * 32 + '%';
 }
+const EDGE = 1.12;
 function rest(quiet) {        // finger up: this place becomes one step on the trail
   if (!gs || !gs.now || gs.kept || !(gs.u || gs.v)) return; gs.kept = true; const w = [Math.abs(gs.u) > 0.08 && glide.labels[0], Math.abs(gs.v) > 0.08 && glide.labels[1]].filter(Boolean).join(' and '), note = 'glide' + (w ? ': ' + w : '');
-  addNode(gs.now, note, D.cur); if (quiet) return;
-  if (Math.hypot(gs.u, gs.v) > 1.15) newGlide(); else drawGlide(true);
+  const own = gs.node && D.cur === gs.node && !kidsOf(gs.node).length && !liked(cur().st);      // one drag after another from the same start stays one step
+  if (own) { Object.assign(D.nodes[gs.node], { st: take(gs.now), note }); store(); } else gs.node = addNode(gs.now, note, D.cur).id;
+  if (quiet) return; if (Math.hypot(gs.u, gs.v) > EDGE) newGlide(); else drawGlide(true);
   trail(); info(cap(note));
 }
 let driftT = 0, dv = null;
@@ -254,15 +261,18 @@ function drift() {        // moves on its own, slowly turning; tap again to stop
   const b = R.querySelector('#xDrift'); if (b) { b.classList.add('on'); b.replaceChildren(icon('pause'), 'Stop'); }
   let a = Math.random() * 6.28, t0 = performance.now();
   const step = () => { if (!R || D.mode !== 'glide') { driftT = 0; return; } const t = performance.now(), dt = Math.min(0.12, (t - t0) / 1000); t0 = t; a += (Math.random() - 0.5) * 0.7 * dt;
-    move(Math.cos(a) * 0.3 * dt, Math.sin(a) * 0.3 * dt); if (Math.hypot(gs.u, gs.v) > 1.12) { rest(); } driftT = setTimeout(step, 40); };
+    move(Math.cos(a) * 0.3 * dt, Math.sin(a) * 0.3 * dt); if (Math.hypot(gs.u, gs.v) > EDGE) { rest(); } driftT = setTimeout(step, 40); };
   driftT = setTimeout(step, 10);
 }
 function stopDrift() { if (!driftT) return; clearTimeout(driftT); driftT = 0; const b = R && R.querySelector('#xDrift'); if (b) { b.classList.remove('on'); b.replaceChildren(icon('play'), 'Drift'); } }
 
 // ---------- Map: an endless field of shapes. Close by are relatives, further out other lands. Drag to wander, tap to stop at one
 let mp = null;
-function mapUI() {
-  const c = cur(); let m = D.map; if (!m || (c.map !== m.key && m.root !== c.id) || !D.nodes[m.root]) m = D.map = { key: 'm' + (++D.n).toString(36), root: c.id, seed: Math.floor(Math.random() * 1e6), step: D.far / 100, x: 0, y: 0, z: 80 };
+function mapUI() {      // the map you last had on this branch stays, with your place on it. Only New map makes another
+  const c = cur(), way = pathTo(D.cur).reverse(); let m = null; D.maps = (D.maps || []).filter(q => D.nodes[q.root]);
+  for (const n of way) { m = D.maps.find(q => q.key === n.map) || D.maps.filter(q => q.root === n.id).pop(); if (m) break; }
+  if (!m || D.newMap) { m = { key: 'm' + (++D.n).toString(36), root: c.id, seed: Math.floor(Math.random() * 1e6), step: D.far / 100, x: 0, y: 0, z: 80 }; D.maps.push(m); if (D.maps.length > 8) D.maps.shift(); D.newMap = false; }
+  if (c.map === m.key && c.at && !(Math.abs(m.x - c.at[0]) < 3 && Math.abs(m.y - c.at[1]) < 3)) { m.x = c.at[0]; m.y = c.at[1]; } store();
   const cv = h('canvas', { class: 'xmapcv', id: 'xMapCv' }); el.stage.replaceChildren(h('div', { class: 'xmapw' }, cv));
   mp = { m, cv, map: MAP.make(D.nodes[m.root].st, m.seed, { step: 0.3 + 0.7 * m.step }), cells: new Map(), sel: null, dirty: true, vx: 0, vy: 0, far: 0 }; mapActs();
   if (c.map === m.key && c.at) mp.ring = c.at; info('Drag to wander. Tap a shape to stop there.');
@@ -277,13 +287,14 @@ function mapUI() {
 const span = pts => { const a = [...pts.values()]; return Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]); };
 function mapActs() {
   const away = mp && Math.hypot(mp.m.x, mp.m.y) > 4;
-  el.acts.replaceChildren(mp.sel ? act('xGrowHere', 'spark', 'Grow from this', () => { mapKeep(); setMode('grow'); }, true) : act('xNewMap', 'dice', 'New map', () => { settle(); D.map = null; mapUI(); }), act('xFind', 'search', 'Go to…', landSheet), act('xHome', 'home', 'Start', () => fly(0, 0)));
+  el.acts.replaceChildren(mp.sel ? act('xGrowHere', 'spark', 'Grow from this', () => { mapKeep(); setMode('grow'); }, true) : act('xNewMap', 'dice', 'New map', () => { settle(); D.newMap = true; mapUI(); }), act('xFind', 'search', 'Go to…', landSheet), act('xHome', 'home', 'Start', () => fly(0, 0)));
   el.acts.lastChild.disabled = !away; mp.away = away;
 }
 const cellAt = e => { const r = mp.cv.getBoundingClientRect(); return [Math.round(mp.m.x + (e.clientX - r.left - r.width / 2) / mp.m.z), Math.round(mp.m.y + (e.clientY - r.top - r.height / 2) / mp.m.z)]; };
-function selCell(q) { const c = mp.map.fix(q[0], q[1], judge); mp.sel = { at: q, st: Object.assign(take(cur().st), take(c.st)), name: c.name }; mp.ring = q; mp.dirty = true; mapActs(); info(q[0] || q[1] ? c.name : 'Where you started'); }
+const unsel = () => { if (!mp || !mp.sel) return; mp.sel = null; mp.ring = null; mp.dirty = true; mapActs(); info('Drag to wander. Tap a shape to stop there.'); };
+function selCell(q) { if (mp.sel && mp.sel.at[0] === q[0] && mp.sel.at[1] === q[1]) { unsel(); return; } const c = mp.map.fix(q[0], q[1], judge); mp.sel = { at: q, st: Object.assign(take(cur().st), take(c.st)), name: c.name }; mp.ring = q; mp.dirty = true; mapActs(); info(q[0] || q[1] ? c.name : 'Where you started'); }
 function mapKeep() { const s = mp && mp.sel; if (!s) return; mp.sel = null; if (keyOf(s.st) !== keyOf(cur().st)) addNode(s.st, s.name.toLowerCase(), D.cur, { map: mp.m.key, at: s.at }); trail(); }
-function fly(x, y, pickEnd) { const m = mp.m, x0 = m.x, y0 = m.y, d = Math.hypot(x - x0, y - y0), T = Math.min(1500, 350 + d * 45), t0 = performance.now(); mp.vx = mp.vy = 0; const me = mp;
+function fly(x, y, pickEnd) { const m = mp.m, x0 = m.x, y0 = m.y, d = Math.hypot(x - x0, y - y0), T = Math.min(1500, 350 + d * 45), t0 = performance.now(); mp.vx = mp.vy = 0; const me = mp; unsel();
   const f = () => { if (mp !== me) return; const t = Math.min(1, (performance.now() - t0) / T), e = t * t * (3 - 2 * t); m.x = x0 + (x - x0) * e; m.y = y0 + (y - y0) * e; mp.dirty = true; if (t < 1) requestAnimationFrame(f); else { if (pickEnd) selCell([Math.round(x), Math.round(y)]); else mapActs(); store(); } }; f(); }
 function mapLoop() {
   const me = mp; let t1 = performance.now();
@@ -292,10 +303,11 @@ function mapLoop() {
     if (Math.abs(mp.vx) + Math.abs(mp.vy) > 0.0004 && !mp.held) { m.x += mp.vx * dt; m.y += mp.vy * dt; const k = Math.pow(0.994, dt); mp.vx *= k; mp.vy *= k; mp.dirty = true; }
     const W = mp.cv.clientWidth, H = mp.cv.clientHeight, dpr = Math.min(2, devicePixelRatio || 1); if (!W) return; if (mp.cv.width !== Math.round(W * dpr)) { mp.cv.width = Math.round(W * dpr); mp.cv.height = Math.round(H * dpr); mp.dirty = true; }
     const nx = W / 2 / m.z + 0.6, ny = H / 2 / m.z + 0.6, want = [];
-    for (let j = Math.ceil(m.y - ny); j <= m.y + ny; j++) for (let i = Math.ceil(m.x - nx); i <= m.x + nx; i++) if (!mp.cells.has(i + ',' + j)) want.push([i, j, Math.hypot(i - m.x, j - m.y)]);
+    for (let j = Math.ceil(m.y - ny); j <= m.y + ny; j++) for (let i = Math.ceil(m.x - nx); i <= m.x + nx; i++) { const c0 = mp.cells.get(i + ',' + j); if (!c0 || (c0.q.width < m.z * dpr * 0.62 && c0.q.width < 200)) want.push([i, j, Math.hypot(i - m.x, j - m.y)]); }
     if (want.length) { want.sort((a, b) => a[2] - b[2]); const px = Math.max(96, Math.min(200, Math.round(m.z * dpr * 0.94)));
-      do { const [i, j] = want.shift(); let c = null; try { c = mp.map.fix(i, j, judge); } catch (e) {} const q = document.createElement('canvas'); q.width = q.height = px; if (c) try { VIEW.draw(q, c.st, { look: 'clay' }); } catch (e) {} mp.cells.set(i + ',' + j, { q, t, land: c && c.name }); } while (want.length && performance.now() - t < 12);
+      do { const [i, j] = want.shift(); let c = null; try { c = mp.map.fix(i, j, judge); } catch (e) {} const q = document.createElement('canvas'); q.width = q.height = px; if (c) try { VIEW.draw(q, c.st, { look: 'clay' }); } catch (e) {} const old = mp.cells.get(i + ',' + j); mp.cells.set(i + ',' + j, { q, t: old ? 0 : t, land: c && c.name }); } while (want.length && performance.now() - t < 12);
       if (mp.cells.size > 700) for (const k of mp.cells.keys()) { const [i, j] = k.split(','); if (Math.hypot(i - m.x, j - m.y) > 14) mp.cells.delete(k); if (mp.cells.size < 500) break; } mp.dirty = true; }
+    if (mp.sel && !mp.held && (Math.abs(mp.sel.at[0] - m.x) > nx + 0.2 || Math.abs(mp.sel.at[1] - m.y) > ny + 0.2)) unsel();
     if (!mp.dirty) return; mp.dirty = false; if ((Math.hypot(m.x, m.y) > 4) !== mp.away) mapActs();
     const g = mp.cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H); const s = m.z * 0.94, css = getComputedStyle(R), acc = css.getPropertyValue('--accent').trim() || '#F0AE47';
     for (let j = Math.ceil(m.y - ny); j <= m.y + ny; j++) for (let i = Math.ceil(m.x - nx); i <= m.x + nx; i++) {
@@ -317,8 +329,8 @@ function landSheet() {
 // ---------- Tune: every number and every shape move on its own slider, with the shape live on top
 let tn = null;
 function tuneUI() {
-  const cv = h('canvas', { class: 'xtcv', id: 'xTuneCv' }), list = h('div', { class: 'xtl', id: 'xTuneList' }); el.stage.replaceChildren(h('div', { class: 'xtune' }, cv, list)); el.acts.replaceChildren(act('xBack1', 'undo', 'Undo these', () => { if (tn.dirty || tn.node) { if (tn.node && D.cur === tn.node) { const p = D.nodes[tn.node].p; delete D.nodes[tn.node]; D.cur = p; store(); } setMode('tune'); } }), act('xTuneGrow', 'spark', 'Grow from this', () => { settle(); setMode('grow'); }));
-  tn = { st: copy(cur().st), cv, list, dirty: false, node: null, px: 260, raf: 0 }; tuneList(); tuneDraw(true); info('Slide slowly. The shape changes as you go.');
+  const cv = h('canvas', { class: 'xtcv', id: 'xTuneCv' }), list = h('div', { class: 'xtl', id: 'xTuneList' }); el.stage.replaceChildren(h('div', { class: 'xtune' }, cv, list)); el.acts.replaceChildren(act('xBack1', 'undo', 'Undo', tuneBack), act('xTuneGrow', 'spark', 'Grow from this', () => { settle(); setMode('grow'); }));
+  tn = { st: copy(cur().st), good: copy(cur().st), hist: [], name: 'tuned by hand', cv, list, dirty: false, node: null, px: 260, raf: 0 }; tuneList(); tuneDraw(true); info('Slide slowly. The shape changes as you go.');
 }
 function tuneDraw(fine) {
   if (!tn) return; const W = Math.round(tn.cv.clientWidth * Math.min(2.4, devicePixelRatio || 1)) || 500, px = fine ? Math.min(700, W) : tn.px, t0 = performance.now(), c = document.createElement('canvas'); c.width = c.height = px;
@@ -326,8 +338,13 @@ function tuneDraw(fine) {
   tn.cv.width = tn.cv.height = W; const g = tn.cv.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, W, W);
   if (!fine) { const ms = performance.now() - t0; tn.px = Math.max(130, Math.min(420, Math.round(tn.px * (ms > 34 ? 0.85 : ms < 16 ? 1.08 : 1)))); }
 }
-function tuneSet(st, done) { tn.st = st; tn.dirty = true; if (done) { tuneKeep(); tuneDraw(true); info('Tuned by hand'); } else if (!tn.raf) tn.raf = requestAnimationFrame(() => { if (tn) { tn.raf = 0; tuneDraw(false); } }); }
-function tuneKeep() { if (!tn || !tn.dirty) return; if (hollow(tn.st)) { tn.st = copy(cur().st); tn.dirty = false; return; } tn.dirty = false; if (tn.node && D.cur === tn.node && !kidsOf(tn.node).length) { D.nodes[tn.node].st = take(tn.st); store(); } else tn.node = addNode(tn.st, 'tuned by hand', D.cur).id; trail(); }
+function tuneBack() {      // one slide back at a time
+  if (!tn || !tn.hist.length) { UI().toast('Nothing to undo here'); return; } tn.st = tn.good = tn.hist.pop(); tn.dirty = true;
+  if (!tn.hist.length && tn.node && D.cur === tn.node && D.nodes[tn.node].p && !kidsOf(tn.node).length && !liked(cur().st)) { const p = D.nodes[tn.node].p; delete D.nodes[tn.node]; D.cur = p; tn.node = null; tn.dirty = false; store(); trail(); } else tuneKeep();
+  tuneList(); tuneDraw(true); info('Went back one slide.');
+}
+function tuneSet(st, done) { tn.st = st; tn.dirty = true; if (done) { if (hollow(st)) { tn.st = tn.good; tn.dirty = false; if (tn.list) tuneList(); tuneDraw(true); info('That drew nothing, so it went back.'); return; } tn.hist.push(tn.good); if (tn.hist.length > 60) tn.hist.shift(); tn.good = st; tuneKeep(); tuneDraw(true); info(cap(tn.name)); } else if (!tn.raf) tn.raf = requestAnimationFrame(() => { if (tn) { tn.raf = 0; tuneDraw(false); } }); }
+function tuneKeep() { if (!tn || !tn.dirty) return; if (hollow(tn.st)) { tn.st = copy(cur().st); tn.dirty = false; return; } tn.dirty = false; if (tn.node && D.cur === tn.node && !kidsOf(tn.node).length && !liked(cur().st)) { Object.assign(D.nodes[tn.node], { st: take(tn.st), note: tn.name }); store(); } else tn.node = addNode(tn.st, tn.name, D.cur).id; trail(); }
 const hollow = st => !judge.pic(st);
 function sl(name, v, lo, hi, step, set, say) {
   const o = h('output', {}, say ? say(v) : fmt(v)), rg = h('input', { type: 'range', min: lo, max: hi, step, 'aria-label': name }); rg.value = v;
@@ -338,14 +355,13 @@ function sl(name, v, lo, hi, step, set, say) {
 const fmt = v => String(Math.round(v * 100) / 100), pct = v => Math.round(v * 100) + '%', deg = v => Math.round(v) + '°';
 const MV_NAME = { a: 'strength', n: 'how many', f: 'how many waves', d: 'direction', p: 'shift', s: 'size', r: 'size', g: 'gap', m: 'mirror' };
 function tuneList() {
-  const L = tn.list, st = tn.st, I = EVO.info(st), out = []; const top = L.scrollTop;
+  const L = tn.list, st = tn.st, I = EVO.info(st), out = []; const top = L.scrollTop, used = {}, uniq = n => (used[n] = (used[n] || 0) + 1) > 1 ? n + ' ' + used[n] : n;
   let k = 0; const knobs = (I.crit || []).concat(I.cont || []).slice(0, 9);
   if (knobs.length) out.push(h('h3', {}, 'Shape numbers'));
   for (const q of knobs) {
-    const cr = q.crit && Number.isInteger(q.v), idx = I.knobs.indexOf(q), v = q.v, a = Math.max(Math.abs(v), 0.2), name = cr && q.ang ? (++k > 1 ? 'Repeats ' + k : 'Repeats') : q.p ? 'Slider ' + q.p : 'Number ' + (++tn.nn || (tn.nn = 1));
+    const cr = q.crit && Number.isInteger(q.v), idx = I.knobs.indexOf(q), v = q.v, a = Math.max(Math.abs(v), 0.2), name = cr && q.ang ? (++k > 1 ? 'Repeats ' + k : 'Repeats') : cap(uniq(EVO.numName ? EVO.numName(st, q) : 'shape'));
     out.push(cr ? sl(name, v, v < 0 ? Math.min(-12, v * 2) : 1, v < 0 ? -1 : Math.max(12, v * 2), 1, x => reset(idx, x)) : sl(name, v, Math.round((v - a * 1.6) * 1000) / 1000, Math.round((v + a * 1.6) * 1000) / 1000, a > 4 ? 0.05 : 0.01, x => reset(idx, x)));
   }
-  tn.nn = 0;
   out.push(h('h3', {}, 'Shape moves'));
   (st.moves || []).forEach((m, i) => { const K = MOVES.KINDS[m.k]; if (!K) return;
     out.push(h('div', { class: 'xmv' }, h('b', {}, K.name), h('button', { class: 'chip', onclick: () => { const s2 = copy(tn.st); s2.moves.splice(i, 1); tuneSet(s2, true); tuneList(); } }, 'Take off')));
@@ -363,8 +379,20 @@ function reset(idx, x) { const q = EVO.info(tn.st).knobs[idx]; return q ? EVO.se
 
 // ---------- Blend: this design in one corner, another in the far corner, 7 in between
 function blendUI() {
-  el.acts.replaceChildren(...[act('xMate', 'moulds', mate ? 'Other design' : 'Pick a design', mateSheet), mate ? act('xSwap', 'spark', '7 more', () => blendGo()) : null].filter(Boolean));
-  if (mate) blendGo(); else { el.stage.replaceChildren(h('div', { class: 'xempty' }, h('p', {}, 'Cross this design with another one: a heart, an old step, one of your moulds, or a surprise.'), h('button', { class: 'big', id: 'xPickMate', onclick: mateSheet }, 'Pick a design to blend with'))); info('Blend takes two designs.'); }
+  el.acts.replaceChildren(...[act('xMate', 'moulds', mate ? 'Other design' : 'Pick a design', mateSheet), mate ? act('xSwap', 'spark', D.morph ? 'Mix 7' : '7 more', () => { settle(); if (D.morph) { D.morph = false; setMode('blend'); } else blendGo(); }) : null, mate && !D.morph ? act('xMorph', 'play', 'Slide', () => { D.morph = true; store(); setMode('blend'); }) : null].filter(Boolean));
+  if (mate && D.morph) morphUI(); else if (mate) blendGo(); else { el.stage.replaceChildren(h('div', { class: 'xempty' }, h('p', {}, 'Cross this design with another one: a heart, an old step, one of your moulds, or a surprise.'), h('button', { class: 'big', id: 'xPickMate', onclick: mateSheet }, 'Pick a design to blend with'))); info('Blend takes two designs.'); }
+}
+// one long slider from this design to the other: stop anywhere, letting go keeps the place as a step
+function morphUI() {
+  const A = copy(cur().st), B = copy(mate.st), nmB = mate.note || 'the other'; let W = []; try { W = EVO.morph(A, B, judge); } catch (e) {}
+  if (!W.length) { D.morph = false; UI().toast('These two can\'t slide into each other. Here are 7 mixes'); setMode('blend'); return; }
+  let k = 0, t = 0; const cv = h('canvas', { class: 'xtcv', id: 'xMorphCv' }), a = h('canvas', {}), b = h('canvas', {}), rg = h('input', { type: 'range', min: 0, max: 100, step: 0.5, id: 'xMorphT', 'aria-label': 'From this design to the other' }); rg.value = 0;
+  el.stage.replaceChildren(h('div', { class: 'xgl' }, h('div', { class: 'xpad' }, cv))); tn = { st: A, good: A, hist: [], name: 'on the way to ' + nmB, cv, list: null, dirty: false, node: null, px: 260, raf: 0 };
+  el.far.replaceChildren(h('div', { class: 'xmo' }, h('button', { 'aria-label': 'This design', onclick: () => set(0) }, a), rg, h('button', { 'aria-label': nmB, onclick: () => set(1) }, b))); later(a, A, 96); later(b, B, 96);
+  const at = () => t <= 0.01 ? copy(A) : t >= 0.99 ? copy(B) : W[k].at(t), go = done => { t = +rg.value / 100; let st = null; try { st = at(); } catch (e) {} if (st) tuneSet(Object.assign(take(A), take(st)), done); }, set = v => { rg.value = v * 100; go(true); };
+  rg.oninput = () => go(false); rg.onchange = () => go(true);
+  const chips = () => el.lean.replaceChildren(...W.map((w, i) => h('button', { class: 'chip' + (i === k ? ' on' : ''), 'data-way': i, onclick: () => { k = i; chips(); if (t > 0.01 && t < 0.99) go(true); else set(0.5); } }, cap(w.name)))); chips();
+  tuneDraw(true); info('Slide from this one to the other. Stop where you like it.');
 }
 async function blendGo() {
   const me = ++run, alive = () => me === run && R, c = cur(); kids = []; const { g, t } = tileGrid(false); el.stage.replaceChildren(g);
@@ -414,14 +442,14 @@ function heartsSheet() {
   });
 }
 function keepSheet() {
-  sheet('Keep these the same', b => {
+  sheet('Lock parts of the shape', b => {
     b.append(h('p', { class: 'hint' }, 'What you turn on stays as it is. Everything else may change.'));
     const ear = cur().st.ptype === 'ear6';
     for (const g of EVO.GROUPS) if (g.k !== 'outline' || ear) b.append(tog(g.name, g.hint, D.keep.includes(g.k), v => { D.keep = D.keep.filter(k => k !== g.k); if (v) D.keep.push(g.k); }, 'xk-' + g.k));
     b.append(h('h3', {}, 'New shapes'), tog('Easy to press', 'skip thin lines and tight gaps', D.easy, v => { D.easy = v; }, 'xEasy'), tog('Follow my taste', 'lean toward what you pick and heart', D.steer, v => { D.steer = v; }, 'xSteer'));
     if (D.taste) b.append(h('button', { class: 'chip', onclick: e => { D.taste = null; store(); e.target.remove(); UI().toast('Starting fresh on your taste'); } }, 'Forget my taste'));
   });
-  const old = JSON.stringify([D.keep, D.easy, D.steer]), s0 = SH, w = setInterval(() => { if (SH === s0) return; clearInterval(w); if (R && old !== JSON.stringify([D.keep, D.easy, D.steer])) { store(); setMode(D.mode); } }, 120);
+  const old = JSON.stringify([D.keep, D.easy, D.steer]), s0 = SH, w = setInterval(() => { if (SH === s0) return; clearInterval(w); if (R && old !== JSON.stringify([D.keep, D.easy, D.steer])) { settle(); store(); setMode(D.mode); } }, 120);
 }
 function tog(name, sub, on, set, id) { const c = h('input', { type: 'checkbox', id }); c.checked = on; c.onchange = () => set(c.checked); return h('label', { class: 'tog' }, h('span', {}, name, h('small', {}, sub)), h('span', { class: 'sw' }, c, h('i', {}))); }
 function treeSheet() {           // every step as a tree: down = later, side = another way
@@ -435,10 +463,10 @@ function treeSheet() {           // every step as a tree: down = later, side = a
     const map = h('div', { class: 'xmap', style: `width:${w}px;height:${H}px` }, svg), box = h('div', { class: 'xmapbox' }, map); b.append(box);
     for (const n of Object.values(D.nodes)) { const cv = h('canvas', {}); map.append(h('button', { class: 'xt1' + (n.id === D.cur ? ' on' : ''), style: `left:${X[n.id] * S}px;top:${Y[n.id] * S}px`, 'aria-label': n.note, onclick: () => { shut(); go(n.id); } }, cv, liked(n.st) ? h('i', { class: 'xh' }, icon('heart')) : null)); lazyIn(cv, n.st, 96); }
     const c = map.querySelector('.on'); if (c) { box.scrollLeft = c.offsetLeft - 150; box.scrollTop = c.offsetTop - 160; }
-    b.append(h('button', { class: 'chip', id: 'xClear', onclick: () => { const st = cur().st; D.nodes = {}; addNode(st, 'start', null); shut(); setMode(D.mode); UI().toast('Trail cleared. Hearts stay'); } }, 'Clear the trail'));
+    b.append(h('button', { class: 'chip', id: 'xClear', onclick: e => { const b = e.currentTarget; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Tap again to clear it all'; return; } const st = cur().st; D.nodes = {}; addNode(st, 'start', null); shut(); setMode(D.mode); UI().toast('Trail cleared. Hearts stay'); } }, 'Clear the trail'));
   });
 }
-function use() { settle(); const st = cur().st; close(); UI().useDesign(copy(st)); UI().toast('This is your design now. Save it on Finish. Undo brings the old one back'); }
+function use() { settle(); const st = cur().st; D.src = keyOf(st); close(); UI().useDesign(copy(st)); UI().toast('This is your design now. Save it on Finish. Undo brings the old one back'); }
 
 const go1 = document.querySelector('#fromEvolve'); if (go1) go1.onclick = open;
 window.MouldExplore = { open, close, back: () => { if (!R) return false; if (SH) done(); else close(); return true; }, data: () => D, peekState: () => cur() && cur().st };
