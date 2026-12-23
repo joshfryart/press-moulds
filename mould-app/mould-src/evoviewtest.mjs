@@ -61,6 +61,12 @@ for (const [name, a, b, dom] of pairs) {
 need(sc.same === 0, 'same is not 0'); need(sc['2% number'] < sc['10% number'] && sc['10% number'] < sc['one petal more'] && sc['2% number'] < 0.3 && sc.unrelated > 0.6, 'diff order');
 need(Math.abs(E.diff(E.field(mk(chl, sq(3.1416)), 128), E.mini(mk(chl, sq(3.1416))))) < 0.25, 'diff across sizes');
 
+// grace: whole flowers and patterns over lame, bare, broken ones; a flowing field sits between
+{ const gr = (t, dom, o) => E.grace(E.mini(mk(t, dom, o), 72)), show = (n, g) => { console.log('grace', n.padEnd(16), g.score.toFixed(2), 'sym', g.sym.toFixed(2), 'loose', g.loose.toFixed(2), 'n', g.n); return g.score; };
+  const fl = gr('r = 1 + cos(5 theta)'), a = show('flower', fl), b = show('lame flower', gr('r = 1 + cos(5 theta)', null, { moves: [{ k: 'wave', a: 0.15, f: 2, d: 45, p: 0 }, { k: 'stretch', a: 0.3, d: 30 }] })), c = show('grid', gr(chl, sq(3.1416))), d = show('wave field', gr('sin(3 y + 1.5 sin(1.2 x)) = 0', sq(3))), e = show('spiral', gr('r = theta', { theta: [0, 18.85] })), f = show('lone blob', gr('r = 2 + 0.7 sin(3 theta) + 0.5 cos(5 theta) + 0.6 sin(2 theta)')), h = show('one bare line', gr('y = 0.1 x')), i = show('small dot', gr('r = 1', null, { fill_pct: 25 }));
+  need(a > 0.72 && c > 0.6 && a > b + 0.2 && d > f && e > f && d > 0.35 && e > 0.35 && h < 0.4 && i < 0.4, 'grace order'); need(fl.n === 5, 'counts petals ' + fl.n);
+  const P = D.map(q => E.mini(q[1], 72)); let t = performance.now(); for (let r = 0; r < 20; r++) for (const p of P) { p.gr = null; const g = E.grace(p); for (const k of ['score', 'sym', 'balance', 'fill', 'loose', 'clutter']) if (!(g[k] >= 0 && g[k] <= 1)) need(false, 'grace ' + k + ' ' + g[k]); } t = (performance.now() - t) / 20 / P.length; console.log('grace', t.toFixed(2), 'ms'); need(t < 4, 'grace is slow'); }
+
 // 4. speed (without the sampling)
 for (const px of [80, 128, 360]) {
   const S = D.map(d => d[1]), P = S.map(s => X.sample(s, px > 200 ? 3000 : 1500, { grid: px > 200 ? 240 : 116 })), buf = new Uint8ClampedArray(px * px * 4); let tf = 0, tp = 0, tr = 0, ts = 0, k = 0;

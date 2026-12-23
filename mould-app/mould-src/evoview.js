@@ -1,6 +1,7 @@
 // Evolve view: a fast flat stand-in for the pressed clay, for the explorer's tiles. Same outline, fit and line profile as
 // the real build (v5b relief / field / earField), drawn straight into a small height picture. No 3D engine needed.
-// field(st, px) -> pic; paint / toImage / draw show it; press(pic) guesses if it would press well; diff(a, b) how far apart two look.
+// field(st, px) -> pic; paint / toImage / draw show it; press(pic) guesses if it would press well; diff(a, b) how far apart two look;
+// grace(pic) how pretty it looks.
 (function (G) {
   'use strict';
   const FIELD = 2.9, RIM_W = 1.5, RIM_H = 3.8, RI = 12.5;      // v5b.js constants (the test compares with a real build)
@@ -199,7 +200,7 @@
   function box(A, w, h, r, T, O) {                             // box blur, radius r px, edges held
     const n = 2 * r + 1;
     for (let y = 0; y < h; y++) { const o = y * w; let s = A[o] * (r + 1); for (let i = 1; i <= r; i++) s += A[o + Math.min(i, w - 1)];
-      for (let x = 0; x < w; x++) { T[o + x] = s / n; s += A[o + Math.min(x + r + 1, w - 1)] - A[o + Math.max(x - r, 0)]; } }
+      for (let x = 0; x < w; x++) { T[o + x] = s / n; const p = x + r + 1, q = x - r; s += A[o + (p < w ? p : w - 1)] - A[o + (q > 0 ? q : 0)]; } }
     const S = new Float64Array(w); for (let x = 0; x < w; x++) S[x] = T[x] * (r + 1);
     for (let i = 1; i <= r; i++) { const o = Math.min(i, h - 1) * w; for (let x = 0; x < w; x++) S[x] += T[o + x]; }
     for (let y = 0; y < h; y++) { const o = y * w, p = Math.min(y + r + 1, h - 1) * w, q = Math.max(y - r, 0) * w; for (let x = 0; x < w; x++) { O[o + x] = S[x] / n; S[x] += T[p + x] - T[q + x]; } }
@@ -317,7 +318,60 @@
     if (a.geo.ear !== b.geo.ear || a.band !== b.band) out += 0.15;
     return clamp(0.65 * out, 0, 1);                           // small steps stay under 0.15, strangers sit near 0.7 to 1
   }
+
+  // ---------- is it pretty? A quick eye over the small picture: does it repeat round or mirror, is it balanced and well
+  // spread, do its lines end somewhere sensible, is there room between them. All parts 0..1; loose and clutter are bad.
+  const GA = 120, GR = 13, NS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 12];
+  function grace(pic) {
+    if (pic.gr) return pic.gr;
+    const { w, mm, rel, art, geo: g, carved, soft } = pic, N = w * w, cx = pic.ear ? g.cx : 0, cy = pic.ear ? g.cy : pic.band ? V6F.BAND_CY : V6F.ART_CY;
+    const R = pic.ear ? Math.sqrt(g.area / Math.PI) * mm * 1.05 : RI - 0.3, top = pic.band ? V6F.BAND_Y - V6F.BAND_W / 2 : 99, C0 = (cx - g.X[0]) / mm, R0 = (g.Y[0] - cy) / mm, Rp = R / mm;
+    if (!g.gi) { const a = []; for (let k = 0; k < N; k++) if (art[k] && g.Y[(k / w) | 0] < top && Math.hypot(k % w - C0, ((k / w) | 0) - R0) <= Rp) a.push(k); g.gi = Int32Array.from(a); g.gm = new Uint8Array(N); for (const k of a) g.gm[k] = 1; }
+    const gi = g.gi, gm = g.gm, A = new Float32Array(N); for (let j = 0; j < gi.length; j++) { const k = gi[j]; A[k] = carved ? 1 - rel[k] : Math.min(1, Math.abs(rel[k])); }
+    // round the face: rings of points, read from a slightly blurred copy so a near miss still counts
+    const B = box(A, w, w, 1, new Float32Array(N), new Float32Array(N)), P = new Float32Array(GR * GA), W = new Float32Array(GR * GA); let m = 0, ws = 0;
+    if (!g.gp) { const T = g.gp = { c: new Int32Array(GR * GA).fill(-1), f: new Float32Array(4 * GR * GA) }; for (let i = 0; i < GR; i++) { const r = Rp * (i + 1) / (GR + 0.6); for (let a = 0; a < GA; a++) {      // where each point sits, kept with the outline
+      const t = a * 2 * Math.PI / GA, x = C0 + r * Math.cos(t), y = R0 - r * Math.sin(t), c = Math.floor(x), q = Math.floor(y), u = x - c, v = y - q, o = i * GA + a; if (!gm[Math.round(y) * w + Math.round(x)]) continue;
+      T.c[o] = q * w + c; T.f[4 * o] = (1 - u) * (1 - v); T.f[4 * o + 1] = u * (1 - v); T.f[4 * o + 2] = (1 - u) * v; T.f[4 * o + 3] = u * v; } } }
+    const pc = g.gp.c, pf = g.gp.f; for (let o = 0; o < GR * GA; o++) { const k = pc[o]; if (k < 0) continue; const i = (o / GA | 0) + 1; P[o] = B[k] * pf[4 * o] + B[k + 1] * pf[4 * o + 1] + B[k + w] * pf[4 * o + 2] + B[k + w + 1] * pf[4 * o + 3]; W[o] = i; m += P[o] * i; ws += i; }
+    m /= ws || 1; let v0 = 0; for (let o = 0; o < P.length; o++) if (W[o]) v0 += W[o] * (P[o] - m) ** 2; v0 = v0 / (ws || 1) + 1e-5;
+    const like = (d, flip, j) => { let s = 0, c = 0; for (let i = j - 1; i < GR; i += j) { const o = i * GA, wi = i + 1; for (let a = 0; a < GA; a += j) { let b = flip ? d - a : a + d; if (b < 0) b += GA; else if (b >= GA) b -= GA; if (W[o + a] && W[o + b]) { const z = P[o + a] - P[o + b]; s += wi * z * z; c += wi; } } } return c ? 1 - s / c / (2 * v0) : 0; };
+    let rot = -1, n = 0, mir = -1, axis = 0;
+    for (const k of NS) { const s = like(Math.round(GA / k), false, 1) + (k > 2 ? 0.02 : -0.04); if (s > rot + (n && k % n === 0 ? -0.05 : 0)) { rot = Math.max(rot, s); n = k; } }
+    let h0 = 0; for (let h = 0; h < GA; h += 2) { const s = like(h, true, 2); if (s > mir) { mir = s; h0 = h; } }
+    mir = -1; for (let q = h0 - 1; q <= h0 + 1; q++) { const h = (q + GA) % GA, s = like(h, true, 1); if (s > mir) { mir = s; axis = h * 180 / GA; } }
+    rot = clamp(rot, 0, 1); mir = clamp(mir, 0, 1);
+    const sq = v => clamp((v - 0.2) / 0.62, 0, 1), sym = Math.max(sq(rot), 0.86 * sq(0.95 * mir));     // two halves alike is good, repeating round is better
+    // balance: middle of the ink against the middle of the face
+    let sx = 0, sy = 0, si = 0; for (let j = 0; j < gi.length; j++) { const k = gi[j], z = A[k]; sx += z * (k % w - C0); sy += z * (((k / w) | 0) - R0); si += z; }
+    const ink = si / (gi.length || 1), off = si ? Math.hypot(sx, sy) / si / Rp : 1, balance = clamp(1.12 - off * 4, 0, 1);
+    if (soft) return (pic.gr = { score: clamp(0.45 + 0.4 * sym + 0.15 * balance, 0, 1), sym, balance, fill: 1, loose: 0, clutter: 0, n, axis, rot, mir, ink, len: 0, size: 1, even: 1 });
+    // even: ink in 7 x 7 patches, how much it varies (a flowing field is even though it does not repeat)
+    const Q = new Float32Array(49), qn = new Float32Array(49); for (let j = 0; j < gi.length; j++) { const k = gi[j], x = clamp(((k % w - C0) / Rp + 1) * 3.5, 0, 6.99) | 0, y = clamp((((k / w) | 0) - R0) / Rp * 3.5 + 3.5, 0, 6.99) | 0; Q[y * 7 + x] += A[k]; qn[y * 7 + x]++; }
+    let qm = 0, qv = 0, qc = 0, bare = 0; const big = Math.max(...qn) * 0.6; for (let q = 0; q < 49; q++) if (qn[q] > big) { const z = Q[q] / qn[q]; qm += z; qc++; if (z < 0.04) bare++; } qm /= qc || 1; for (let q = 0; q < 49; q++) if (qn[q] > big) qv += (Q[q] / qn[q] - qm) ** 2;
+    const even = clamp(1.35 - Math.sqrt(qv / (qc || 1)) / (qm + 0.02) * 1.5, 0, 1);
+    // thin to one pixel wide, then count ends, little bits and line length
+    const S = new Uint8Array(N), big2 = Rp * Rp; let L = []; for (let j = 0; j < gi.length; j++) { const k = gi[j]; if (A[k] > 0.42) { S[k] = 1; L.push(k); } }
+    const D = [-w, -w + 1, 1, w + 1, w, w - 1, -1, -w - 1];      // round a pixel, clockwise
+    for (let pass = 0, still = 0; pass < 24 && still < 2; pass++) { const kill = [];
+      for (const k of L) { const a = S[k + D[0]], b = S[k + D[1]], c = S[k + D[2]], d = S[k + D[3]], e = S[k + D[4]], f = S[k + D[5]], h = S[k + D[6]], i = S[k + D[7]], q = a + b + c + d + e + f + h + i; if (q < 2 || q > 6) continue;
+        const t = (!a && b) + (!b && c) + (!c && d) + (!d && e) + (!e && f) + (!f && h) + (!h && i) + (!i && a); if (t !== 1) continue; if (pass & 1 ? (a && c && h) || (a && e && h) : (a && c && e) || (c && e && h)) continue; kill.push(k); }
+      for (const k of kill) S[k] = 0; if (kill.length) { L = L.filter(k => S[k]); still = 0; } else still++; }
+    let ends = 0, cut = 0, bits = 0, rad = 0, inner = 0; const rim = k => { for (const d of D) if (!gm[k + 2 * d] || !gm[k + d]) return true; return false; };
+    for (const k of L) { let q = 0, t = 0, p = S[k + D[7]]; for (const d of D) { const z = S[k + d]; q += z; t += !p && z; p = z; } const x = k % w - C0, y = ((k / w) | 0) - R0; rad = Math.max(rad, x * x + y * y); if (x * x + y * y < 0.3 * big2) inner++; if (q <= 1 || (q === 2 && t === 1)) { if (rim(k)) cut++; else ends++; } }
+    const seen = new Uint8Array(N); for (const k0 of L) if (!seen[k0]) { const F = [k0]; let c = 0, edge = false; seen[k0] = 1; while (F.length) { const k = F.pop(); c++; if (!edge && rim(k)) edge = true; for (const d of D) if (S[k + d] && !seen[k + d]) { seen[k + d] = 1; F.push(k + d); } } if (c * mm < 3) bits += edge ? 0.5 : 1; else if (c * mm < 5.5) bits += edge ? 0.15 : 0.4; }
+    const len = L.length * mm, space = len ? gi.length * mm * mm / len : 99;      // mm: typical room from line to line
+    // how much of the face is close to a line, and does it reach far enough out
+    let far = 0; { const F = new Float32Array(N); for (const k of L) F[k] = 1; const rr = Math.round(2.6 / mm), M = box(F, w, w, rr, new Float32Array(N), new Float32Array(N)); for (let j = 0; j < gi.length; j++) if (M[gi[j]] < 1e-4) far++; } far /= gi.length || 1;
+    const size = Math.sqrt(rad) / Rp, fill = clamp(1.15 - 1.5 * far, 0, 1) * clamp((size - 0.35) / 0.4, 0, 1) * clamp(ink / 0.12, 0, 1) * (inner ? 1 : 0.7);
+    // ends that repeat round the face look meant, stray ones do not; lines run off the edge are fine on an all-over pattern
+    const meant = 1 - 0.65 * sym, per = 12 / Math.max(25, len), loose = clamp((ends * per * 0.42 + bits * per * 0.6 + cut * per * 0.5 * (1 - even)) * meant, 0, 1);
+    const clutter = clamp((2.5 - space) / 1.1, 0, 1) * (1 - 0.45 * sym);
+    const order = Math.max(sym, 0.72 * even * (1 - loose) * (1 - clutter));
+    const score = clamp((0.12 + 0.88 * order) * (0.45 + 0.55 * balance) * (0.3 + 0.7 * fill) * (1 - 0.6 * loose) * (1 - 0.6 * clutter), 0, 1);
+    return (pic.gr = { score, sym, balance, fill, loose, clutter, n, axis, rot, mir, ink, len, size, even, ends, cut, bits, space });
+  }
   const mini = (st, px) => field(st, px || 80, { n: 800, grid: 72 });
 
-  G.MouldEvoView = { field, paint, toImage, draw, press, diff, mini, LOOKS: Object.keys(LOOKS), PRESS: PR };
+  G.MouldEvoView = { field, paint, toImage, draw, press, diff, grace, mini, LOOKS: Object.keys(LOOKS), PRESS: PR };
 })(typeof window !== 'undefined' ? window : globalThis);

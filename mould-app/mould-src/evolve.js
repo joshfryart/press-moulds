@@ -1,6 +1,7 @@
 // Evolve engine: grows new designs out of a design you like, from a barely visible polish to a wild leap.
 // A design state goes in, changed copies and short notes come out. No DOM. Looks are judged by the caller's `judge`
-// (pic, diff, press), so a step is as big as it LOOKS, not as big as its numbers.
+// (pic, diff, press, and grace: how pretty), so a step is as big as it LOOKS, not as big as its numbers.
+// Every kid has a short plain `note` for its tile and a long exact `why`.
 // A candidate is a list of ops with fixed random choices and one shared strength s; s is tuned until the look fits.
 (function (G) {
   const C = G.MouldCore, MIX = G.MouldMix, MV = () => G.MouldMoves;
@@ -85,6 +86,23 @@
     }
     return q < p ? '(' + s + ')' : s;
   }
+  // ---------------------------------------------------------------- words for a tile
+  // where the petals of a polar curve are and how they look: {n, wide, low}. null when it has none
+  function petals(st, sp) {
+    sp = sp || parseOf(st); if (!sp || sp.kind !== 'polar') return null; const P = pvals(st, sp), d = domOf(st, sp).theta.map(Number), N = Math.min(3000, Math.round(360 * Math.max(1, (d[1] - d[0]) / 2 / Math.PI))), R = []; let mx = 0;
+    for (let i = 0; i < N; i++) { const v = call(sp.funcs[0], [d[0] + (d[1] - d[0]) * i / N, ...P]); if (!isFinite(v)) return null; R.push(v); mx = Math.max(mx, Math.abs(v)); } if (!(mx > 0)) return null;
+    const at = []; let wide = 0, low = 1; for (let i = 0; i < N; i++) { const v = Math.abs(R[i]) / mx; if (v > 0.6) wide++; low = Math.min(low, v); if (v > 0.45 && v >= Math.abs(R[(i + N - 1) % N]) / mx && v > Math.abs(R[(i + 1) % N]) / mx) { const a = (((d[0] + (d[1] - d[0]) * i / N) * 180 / Math.PI + (R[i] < 0 ? 180 : 0)) % 360 + 360) % 360; if (!at.some(b => Math.abs(((a - b + 540) % 360) - 180) < 5)) at.push(a); } }
+    return { n: at.length, wide: wide / N, low };
+  }
+  // what a changed number did, by eye: petals first, then how the two pictures differ
+  function look(a, b, pa, pb) {
+    const p = petals(a), q = p && p.n > 2 && p.n < 25 ? petals(b) : null;
+    if (q) { if (q.n !== p.n && q.n > 2 && q.n < 25) return q.n + ' petals'; const w = (q.wide - p.wide) / 0.03, l = (q.low - p.low) / 0.06; if (Math.max(Math.abs(w), Math.abs(l)) > 0.35) return Math.abs(w) >= Math.abs(l) ? (w > 0 ? 'fatter petals' : 'thinner petals') : l > 0 ? 'softer petals' : 'deeper petals'; }
+    const x = pa && pa.gr, y = pb && pb.gr, L = []; const put = (v, up, dn) => { if (isFinite(v)) L.push([Math.abs(v), v > 0 ? up : dn]); };
+    if (x && y) { put((y.size - x.size) / 0.09, 'bigger', 'smaller'); if (x.len && y.len) put(Math.log(y.len / x.len) / 0.17, 'busier', 'calmer'); put(Math.log((y.ink + 0.01) / (x.ink + 0.01)) / 0.12, 'fuller', 'airier'); }
+    else if (pa && pb && pa.ink && pb.ink) put(Math.log(pb.ink / pa.ink) / 0.12, 'fuller', 'airier');
+    L.sort((i, j) => j[0] - i[0]); return !L.length || L[0][0] < 0.3 ? 'reshaped' : L[0][0] < 0.8 ? 'a bit ' + L[0][1] : L[0][1];
+  }
   const T = (kind, x) => kind + '|' + x;
 
   // ---------------------------------------------------------------- what can change in a design
@@ -154,6 +172,8 @@
   const LIM = { twist: 180, swirl: 180, bulge: 0.8, wave: 0.25, ripple: 0.2, petal: 0.45, stretch: 0.5 };
   const AMP = { twist: [12, 75], swirl: [14, 95], bulge: [0.1, 0.55], wave: [0.02, 0.13], ripple: [0.02, 0.1], petal: [0.04, 0.3], stretch: [0.05, 0.32] };
   const WORD = { twist: 'twist', swirl: 'swirl', bulge: 'bulge', wave: 'wave', ripple: 'ripple', petal: 'lobes', stretch: 'stretch', sym: 'mirrors', echo: 'echo', ring: 'ring' };
+  const ADDED = { twist: ['twisted', 'twisted'], swirl: ['swirled', 'swirled'], bulge: ['bigger middle', 'smaller middle'], wave: ['wavy', 'wavy'], ripple: ['rippled', 'rippled'], petal: ['lobed', 'lobed'], stretch: ['stretched', 'stretched'] };
+  const round = ctx => { const g = ctx && ctx.g0; return g && g.sym > 0.78 && g.rot > 0.65 && g.n > 1 ? g.n : 0; };      // how many times the parent repeats round
   const POS = { wave: 1, ripple: 1, petal: 1 };                  // amounts that only go up from 0
   // a signed amount for a move. Minus on an only-up move means half a wave on, so it passes 0 without a jump
   function amt(m, a) {
@@ -245,13 +265,13 @@
       while (ch.length < n) ch.push(L.splice(Math.floor(rnd() * L.length), 1)[0]);
       const mag = ch.map(() => sgn(rnd) * lerp(0.08, 0.6, f) * (0.6 + 0.8 * rnd()));
       const val = (q, i, s) => { const m = mag[i] * s; if (Math.abs(q.v) < 0.05) return q.v + m; return q.v * (m > 0 ? 1 + m : 1 / (1 - m)); };
-      return { set: (o, s) => setKnobs(o, ch.map((q, i) => [q, clamp(val(q, i, s), -400, 400)])), note: s => (ch[0].p ? ch[0].p + ' ' : '') + nice(ch[0].v) + ' → ' + nice(val(ch[0], 0, s)) };
+      return { set: (o, s) => setKnobs(o, ch.map((q, i) => [q, clamp(val(q, i, s), -400, 400)])), note: () => null, why: s => ch.map((q, i) => (q.p ? q.p + ' ' : '') + nice(q.v) + ' → ' + nice(val(q, i, s))).join(', ') };
     } },
     'nums.level': { g: 'nums', w: (I, f, st) => I.kind === 'implicit' && NUMRHS.test(st.text) && !/floor/.test(st.text) ? 1.3 : 0, mk(st, I, rnd, f) {
       const q = stat(I.sp.funcs[0], pvals(st, I.sp), domOf(st, I.sp)); if (!q) return null;
       const m = NUMRHS.exec(st.text), v0 = parseFloat(m[2].replace(/\s/g, '')), dir = sgn(rnd) * q.abs * lerp(0.15, 0.7, f), to = s => v0 + clamp(dir * s, -1.1 * q.abs, 1.1 * q.abs);
       // only the last number changes, so it can go with a change of other numbers
-      return { late: true, set: (o, s) => { const k = NUMRHS.exec(o.text); return k ? Object.assign({}, o, { text: k[1] + '= ' + fmtN(to(s)) }) : o; }, note: () => v0 === 0 ? 'crossings opened' : 'lines shifted' };
+      return { late: true, set: (o, s) => { const k = NUMRHS.exec(o.text); return k ? Object.assign({}, o, { text: k[1] + '= ' + fmtN(to(s)) }) : o; }, note: () => v0 === 0 ? 'lines opened' : 'lines moved', why: s => (v0 === 0 ? 'crossings opened: level ' : 'lines shifted: level ') + nice(v0) + ' → ' + nice(to(s)) };
     } },
     'sym.count': { g: 'sym', fix: true, w: (I, f) => I.crit.some(q => q.v >= 1) ? 2.6 * up(0.28, 0.5, f) : 0, mk(st, I, rnd, f) {
       const c = I.crit.filter(q => q.v >= 1 && (q.ang || q.p || q.at.length > 1)); if (!c.length) return null; const q = pick(c, rnd), far = f > 0.7 ? 4 : f > 0.5 ? 2 : 1;
@@ -259,60 +279,61 @@
         let d = int(1, far, rnd) * sgn(rnd); if (I.kind === 'parametric' && I.order > 1 && rnd() < 0.75) d = I.order * sgn(rnd);
         const v = q.v + d; if (v < (I.kind === 'polar' || q.v > 2 ? 2 : 1) || v > 16) continue; const o = setKnob(st, q, v); if (!holds(o, null, I.was)) continue;
         const word = I.kind === 'polar' && I.crit.length < 3 ? ' petals' : I.kind === 'implicit' ? ' arms' : ' loops', n = Number.isInteger(q.v) ? [q.v, v] : [nice(q.v), nice(v)];
-        return { set: o2 => setKnobs(o2, [[q, v]]), note: () => n[0] + ' → ' + n[1] + word };
+        const pt = I.kind === 'polar' ? petals(o) : null, pw = I.kind === 'polar' ? petals(st) : null, more = v > q.v ? 'more' : 'fewer';
+        return { set: o2 => setKnobs(o2, [[q, v]]), note: () => pt && pw && pt.n !== pw.n && pt.n > 1 && pt.n < 25 ? pt.n + ' petals' : I.kind === 'implicit' && q.ang && I.crit.length < 2 ? v + ' arms' : I.kind === 'polar' ? null : more + (I.kind === 'implicit' ? (q.ang ? ' arms' : ' lines') : ' loops'), why: () => n[0] + ' → ' + n[1] + word };
       } return null;
     } },
     'sym.kaleido': { g: 'sym', fix: true, w: (I, f, st) => mvs(st).some(m => m.k === 'sym') || mvs(st).length > 3 ? 0 : 2.4 * up(0.5, 0.8, f) * (I.order > 2 ? 0.45 : 1.3), mk(st, I, rnd) {
       const n = pick([3, 4, 4, 5, 5, 6, 6, 6, 8], rnd), m = { k: 'sym', n, m: rnd() < 0.85 ? 1 : 0, a: int(0, 11, rnd) * 15 };
-      return { set: o => addMove(o, m), note: () => n + '-way ' + (m.m ? 'mirrors' : 'turns') };
+      return { set: o => addMove(o, m), note: () => n + (m.m ? ' mirror slices' : ' turned copies'), why: () => n + '-way ' + (m.m ? 'mirrors' : 'turns') + ' added' };
     } },
     'sym.wedge': { g: 'sym', w: (I, f, st) => mvs(st).some(m => m.k === 'sym') ? 2 : 0, mk(st, I, rnd, f) {      // slide the mirrored slice
-      const d = sgn(rnd) * lerp(4, 40, f); return { set: (o, s) => Object.assign({}, o, { moves: mvs(o).map(m => m.k === 'sym' ? Object.assign({}, m, { a: rd((((+m.a || 0) + d * s) % 360 + 360) % 360, 2) }) : m) }), note: () => 'mirror slice moved' };
+      const d = sgn(rnd) * lerp(4, 40, f); return { set: (o, s) => Object.assign({}, o, { moves: mvs(o).map(m => m.k === 'sym' ? Object.assign({}, m, { a: rd((((+m.a || 0) + d * s) % 360 + 360) % 360, 2) }) : m) }), note: () => 'other slice', why: s => 'mirror slice turned ' + Math.round(d * s) + '°' };
     } },
     'sym.ways': { g: 'sym', fix: true, w: (I, f, st) => mvs(st).some(m => m.k === 'sym') ? 2 * up(0.35, 0.6, f) : 0, mk(st, I, rnd, f) {
       const n0 = symOf(st); if (f > 0.6 && rnd() < 0.3) return { set: o => Object.assign({}, o, { moves: mvs(o).filter(m => m.k !== 'sym') }), note: () => 'mirrors off' };
       const n = clamp(n0 + sgn(rnd) * int(1, f > 0.7 ? 3 : 1, rnd), 2, 12); if (n === n0) return null;
-      return { set: o => Object.assign({}, o, { moves: mvs(o).map(m => m.k === 'sym' ? Object.assign({}, m, { n }) : m) }), note: () => n0 + ' → ' + n + ' mirrors' };
+      return { set: o => Object.assign({}, o, { moves: mvs(o).map(m => m.k === 'sym' ? Object.assign({}, m, { n }) : m) }), note: () => n + ' mirror slices', why: () => n0 + ' → ' + n + ' mirrors' };
     } },
     'zoom.zoom': { g: 'zoom', w: I => ['implicit', 'surface', 'explicit'].includes(I.kind) ? 2 : 0, mk(st, I, rnd, f) {
       const z = (rnd() < 0.62 ? -1 : 1) * lerp(0.06, 0.6, f), d = domOf(st, I.sp);
-      return { set: (o, s) => { const n = {}, k = Math.exp(clamp(z * s, -1.4, 0.8)); for (const a of Object.keys(d)) { const c = (+d[a][0] + +d[a][1]) / 2, h = (d[a][1] - d[a][0]) / 2 * k; n[a] = [rd(c - h), rd(c + h)]; } return setDom(o, I.kind, n); }, note: () => z < 0 ? 'zoomed in' : 'zoomed out' };
+      return { set: (o, s) => { const n = {}, k = Math.exp(clamp(z * s, -1.4, 0.8)); for (const a of Object.keys(d)) { const c = (+d[a][0] + +d[a][1]) / 2, h = (d[a][1] - d[a][0]) / 2 * k; n[a] = [rd(c - h), rd(c + h)]; } return setDom(o, I.kind, n); }, note: () => z < 0 ? 'zoomed in' : 'zoomed out', why: s => 'zoom ' + Math.round(100 / Math.exp(clamp(z * s, -1.4, 0.8))) + '%' };
     } },
-    'zoom.shift': { g: 'zoom', w: (I, f, st) => (I.kind === 'implicit' || I.kind === 'surface') ? (mvs(st).some(m => m.k === 'sym') ? 1.6 : 0.35 + 0.4 * f) : 0, mk(st, I, rnd, f) {
+    'zoom.shift': { g: 'zoom', w: (I, f, st, ctx) => (round(ctx) && !symOf(st) ? (f > 0.7 ? 0.4 : 0.12) : 1) * ((I.kind === 'implicit' || I.kind === 'surface') ? (mvs(st).some(m => m.k === 'sym') ? 1.6 : 0.35 + 0.4 * f) : 0), mk(st, I, rnd, f) {
       const a = rnd() * 2 * Math.PI, d0 = domOf(st, I.sp), k = lerp(0.04, 0.4, f), dx = Math.cos(a) * k * (d0.x[1] - d0.x[0]) / 2, dy = Math.sin(a) * k * (d0.y[1] - d0.y[0]) / 2;
-      return { late: true, set: (o, s) => { const d = Object.assign({}, d0, (o.domain || {})[I.kind]); return setDom(o, I.kind, { x: d.x.map(v => rd(+v + dx * s)), y: d.y.map(v => rd(+v + dy * s)) }); }, note: () => 'slid across' };
+      return { late: true, set: (o, s) => { const d = Object.assign({}, d0, (o.domain || {})[I.kind]); return setDom(o, I.kind, { x: d.x.map(v => rd(+v + dx * s)), y: d.y.map(v => rd(+v + dy * s)) }); }, note: () => 'slid over', why: () => 'pattern slid across' };
     } },
     'zoom.turn': { g: 'zoom', w: (I, f) => 0.7 - 0.6 * up(0.1, 0.5, f), mk(st, I, rnd, f) {
-      const d = sgn(rnd) * lerp(3, 50, f) * (I.order > 4 ? 0.6 : 1); return { set: (o, s) => Object.assign({}, o, { rotate_deg: rd(((+o.rotate_deg || 0) + clamp(d * s, -90, 90) + 540) % 360 - 180, 1) }), note: s => 'turned ' + Math.round(Math.abs(clamp(d * s, -90, 90))) + '°' };
+      const d = sgn(rnd) * lerp(3, 50, f) * (I.order > 4 ? 0.6 : 1); return { set: (o, s) => Object.assign({}, o, { rotate_deg: rd(((+o.rotate_deg || 0) + clamp(d * s, -90, 90) + 540) % 360 - 180, 1) }), note: s => Math.abs(d * s) < 25 ? 'turned a bit' : 'turned', why: s => 'turned ' + Math.round(clamp(d * s, -90, 90)) + '°' };
     } },
     'zoom.layer1': { g: 'zoom', w: (I, f, st) => MIX.has(st) && I.kind !== 'surface' ? 1 : 0, mk(st, I, rnd, f) {
-      const z = sgn(rnd) * lerp(0.05, 0.5, f); return { set: (o, s) => Object.assign({}, o, { mix_zoom: rd(clamp((+o.mix_zoom || 100) * Math.exp(z * s), 30, 250), 1) }), note: () => z > 0 ? 'back design bigger' : 'back design smaller' };
+      const z = sgn(rnd) * lerp(0.05, 0.5, f); return { set: (o, s) => Object.assign({}, o, { mix_zoom: rd(clamp((+o.mix_zoom || 100) * Math.exp(z * s), 30, 250), 1) }), note: () => z > 0 ? 'back bigger' : 'back smaller' };
     } },
-    'form.wave': { g: 'form', w: (I, f) => ['polar', 'parametric', 'implicit', 'surface', 'explicit'].includes(I.kind) ? 2 * up(0.12, 0.45, f) : 0, mk(st, I, rnd, f) {      // one more wave in the formula
-      const sp = I.sp, d = domOf(st, sp), P = pvals(st, sp); let m;
-      const a0 = lerp(0.05, 0.4, f), kk = I.order > 1 && rnd() < 0.75 ? I.order * pick([1, 2, 2, 3], rnd) : int(2, f > 0.6 ? 12 : 8, rnd), k = Math.min(kk, 18);
+    'form.wave': { g: 'form', w: (I, f) => ['polar', 'parametric', 'implicit', 'surface', 'explicit'].includes(I.kind) ? 2 * up(0.12, 0.45, f) : 0, mk(st, I, rnd, f, ctx) {      // one more wave in the formula
+      const ro = round(ctx), od = I.order || ro, sp = I.sp, d = domOf(st, sp), P = pvals(st, sp); let m;
+      const a0 = lerp(0.05, 0.4, f), kk = od > 1 && rnd() < (ro ? 0.95 : 0.75) ? od * pick([1, 2, 2, 3], rnd) : int(2, f > 0.6 ? 12 : 8, rnd), k = Math.min(kk, 18);
       if (I.kind === 'polar') {
         if (!(m = /^\s*r\s*=\s*([\s\S]+)$/.exec(st.text))) return null; let R = 0; for (let i = 0; i < 60; i++) { const v = Math.abs(call(sp.funcs[0], [+d.theta[0] + i / 60 * (d.theta[1] - d.theta[0]), ...P])); if (isFinite(v)) R = Math.max(R, v); }
-        const fn = pick(['cos', 'cos', 'sin'], rnd); return { late: true, set: (o, s) => Object.assign({}, o, { text: o.text.replace(/\s+$/, '') + ' + ' + fmtN(a0 * R * s) + ' ' + fn + '(' + k + ' theta)' }), note: () => 'new: ' + k + ' little waves' };
+        const fn = pick(['cos', 'cos', 'sin'], rnd); return { late: true, set: (o, s) => Object.assign({}, o, { text: o.text.replace(/\s+$/, '') + ' + ' + fmtN(a0 * R * s) + ' ' + fn + '(' + k + ' theta)' }), note: () => k + ' small waves', why: s => k + ' waves of ' + nice(a0 * R * s) + ' added' };
       }
       if (I.kind === 'parametric') {
         if (st.text.split(',').length !== 2 || !/^\s*x\s*=[^,]+,\s*y\s*=[^,]+$/.test(st.text)) return null; const L = C.sample(sp, st.params || {}, d, 200).lines; let R = 0; for (const l of L) for (const p of l) R = Math.max(R, Math.hypot(p[0], p[1]));
         const n = I.order > 1 ? 1 + I.order * pick([1, -1, 2, -2], rnd) : k * sgn(rnd), q = n < 0 ? ['- ', -n] : ['+ ', n];
-        return { late: true, set: (o, s) => { const [x, y] = o.text.split(','), c = fmtN(a0 * 0.7 * R * s); return Object.assign({}, o, { text: x.trim() + ' + ' + c + ' cos(' + q[1] + ' t), ' + y.trim() + ' ' + q[0] + c + ' sin(' + q[1] + ' t)' }); }, note: () => 'new: ' + Math.abs(n) + ' little loops' };
+        return { late: true, set: (o, s) => { const [x, y] = o.text.split(','), c = fmtN(a0 * 0.7 * R * s); return Object.assign({}, o, { text: x.trim() + ' + ' + c + ' cos(' + q[1] + ' t), ' + y.trim() + ' ' + q[0] + c + ' sin(' + q[1] + ' t)' }); }, note: () => 'small loops', why: () => Math.abs(n) + ' little loops added' };
       }
       if (I.kind === 'explicit') {
         const ax = sp.axes[0]; if (!/^\s*y\s*=/.test(st.text)) return null; const w = d[ax][1] - d[ax][0], ff = 2 * Math.PI * int(2, 6, rnd) / w, L = C.sample(sp, st.params || {}, d, 200).lines; let R = 0; for (const l of L) for (const p of l) R = Math.max(R, Math.abs(p[1]));
-        return { late: true, set: (o, s) => Object.assign({}, o, { text: o.text + ' + ' + fmtN(a0 * R * s) + ' sin(' + fmtN(ff) + ' ' + ax + ')' }), note: () => 'new: small wave' };
+        return { late: true, set: (o, s) => Object.assign({}, o, { text: o.text + ' + ' + fmtN(a0 * R * s) + ' sin(' + fmtN(ff) + ' ' + ax + ')' }), note: () => 'small waves', why: () => 'one more wave added' };
       }
       const q = stat(sp.funcs[0], P, d); if (!q) return null; const h = (d.x[1] - d.x[0]) / 2, w = fmtN(Math.PI * pick([1, 1.5, 2, 2.5], rnd) / h);
-      const term = pick(I.order > 2 || (I.kind === 'surface' && rnd() < 0.5) ? ['cos(' + w + ' sqrt(x^2 + y^2))', 'cos(' + (I.order || 6) + ' atan2(y, x))'] : ['cos(' + w + ' sqrt(x^2 + y^2))', 'cos(' + w + ' x) cos(' + w + ' y)', 'cos(' + w + ' x)', 'sin(' + w + ' (x + y))'], rnd), amp = q.abs * a0 * 2, sg = sgn(rnd) < 0 ? ' - ' : ' + ';
+      const term = pick(od > 2 || (I.kind === 'surface' && rnd() < 0.5) ? ['cos(' + w + ' sqrt(x^2 + y^2))', 'cos(' + (od || 6) + ' atan2(y, x))'] : ['cos(' + w + ' sqrt(x^2 + y^2))', 'cos(' + w + ' x) cos(' + w + ' y)', 'cos(' + w + ' x)', 'sin(' + w + ' (x + y))'], rnd), amp = q.abs * a0 * 2, sg = sgn(rnd) < 0 ? ' - ' : ' + ';
       const name = /sqrt/.test(term) ? 'ripples' : /atan2/.test(term) ? 'rays' : 'soft waves';
-      if (I.kind === 'surface') return { late: true, set: (o, s) => Object.assign({}, o, { text: o.text + sg + fmtN(amp * s) + ' ' + term }), note: () => 'new: ' + name };
-      return { late: true, set: (o, s) => { const i = o.text.indexOf('='); return Object.assign({}, o, { text: i < 0 ? o.text + sg + fmtN(amp * s) + ' ' + term : o.text.slice(0, i).trim() + sg + fmtN(amp * s) + ' ' + term + ' ' + o.text.slice(i) }); }, note: () => 'new: ' + name };
+      if (I.kind === 'surface') return { late: true, set: (o, s) => Object.assign({}, o, { text: o.text + sg + fmtN(amp * s) + ' ' + term }), note: () => name, why: () => name + ' added' };
+      return { late: true, set: (o, s) => { const i = o.text.indexOf('='); return Object.assign({}, o, { text: i < 0 ? o.text + sg + fmtN(amp * s) + ' ' + term : o.text.slice(0, i).trim() + sg + fmtN(amp * s) + ' ' + term + ' ' + o.text.slice(i) }); }, note: () => name, why: () => name + ' added' };
     } },
     'form.swap': { g: 'form', fix: true, w: (I, f, st) => I.sp && I.kind !== 'parametric' && /\b(sin|cos)\b/.test(st.text) ? 0.7 * up(0.45, 0.75, f) : 0, mk(st, I, rnd) {
       const L = []; st.text.replace(/\b(sin|cos)\b/g, (m, a, i) => { L.push([i, m]); return m; }); const [i, m] = pick(L, rnd), to = m === 'sin' ? 'cos' : 'sin', o0 = Object.assign({}, st, { text: st.text.slice(0, i) + to + st.text.slice(i + 3) });
-      if (!holds(o0, null, I.was)) return null; return { first: true, set: o => Object.assign({}, o, { text: o0.text }), note: () => m + ' became ' + to };
+      if (!holds(o0, null, I.was)) return null; return { first: true, set: o => Object.assign({}, o, { text: o0.text }), note: () => null, why: () => m + ' became ' + to };
     } },
     'form.bands': { g: 'form', solo: true, w: (I, f) => I.kind === 'implicit' ? 1.5 * up(0.6, 0.85, f) : I.kind === 'surface' ? 2 * up(0.5, 0.75, f) : 0, mk(st, I, rnd) {      // several contour lines in place of one
       const d = domOf(st, I.sp), q = stat(I.sp.funcs[0], pvals(st, I.sp), d); if (!q) return null; const n = bandsFor(q, pick([5, 6, 7, 8], rnd)), F = fieldText(st, I.sp); if (F.length > 400) return null;
@@ -320,43 +341,43 @@
       return { first: true, set: o => reform(o, 'implicit', 'sin(' + fmtN(k) + ' (' + F + ')' + (ph ? ' + 0.8' : '') + ') = 0', d), note: () => 'contour lines' };
     } },
     'form.rings': { g: 'form', solo: true, w: (I, f) => I.kind === 'polar' ? 2.2 * up(0.6, 0.9, f) : 0, mk(st, I, rnd) {      // nested rings of the same shape
-      const n = pick([3, 4, 4, 5], rnd), F = asField(st, I.sp, n); if (!F || F.length > MAXT - 8) return null; return { first: true, set: o => reform(o, 'implicit', F + ' = 0', U), note: () => 'nested outlines' };
+      const n = pick([3, 4, 4, 5], rnd), F = asField(st, I.sp, n); if (!F || F.length > MAXT - 8) return null; return { first: true, set: o => reform(o, 'implicit', F + ' = 0', U), note: () => 'nested shapes' };
     } },
     'form.sum': { g: 'form', solo: true, w: (I, f) => I.kind === 'implicit' ? 1.6 * up(0.45, 0.8, f) : 0, mk(st, I, rnd, f, ctx) {      // melted with another x, y design
       const r = newBase(ctx, ['implicit']); if (!r) return null; const sb = C.parse(r.text), rs = { text: r.text, params: r.params, domain: r.domain ? { implicit: r.domain } : {} };
-      const m = melt(st, I.sp, rs, sb); if (!m) return null; const t0 = lerp(0.2, 0.6, f); return { first: true, set: (o, s) => m(o, clamp(t0 * s, 0.03, 0.8)), note: () => 'melted with new lines' };
+      const m = melt(st, I.sp, rs, sb); if (!m) return null; const t0 = lerp(0.2, 0.6, f); return { first: true, set: (o, s) => m(o, clamp(t0 * s, 0.03, 0.8)), note: () => 'melted with new' };
     } },
     'form.new': { g: 'form', solo: true, fix: true, base: true, w: (I, f) => I.kind === 'baked' || I.kind === 'art' ? 0 : 4.5 * up(0.72, 1, f), mk(st, I, rnd, f, ctx) {
       const r = newBase(ctx, I.kind === 'surface' ? ['surface', 'implicit'] : ['polar', 'parametric', 'implicit', 'implicit', 'explicit']); if (!r) return null;
       const k = C.parse(r.text).kind; return { first: true, set: o => { let n = Object.assign({}, o, { text: r.text, params: clone(r.params || {}) }); if (r.domain) n = setDom(n, k, clone(r.domain)); else if (n.domain && n.domain[k]) { n.domain = Object.assign({}, n.domain); delete n.domain[k]; }
-        if (k === 'explicit' && !mvs(n).some(m => m.k === 'sym') && !has(ctx, 'sym')) n = addMove(n, { k: 'sym', n: 6, m: 1, a: 0 }); return n; }, note: () => 'new base' };
+        if (k === 'explicit' && !mvs(n).some(m => m.k === 'sym') && !has(ctx, 'sym')) n = addMove(n, { k: 'sym', n: 6, m: 1, a: 0 }); return n; }, note: () => 'new shape', why: () => 'new base formula' };
     } },
     'extras.ring': { g: 'extras', fix: true, w: (I, f, st) => mvs(st).some(m => m.k === 'ring') ? 0.8 * up(0.3, 0.5, f) : mvs(st).length > 3 ? 0 : 1.1 * up(0.3, 0.55, f), mk(st, I, rnd, f) {
-      const i = mvs(st).findIndex(m => m.k === 'ring'); if (i >= 0) return rnd() < 0.5 ? { set: o => Object.assign({}, o, { moves: mvs(o).filter(m => m.k !== 'ring') }), note: () => 'ring off' } : { set: o => Object.assign({}, o, { moves: mvs(o).map(m => m.k === 'ring' ? Object.assign({}, m, { n: m.n >= 3 ? 1 : m.n + 1 }) : m) }), note: () => mvs(st)[i].n >= 3 ? 'one ring' : 'one more ring' };
-      const m = { k: 'ring', n: rnd() < 0.65 ? 1 : 2, r: pick([0.97, 0.97, 0.9], rnd), g: pick([0.13, 0.16], rnd) }; return { set: o => addMove(o, m), note: () => m.n > 1 ? 'new: two rings' : 'new: ring' };
+      const i = mvs(st).findIndex(m => m.k === 'ring'); if (i >= 0) return rnd() < 0.5 ? { set: o => Object.assign({}, o, { moves: mvs(o).filter(m => m.k !== 'ring') }), note: () => 'no ring' } : { set: o => Object.assign({}, o, { moves: mvs(o).map(m => m.k === 'ring' ? Object.assign({}, m, { n: m.n >= 3 ? 1 : m.n + 1 }) : m) }), note: () => mvs(st)[i].n >= 3 ? 'one ring' : mvs(st)[i].n + 1 === 2 ? 'two rings' : 'three rings' };
+      const m = { k: 'ring', n: rnd() < 0.65 ? 1 : 2, r: pick([0.97, 0.97, 0.9], rnd), g: pick([0.13, 0.16], rnd) }; return { set: o => addMove(o, m), note: () => m.n > 1 ? 'two rings' : 'ring round it' };
     } },
-    'extras.echo': { g: 'extras', fix: true, w: (I, f, st) => mvs(st).some(m => m.k === 'echo') ? 0.7 * up(0.3, 0.5, f) : mvs(st).length > 3 || !['polar', 'parametric'].includes(I.kind) ? 0 : 1.3 * up(0.5, 0.8, f), mk(st, I, rnd, f) {
-      const e = mvs(st).find(m => m.k === 'echo'); if (e) return { set: o => Object.assign({}, o, { moves: mvs(o).filter(m => m.k !== 'echo') }), note: () => 'echo off' };
-      const m = { k: 'echo', n: int(2, 3, rnd), s: pick([0.5, 0.55, 0.6, 0.66], rnd), a: I.order > 1 && rnd() < 0.6 ? rd(180 / I.order, 1) : pick([0, 0, 15, 30], rnd) }; return { set: o => addMove(o, m), note: () => 'new: echo inside' };
+    'extras.echo': { g: 'extras', fix: true, w: (I, f, st) => mvs(st).some(m => m.k === 'echo') ? 0.7 * up(0.3, 0.5, f) : mvs(st).length > 3 || !['polar', 'parametric'].includes(I.kind) ? 0 : 0.75 * up(0.5, 0.8, f), mk(st, I, rnd, f) {
+      const e = mvs(st).find(m => m.k === 'echo'); if (e) return { set: o => Object.assign({}, o, { moves: mvs(o).filter(m => m.k !== 'echo') }), note: () => 'no copies inside' };
+      const m = { k: 'echo', n: int(2, 3, rnd), s: pick([0.5, 0.55, 0.6, 0.66], rnd), a: I.order > 1 && rnd() < 0.6 ? rd(180 / I.order, 1) : pick([0, 0, 15, 30], rnd) }; return { set: o => addMove(o, m), note: () => 'copies inside', why: () => (m.n - 1) + ' smaller inside, each ' + Math.round(m.s * 100) + '%' };
     } },
     'extras.middle': { g: 'extras', w: (I, f, st) => canMix(I) && (st.layers || []).length < 1 ? 1.3 * up(0.55, 0.85, f) : 0, mk(st, I, rnd, f, ctx) {
       const r = newBase(ctx, ['polar', 'polar', 'parametric', 'implicit']); if (!r) return null; const Ly = MIX.newLayer('Middle', r.text, r.params, r.domain); const fills = C.parse(r.text).kind === 'implicit', z0 = int(28, 42, rnd);
-      return { set: (o, s) => { const L = clone(Ly); L.size = Math.round(clamp(z0 * Math.sqrt(s), 24, 60)); L.zoom = fills ? Math.max(72, L.size) : Math.round(L.size * 0.8); return Object.assign({}, o, { layers: (o.layers || []).concat([L]) }); }, note: () => 'new: middle design' };
+      return { set: (o, s) => { const L = clone(Ly); L.size = Math.round(clamp(z0 * Math.sqrt(s), 24, 60)); L.zoom = fills ? Math.max(72, L.size) : Math.round(L.size * 0.8); return Object.assign({}, o, { layers: (o.layers || []).concat([L]) }); }, note: () => 'new middle' };
     } },
     'extras.layer': { g: 'extras', w: (I, f, st) => MIX.has(st) && I.kind !== 'surface' ? 2.2 : 0, mk(st, I, rnd, f) {
       const i = Math.floor(rnd() * st.layers.length), L0 = st.layers[i], ops = L0.win === 'all' ? ['zoom', 'turn', 'num'] : L0.win === 'fade' ? ['soft', 'zoom', 'turn', 'num'] : ['size', 'zoom', 'turn', 'num', 'place'];
       if (f > 0.55) ops.push('off'); const what = pick(ops, rnd), g = sgn(rnd), m = lerp(0.07, 0.5, f), a = rnd() * 2 * Math.PI, N = L0.lines ? [] : scan(L0.text || '').filter(q => !q.ang && !(Number.isInteger(q.v) && /theta|\bt\b/.test(L0.text))), q = N.length ? pick(N, rnd) : null;
       if (what === 'num' && !q) return null; const lay = fn => (o, s) => Object.assign({}, o, { layers: o.layers.map((L, j) => j === i ? fn(Object.assign({}, L), s) : L) });
       switch (what) {
-        case 'off': return { set: o => Object.assign({}, o, { layers: o.layers.filter((_, j) => j !== i) }), note: () => 'top design off' };
-        case 'num': return { set: lay((L, s) => { L.text = put(L0.text, [{ i: q.i, n: q.n, v: q.v * Math.exp(g * m * s) }]); return L; }), note: () => 'top design changed' };
-        case 'turn': return { set: lay((L, s) => { L.turn = rd(((+L.turn || 0) + g * m * 90 * s + 540) % 360 - 180, 1); return L; }), note: () => 'top design turned' };
-        case 'place': return { set: lay((L, s) => { L.x = rd(clamp((+L.x || 0) + Math.cos(a) * m * 60 * s, -80, 80), 1); L.y = rd(clamp((+L.y || 0) + Math.sin(a) * m * 60 * s, -80, 80), 1); return L; }), note: () => 'top design moved' };
-        default: { const R = { soft: [5, 100, 50], size: [12, 90, 35], zoom: [15, 250, 60] }[what]; return { set: lay((L, s) => { L[what] = rd(clamp((+L[what] || R[2]) * Math.exp(g * m * s), R[0], R[1]), 1); return L; }), note: () => what === 'soft' ? 'softer fade' : (what === 'size' ? 'middle ' : 'top design ') + (g > 0 ? 'bigger' : 'smaller') }; }
+        case 'off': return { set: o => Object.assign({}, o, { layers: o.layers.filter((_, j) => j !== i) }), note: () => 'top piece off' };
+        case 'num': return { set: lay((L, s) => { L.text = put(L0.text, [{ i: q.i, n: q.n, v: q.v * Math.exp(g * m * s) }]); return L; }), note: () => 'top changed' };
+        case 'turn': return { set: lay((L, s) => { L.turn = rd(((+L.turn || 0) + g * m * 90 * s + 540) % 360 - 180, 1); return L; }), note: () => 'top turned' };
+        case 'place': return { set: lay((L, s) => { L.x = rd(clamp((+L.x || 0) + Math.cos(a) * m * 60 * s, -80, 80), 1); L.y = rd(clamp((+L.y || 0) + Math.sin(a) * m * 60 * s, -80, 80), 1); return L; }), note: () => 'top moved' };
+        default: { const R = { soft: [5, 100, 50], size: [12, 90, 35], zoom: [15, 250, 60] }[what]; return { set: lay((L, s) => { L[what] = rd(clamp((+L[what] || R[2]) * Math.exp(g * m * s), R[0], R[1]), 1); return L; }), note: () => what === 'soft' ? 'softer fade' : (what === 'size' ? 'middle ' : 'top ') + (g > 0 ? 'bigger' : 'smaller') }; }
       }
     } },
     'line.width': { g: 'line', side: true, w: () => 0.5, mk(st, I, rnd, f) {
-      const v = +st.line_mm || 0.8, dir = v > 1.3 ? -1 : v < 0.72 ? 1 : sgn(rnd), d = dir * lerp(0.1, 0.4, f) * (0.7 + 0.6 * rnd()), to = s => rd(clamp(v + d * s, 0.6, 1.6), 2); return { set: (o, s) => Object.assign({}, o, { line_mm: to(s) }), note: () => d > 0 ? 'thicker lines' : 'finer lines' };
+      const v = +st.line_mm || 0.8, dir = v > 1.3 ? -1 : v < 0.72 ? 1 : sgn(rnd), d = dir * lerp(0.1, 0.4, f) * (0.7 + 0.6 * rnd()), to = s => rd(clamp(v + d * s, 0.6, 1.6), 2); return { set: (o, s) => Object.assign({}, o, { line_mm: to(s) }), note: () => d > 0 ? 'thicker lines' : 'finer lines', why: s => 'lines ' + v + ' → ' + to(s) + ' mm' };
     } },
     'line.style': { g: 'line', side: true, fix: true, w: (I, f) => 0.3 * up(0.7, 0.9, f), mk: st => { const c = st.style === 'carved'; return { set: o => Object.assign({}, o, { style: c ? 'raised' : 'carved' }), note: () => c ? 'raised lines' : 'carved lines' }; } },
     'outline.ear': { g: 'outline', side: true, fix: true, w: (I, f, st, ctx) => st.ptype === 'ear6' && ctx.ears && ctx.ears.length > 1 ? 0.8 * up(0.3, 0.6, f) : 0, mk(st, I, rnd, f, ctx) {
@@ -366,12 +387,14 @@
   // flow moves: one op to add each kind, one to change it when it is there
   for (const k of Object.keys(AMP)) {
     const base = { twist: 1.2, swirl: 1, bulge: 0.8, wave: 0.8, ripple: 0.7, petal: 0.9, stretch: 0.5 }[k];
-    OPS['flow.' + k] = { g: 'flow', w: (I, f, st) => mvs(st).some(m => m.k === k) ? 1.8 * base : (k === 'wave' || k === 'stretch') && I.order > 2 && I.kind !== 'implicit' && !symOf(st) ? 0.3 * base : mvs(st).length > 3 ? 0 : base * lerp(0.55, 1.15, f), mk(st, I, rnd, f) {
+    OPS['flow.' + k] = { g: 'flow', w: (I, f, st, ctx) => mvs(st).some(m => m.k === k) ? 1.8 * base : (k === 'wave' || k === 'stretch') && round(ctx) && !symOf(st) ? (f > 0.7 ? 0.35 : f >= 0.35 ? 0.2 : 0.06) * base : (k === 'wave' || k === 'stretch') && I.order > 2 && I.kind !== 'implicit' && !symOf(st) ? 0.3 * base : mvs(st).length > 3 ? 0 : base * lerp(0.55, 1.15, f), mk(st, I, rnd, f, ctx) {
       const i = mvs(st).findIndex(m => m.k === k), A = lerp(AMP[k][0], AMP[k][1], f) * (0.7 + 0.6 * rnd());
       if (i >= 0) { const m0 = mvs(st)[i], v0 = +m0.a || 0, more = Math.abs(v0) > 0.8 * LIM[k] ? -1 : sgn(rnd), dir = more * (v0 < 0 ? -1 : 1);
-        return { set: (o, s) => Object.assign({}, o, { moves: mvs(o).map(m => m.k === k ? amt(m0, v0 + dir * A * s) : m) }), note: () => (more > 0 ? 'more ' : 'less ') + WORD[k] }; }
-      const m = fresh(k, I.order, rnd), dir = POS[k] ? 1 : k === 'bulge' ? (rnd() < 0.65 ? 1 : -1) : sgn(rnd); if (f > 0.65 && (k === 'wave' || k === 'ripple')) m.f = int(1, 4, rnd);
-      return { set: (o, s) => addMove(o, amt(m, dir * A * s)), note: () => k === 'bulge' ? (dir > 0 ? 'swollen middle' : 'pinched middle') : 'new: ' + WORD[k] };
+        return { set: (o, s) => Object.assign({}, o, { moves: mvs(o).map(m => m.k === k ? amt(m0, v0 + dir * A * s) : m) }), note: () => k === 'bulge' ? (dir > 0 ? 'bigger middle' : 'smaller middle') : (more > 0 ? 'more ' : 'less ') + WORD[k], why: s => WORD[k] + ' ' + nice(v0) + ' → ' + nice(v0 + dir * A * s) }; }
+      const ro = round(ctx), m = fresh(k, ro || I.order, rnd), dir = POS[k] ? 1 : k === 'bulge' ? (rnd() < 0.65 ? 1 : -1) : sgn(rnd); if (f > 0.65 && (k === 'wave' || k === 'ripple')) m.f = int(1, 4, rnd);
+      // a wave or a stretch would lame a round flower: often do it to one petal and copy that round
+      const g = ctx && ctx.g0, fold = ro && (k === 'wave' || k === 'stretch') && f >= 0.35 && mvs(st).length < 3 && !symOf(st) && !st.mirror && !has(ctx, 'sym') && g.balance > 0.85 && rnd() < 0.8 ? { k: 'sym', n: ro, m: 1, a: Math.round((((g.axis || 0) - (+st.rotate_deg || 0) + 90 / ro) % 360 + 540) % 360 - 180) } : null;
+      return { set: (o, s) => { const n = addMove(o, amt(m, dir * A * s)); return fold ? addMove(n, fold) : n; }, note: () => (f < 0.25 && k !== 'bulge' ? 'a bit ' : '') + ADDED[k][dir > 0 ? 0 : 1], why: s => WORD[k] + ' ' + nice(dir * A * s) + ' added' + (fold ? ', ' + ro + ' mirror slices' : '') };
     } };
   }
   const has = (ctx, g) => { const k = ctx && ctx.keep; return !k ? false : k.has ? k.has(g) : k.includes(g); };
@@ -398,9 +421,13 @@
   function build(st, picks) {
     const L = picks.slice().sort((a, b) => (b.o.first ? 1 : 0) - (a.o.first ? 1 : 0) || (a.o.late ? 1 : 0) - (b.o.late ? 1 : 0));
     return { ops: picks.map(p => p.key), tune: picks.some(p => !OPS[p.key] || !OPS[p.key].fix), picks,
-      at: s => { let o = Object.assign({}, st); for (const p of L) o = p.o.set(o, s); return o; }, note: s => joinNotes(picks.map(p => p.o.note(s))) };
+      at: s => { let o = Object.assign({}, st); for (const p of L) o = p.o.set(o, s); return o; },
+      note: (s, o, pa, pb) => say(picks.slice().sort((a, b) => (SEEN[b.key] || SEEN[b.key.split('.')[0]]) - (SEEN[a.key] || SEEN[a.key.split('.')[0]])).map(p => p.o.note(s) || (o ? look(st, o, pa, pb) : 'reshaped'))),
+      why: s => picks.map(p => p.o.why ? p.o.why(s) : p.o.note(s)).filter(Boolean).join(', ') };
   }
-  function joinNotes(L) { L = L.filter(Boolean); if (!L.length) return 'changed'; let s = L[0]; let i = 1; for (; i < L.length && (s + ', ' + L[i]).length <= 28; i++) s += ', ' + L[i]; if (i < L.length && (s + ' +' + (L.length - i)).length <= 28) s += ' +' + (L.length - i); return s.slice(0, 28); }
+  // how much an op strikes the eye: the tile names the strongest one first
+  const SEEN = { 'form.new': 10, form: 9, 'form.wave': 5.5, 'form.swap': 4, 'sym.kaleido': 9.5, sym: 8, 'sym.wedge': 5, extras: 7, 'extras.ring': 5.2, flow: 6, 'flow.bulge': 5, 'flow.ripple': 5.4, nums: 5.3, zoom: 5.1, 'zoom.turn': 1, 'zoom.shift': 3, line: 2, 'line.style': 7.5, outline: 6.5 };
+  function say(L) { L = L.filter((x, i) => x && L.indexOf(x) === i); if (L.length > 1) L = L.filter(x => x !== 'reshaped'); return !L.length ? 'reshaped' : L.length > 1 && (L[0] + ', ' + L[1]).length <= 18 ? L[0] + ', ' + L[1] : L[0]; }
   function weights(st, ctx, I, f) {
     const out = []; for (const key of Object.keys(OPS)) { const op = OPS[key]; if (has(ctx, op.g)) continue; if (op.solo && op.base && (has(ctx, 'nums') || has(ctx, 'sym'))) continue; if (op.solo && !op.base && (has(ctx, 'nums') || has(ctx, 'sym') || has(ctx, 'zoom'))) continue;
       const w = op.w(I, f, st, ctx) * ((ctx.taste || {})[key] || 1); if (w > 0) out.push([key, w]); } return out;
@@ -432,8 +459,11 @@
       if (d < band.lo) { lo = s; s = hi ? (lo + hi) / 2 : s * clamp(band.mid / Math.max(d, 1e-3), 1.4, 4); if (s > 12) break; }
       else { hi = s; s = lo ? (lo + hi) / 2 : s * clamp(band.mid / d, 0.12, 0.7); }
     }
-    if (best) { best.note = cand.note(best.s); best.ops = cand.ops; } return Object.assign(best || { st: null }, { tries });
+    if (best) { best.pic0 = pic0; best.cand = cand; best.ops = cand.ops; } return Object.assign(best || { st: null }, { tries });
   }
+  // words are made at the end, for the one that is kept
+  const tell = k => { k.note = k.cand.note(k.s, k.st, k.pic0, k.pic) || 'reshaped'; k.why = (k.cand.why ? k.cand.why(k.s) : '') || k.note; if (k.closer) k.why += ', zoomed in'; return k; };
+  const graceOf = (J, pic) => { if (!J || !J.grace || !pic) return null; try { const g = J.grace(pic); return g === null || g === undefined ? null : typeof g === 'object' ? g : pic.gr || { score: +g }; } catch (e) { return null; } };
   function norm(ctx) { const c = Object.assign({ far: 0.4, rnd: Math.random, taste: {}, liked: [] }, ctx); c.far = clamp(+c.far || 0, 0, 1); return c; }
 
   // the last step, carried on: the same numbers move the same way again
@@ -479,38 +509,41 @@
     const ctx = norm(ctx0), st = st0, out = [], J = ctx.judge, tick = waiter(ctx), f = ctx.far; if (st.art) return out;
     const I = info(st), pic0 = J.pic(st), easy = ctx.easy !== false, pr0 = pic0 ? pressOf(J, pic0) : { ok: true, score: 1 }, band = target(f), seen = new Set([keyOf(st)]), used = {}; let total = 0;
     const roles = Array.from({ length: n }, () => 'new'); if (ctx.last && ctx.last.from && ctx.last.to && n > 1) roles[1] = 'further'; if (ctx.liked && ctx.liked.length && f >= 0.35 && n > 2) roles[Math.min(n - 1, 4)] = 'toward';
+    ctx.g0 = graceOf(J, pic0); const pretty = ctx.g0 ? ctx.g0.score : 0, want = ctx.g0 ? lerp(pretty - 0.03, clamp(pretty, 0.62, 0.8), up(0.1, 0.5, f)) : 0, odd = i => f > 0.7 && (i === 2 || i === 6);      // one or two of a wild set may be odd
     const bare = clamp((pr0.ink || 0) * 0.6, 0.1, 0.16);
     const goodPress = pic => { const p = easy || pic.ink !== undefined ? pressOf(J, pic) : null; if (p && p.ink !== undefined && p.ink < bare && p.ink < (pr0.ink || 1) * 0.75) return 0.12 + (bare - p.ink); if (!easy) return 0; return p.ok || p.score >= pr0.score - 0.02 ? 0 : clamp(pr0.score - p.score, 0.05, 1); };
     for (let i = 0; i < n; i++) {
       let best = null, how = roles[i], tries = 0; const makers = how === 'toward' ? towards(st, pick(ctx.liked, ctx.rnd), ctx, I) : null;
-      for (let t = 0; t < 12; t++) {
+      for (let t = 0; t < 14; t++) {
         await tick(); if (alive && !alive()) return out;
         // small steps vary round the aim, so a set is not all the same size
         const m = band.mid * lerp(0.8, 1.2, ctx.rnd()), b = { lo: band.lo, hi: band.hi, mid: clamp(m, band.lo * 1.1, band.hi * 0.9) }; let cand = null;
-        if (how === 'further') { const P = t < 2 ? (further(ctx.last, f) || []).filter(p => !has(ctx, p[0])) : []; if (P.length) cand = { ops: P.map(p => p[0] + '.further'), tune: true, at: s => { let o = Object.assign({}, st); for (const p of P) o = p[1](o, s); return o; }, note: () => 'further: same way' }; else how = 'new'; }
+        if (how === 'further') { const P = t < 2 ? (further(ctx.last, f) || []).filter(p => !has(ctx, p[0])) : []; if (P.length) cand = { ops: P.map(p => p[0] + '.further'), tune: true, at: s => { let o = Object.assign({}, st); for (const p of P) o = p[1](o, s); return o; }, note: () => 'same way again', why: () => 'the last step, carried on' }; else how = 'new'; }
         else if (how === 'toward') { cand = makers.shift() || null; if (!cand) how = 'new'; }
         if (!cand) cand = draw(st, ctx, I, f, used); if (!cand) { if (t > 3) break; continue; }
         const k = tune(cand, st, ctx, pic0, b, t < 6 ? 4 : 3); tries += k.tries; if (!k.st) continue;
         if (seen.has(keyOf(k.st)) || !respects(st, k.st, ctx)) continue;
+        const g0 = graceOf(J, k.pic), lack = g => g ? Math.max(0, (odd(i) ? 0.35 : want) - g.score) : 0, u0 = lack(g0); if (best && u0 > 0.02 && u0 * 1.9 > best.cost) { if (tries > 11 && best.cost < 2.5) break; continue; }      // plainer than what we have: no need to look closer
         let bad = goodPress(k.pic);
         // too crowded: a closer look at the same pattern is often just right
         if (bad && f >= 0.45 && !has(ctx, 'zoom')) { const sp = parseOf(k.st); if (sp && sp.kind === 'implicit') { const d = domOf(k.st, sp), z = 0.68, nd = {}; for (const a of ['x', 'y']) { const c = (+d[a][0] + +d[a][1]) / 2, h = (d[a][1] - d[a][0]) / 2 * z; nd[a] = [rd(c - h), rd(c + h)]; }
-          const o = setDom(k.st, 'implicit', nd); let p = null; try { p = J.pic(o); tries++; } catch (e) {} if (p) { const b2 = goodPress(p), d2 = pic0 ? J.diff(pic0, p) : b.mid; if (b2 < bad && d2 <= b.hi && d2 >= b.lo) { k.st = o; k.pic = p; k.d = d2; k.miss = 0; bad = b2; } } } }
+          const o = setDom(k.st, 'implicit', nd); let p = null; try { p = J.pic(o); tries++; } catch (e) {} if (p) { const b2 = goodPress(p), d2 = pic0 ? J.diff(pic0, p) : b.mid; if (b2 < bad && d2 <= b.hi && d2 >= b.lo) { k.st = o; k.pic = p; k.d = d2; k.miss = 0; k.closer = true; bad = b2; } } } }
         const need = Math.min(band.mid * 0.5, 0.3); let near = 1; for (const q of out) near = Math.min(near, J.diff(q.pic, k.pic)); const twin = out.length && near < need ? (need - near) / need : 0;
-        const cost = twin * 0.5 + Math.min(k.miss, 3) * (how === 'further' && k.d > 0.03 ? 0.1 : 1) + bad * 3 + (k.d < 0.004 && !cand.ops.some(o => /line|outline/.test(o)) ? 2 : 0); if (!best || cost < best.cost) best = Object.assign(k, { cost, how, note: k.note });
-        if (cost < 1e-9 || (t >= 3 && cost < 0.25) || (how === 'further' && cost < 0.4) || (t >= 6 && cost < 0.6)) break; if (tries > 14 && best && best.cost < 2.5) break;
+        const ugly = k.closer ? lack(graceOf(J, k.pic)) : u0;
+        const cost = twin * 0.5 + (ugly > 0.02 ? ugly * 1.9 : 0) + Math.min(k.miss, 3) * (how === 'further' && k.d > 0.03 ? 0.1 : 1) + bad * 3 + (k.d < 0.004 && !cand.ops.some(o => /line|outline/.test(o)) ? 2 : 0); if (!best || cost < best.cost) best = Object.assign(k, { cost, how });
+        if (cost < 1e-9 || (t >= 2 && cost < 0.15) || (t >= 4 && cost < 0.32) || (how === 'further' && cost < 0.4) || (t >= 6 && cost < 0.6)) break; if (tries > 11 && best && best.cost < 2.5) break;
       }
       total += tries; if (!best) continue;
-      const kid = { st: best.st, note: best.note, ops: best.ops, how: best.how, d: rd(best.d, 3), tries }; kid.st.moves = mvs(kid.st); if (!kid.st.moves.length && st.moves === undefined) delete kid.st.moves;
+      tell(best); const kid = { st: best.st, note: best.note, why: best.why, ops: best.ops, how: best.how, d: rd(best.d, 3), tries }; kid.st.moves = mvs(kid.st); if (!kid.st.moves.length && st.moves === undefined) delete kid.st.moves;
       kid.st = clone(kid.st); seen.add(keyOf(kid.st)); for (const o of kid.ops) used[o] = (used[o] || 0) + 1; out.push(Object.assign({ pic: best.pic }, kid)); if (onKid) onKid(out.length - 1, kid);
     }
     const res = out.map(k => { const o = Object.assign({}, k); delete o.pic; return o; }); res.tries = total; return res;
   }
   // one candidate, tuned
   function kid(st, ctx0) {
-    const ctx = norm(ctx0); if (st.art) return null; const I = info(st), pic0 = ctx.judge ? ctx.judge.pic(st) : null; let best = null;
-    for (let t = 0; t < 8; t++) { const c = draw(st, ctx, I, ctx.far); if (!c) continue; const k = ctx.judge ? tune(c, st, ctx, pic0, target(ctx.far), 4) : { st: c.at(1), note: c.note(1), ops: c.ops, miss: 0 }; if (!k.st || !respects(st, k.st, ctx)) continue; if (!best || k.miss < best.miss) best = k; if (!k.miss) break; }
-    return best ? { st: clone(best.st), note: best.note, ops: best.ops, how: 'new' } : null;
+    const ctx = norm(ctx0); if (st.art) return null; const I = info(st), pic0 = ctx.judge ? ctx.judge.pic(st) : null; ctx.g0 = graceOf(ctx.judge, pic0); let best = null;
+    for (let t = 0; t < 8; t++) { const c = draw(st, ctx, I, ctx.far); if (!c) continue; const k = ctx.judge ? tune(c, st, ctx, pic0, target(ctx.far), 4) : { st: c.at(1), s: 1, cand: c, ops: c.ops, miss: 0 }; if (!k.st || !respects(st, k.st, ctx)) continue; if (!best || k.miss < best.miss) best = k; if (!k.miss) break; }
+    return best ? { st: clone(tell(best).st), note: best.note, why: best.why, ops: best.ops, how: 'new' } : null;
   }
 
   // ---------------------------------------------------------------- taste
@@ -522,26 +555,31 @@
 
   // ---------------------------------------------------------------- glide: two smooth directions under a finger
   function glide(st0, ctx0) {
-    const ctx = norm(ctx0), st = clone(st0), J = ctx.judge, I = info(st), rnd = ctx.rnd, aim = Math.min(0.75, target(ctx.far).mid * 2), genes = [];
-    const add = (g, name, w, amp, set) => { if (!has(ctx, g)) genes.push({ g, name, w: w * ((ctx.taste || {})[g + '.' + name] || 1), amp, set }); };
+    const ctx = norm(ctx0), st = clone(st0), J = ctx.judge, I = info(st), rnd = ctx.rnd, aim = Math.min(0.75, target(ctx.far).mid * 2), genes = [], pic0 = J && !st.art ? J.pic(st) : null; ctx.g0 = graceOf(J, pic0); const ro = round(ctx), pet = petals(st, I.sp), taste = ctx.taste || {};
+    // a number is named by what it does to the picture
+    const numName = q => { if (pet && pet.n > 2 && pet.n < 25) { const p = petals(setKnobs(st, [[q, q.v * 1.25]])); if (p && Math.abs(p.wide - pet.wide) / 0.03 >= Math.abs(p.low - pet.low) / 0.06) return 'petal width'; return 'petal depth'; } return { parametric: 'loop size', explicit: 'wave shape' }[I.kind] || 'shape'; };
+    const add = (g, name, w, amp, set, key) => { if (!has(ctx, g)) genes.push({ g, name, w: w * (taste[key || g + '.' + name] || 1), amp, set }); };
     if (!st.art) {
-      for (const q of I.cont) if (q.v !== 0) add('nums', q.p || 'number ' + nice(q.v), 1.3, 0.35, (o, u) => setKnobs(o, [[q, q.v * Math.exp(clamp(u, -2, 2))]]));
+      for (const q of I.cont) if (q.v !== 0) add('nums', numName(q), 1.3, 0.35, (o, u) => setKnobs(o, [[q, q.v * Math.exp(clamp(u, -2, 2))]]));
       if (['implicit', 'surface', 'explicit'].includes(I.kind)) { const d = domOf(st, I.sp); add('zoom', 'zoom', 1.6, 0.4, (o, u) => { const n = {}; for (const a of Object.keys(d)) { const c = (+d[a][0] + +d[a][1]) / 2, h = (d[a][1] - d[a][0]) / 2 * Math.exp(clamp(-u, -1.2, 1)); n[a] = [c - h, c + h]; } return setDom(o, I.kind, n); }); }
-      for (const k of Object.keys(AMP)) { const m0 = mvs(st).find(m => m.k === k); if (!m0 && mvs(st).length > 2) continue; const m = m0 || fresh(k, I.order, rnd), v0 = +m.a || 0, raw = (a) => { const o = amt(m, a); o.a = Math.abs(clamp(a, -LIM[k], LIM[k])) * (o.a < 0 ? -1 : 1); return o; };
-        add('flow', WORD[k], { twist: 1.6, swirl: 1.2, bulge: 1.2, wave: 0.9, ripple: 0.8, petal: 1.2, stretch: 0.7 }[k] * (m0 ? 1.3 : 1), lerp(AMP[k][0], AMP[k][1], 0.5), (o, u) => m0 ? Object.assign({}, o, { moves: mvs(o).map(q => q.k === k ? raw(v0 + u) : q) }) : Math.abs(u) < 1e-9 ? o : addMove(o, raw(u))); }
+      for (const k of Object.keys(AMP)) { const m0 = mvs(st).find(m => m.k === k); if (!m0 && mvs(st).length > 2) continue; const m = m0 || fresh(k, ro || I.order, rnd), v0 = +m.a || 0, raw = (a) => { const o = amt(m, a); o.a = Math.abs(clamp(a, -LIM[k], LIM[k])) * (o.a < 0 ? -1 : 1); return o; };
+        add('flow', k === 'bulge' ? 'middle size' : WORD[k], { twist: 1.6, swirl: 1.2, bulge: 1.2, wave: 0.9, ripple: 0.8, petal: 1.2, stretch: 0.7 }[k] * (m0 ? 1.3 : (k === 'wave' || k === 'stretch') && ro && !symOf(st) ? 0.2 : 1), lerp(AMP[k][0], AMP[k][1], 0.5), (o, u) => m0 ? Object.assign({}, o, { moves: mvs(o).map(q => q.k === k ? raw(v0 + u) : q) }) : Math.abs(u) < 1e-9 ? o : addMove(o, raw(u)), 'flow.' + k); }
       if (mvs(st).some(m => m.k === 'sym')) add('sym', 'mirror slice', 1.4, 20, (o, u) => Object.assign({}, o, { moves: mvs(o).map(m => m.k === 'sym' ? Object.assign({}, m, { a: ((+m.a || 0) + u + 720) % 360 }) : m) }));
-      if (MIX.has(st) && I.kind !== 'surface') add('extras', 'top design size', 1, 0.3, (o, u) => Object.assign({}, o, { layers: o.layers.map((L, i) => i ? L : Object.assign({}, L, { zoom: clamp((+L.zoom || 60) * Math.exp(u), 15, 250) })) }));
+      if (MIX.has(st) && I.kind !== 'surface') add('extras', 'top size', 1, 0.3, (o, u) => Object.assign({}, o, { layers: o.layers.map((L, i) => i ? L : Object.assign({}, L, { zoom: clamp((+L.zoom || 60) * Math.exp(u), 15, 250) })) }));
       add('zoom', 'turn', 0.35, 25, (o, u) => Object.assign({}, o, { rotate_deg: ((+st.rotate_deg || 0) + u + 540) % 360 - 180 }));
       add('line', 'line width', 0.02, 0.3, (o, u) => Object.assign({}, o, { line_mm: clamp((+st.line_mm || 0.8) + u, 0.6, 1.6) }));
     }
-    const ax = [], pic0 = J && !st.art ? J.pic(st) : null, d = o => { try { const p = J.pic(o); return p ? J.diff(pic0, p) : null; } catch (e) { return null; } };
-    for (let t = 0; t < 14 && ax.length < 2 && genes.length; t++) {
+    const ax = [], tried = [], pics = o => { try { return J.pic(o); } catch (e) { return null; } }, d = o => { const p = pics(o); return p ? J.diff(pic0, p) : null; };
+    // try some ways: each must keep changing over the whole drag, look different to each side, not jump, and stay pretty
+    for (let t = 0; t < 16 && genes.length && tried.filter(g => g.cost < 0.25).length < 2 && (t < 7 || tried.length < 2); t++) {
       let r = rnd() * genes.reduce((a, g) => a + g.w, 0), i = 0; for (; i < genes.length - 1; i++) if ((r -= genes[i].w) <= 0) break; const g = genes.splice(i, 1)[0];
-      if (ax.length && ax[0].g === g.g && genes.length > 3 && rnd() < 0.7) continue;
-      let s = g.amp, ok = !pic0; if (pic0) for (let q = 0; q < 4; q++) { const a = d(g.set(st, s)), b = d(g.set(st, -s)); if (a === null || b === null) { s *= 0.5; continue; } const m = (a + b) / 2; ok = true; if (m > aim * 1.3 || m < aim * 0.75) { const s1 = s * clamp(aim / Math.max(m, 0.01), 0.3, 2.5); if (q < 3) s = s1; } else break; }
-      if (ok && pic0) { const far = Math.max(d(g.set(st, s)) || 0, d(g.set(st, -s)) || 0); if (far < 0.35 * aim) continue; const e = d(g.set(st, s * 0.03)), e2 = d(g.set(st, -s * 0.03)); if (e === null || e2 === null || Math.max(e, e2) > 0.3 * aim) ok = false; }      // it jumps: not for dragging
-      if (ok) ax.push({ g: g.g, name: g.name, s, set: g.set });
+      if (tried.some(x => x.g === g.g && x.cost < 0.25) && genes.length > 3 && rnd() < 0.7) continue; if (!pic0) { tried.push(Object.assign(g, { s: g.amp, cost: 0 })); continue; }
+      let s = g.amp, P = null, M = null, a = 0, b = 0; for (let q = 0; q < 4; q++) { const p1 = pics(g.set(st, s)), m1 = pics(g.set(st, -s)); if (!p1 || !m1) { s *= 0.5; continue; } P = p1; M = m1; a = J.diff(pic0, P); b = J.diff(pic0, M); g.s = s; const m = (a + b) / 2; if ((m > aim * 1.3 || m < aim * 0.75) && q < 3) s *= clamp(aim / Math.max(m, 0.01), 0.3, 2.5); else break; }
+      if (!P || Math.max(a, b) < 0.35 * aim) continue; const e = d(g.set(st, g.s * 0.03)), e2 = d(g.set(st, -g.s * 0.03)); if (e === null || e2 === null || Math.max(e, e2) > 0.3 * aim) continue;      // it jumps: not for dragging
+      const h1 = d(g.set(st, g.s / 2)), h2 = d(g.set(st, -g.s / 2)), ga = graceOf(J, P), gb = graceOf(J, M), low = (v, w) => Math.max(0, w - (v || 0) / aim);
+      g.cost = low(Math.min(a, b), 0.5) * 2 + low(Math.min(h1 || 0, h2 || 0), 0.25) * 2 + low(J.diff(P, M), 0.7) + (ga && gb ? Math.max(0, Math.min(0.7, ctx.g0.score) - (ga.score + gb.score) / 2) * 1.6 : 0) + (g.w < 0.5 ? 0.15 : 0); tried.push(g);
     }
+    tried.sort((x, y) => x.cost - y.cost); for (const g of tried) if (ax.length < 2 && !(ax.length && (ax[0].name === g.name ? tried.some(x => x.name !== g.name && x.cost < g.cost + 0.4) : ax[0].g === g.g && tried.some(x => x.g !== ax[0].g && x.cost < g.cost + 0.15)))) ax.push({ g: g.g, name: ax.length && ax[0].name === g.name ? (g.name === 'shape' ? 'size' : 'shape') : g.name, s: g.s, set: g.set });
     const at = (u, v) => { u = +u || 0; v = +v || 0; let o = Object.assign({}, st); if (ax[0] && u) o = ax[0].set(o, u * ax[0].s); if (ax[1] && v) o = ax[1].set(o, v * ax[1].s); return clone(o); };
     return { at, labels: [ax[0] ? ax[0].name : '', ax[1] ? ax[1].name : ''] };
   }
@@ -588,12 +626,14 @@
     if (mvs(a).length && JSON.stringify(mvs(a)) !== JSON.stringify(mvs(b))) way('B with A’s flow', t => Object.assign(baseOf(a, b), { rotate_deg: b.rotate_deg || 0 }), ['flow.twist'], 0.5, 1, 1.5);
     return W;
   }
+  const PLAIN = { 'B in the middle': 'other in the middle', 'A in the middle': 'this in the middle', 'half A, half B': 'top and bottom', 'half B, half A': 'side by side', 'A fades to B': 'fades to the other', 'B round the edge': 'other at the edge', 'A with B’s flow': 'its flow on this one', 'B with A’s flow': 'this flow on other' };
+  const long = n => n.replace(/\bA\b/g, 'this one').replace(/\bB\b/g, 'the other');
   const wrap = s => '(' + s + ')';
   // a kid that leans to a liked design: the ways to join, small share, only through parts that are not locked
   function towards(st, like, ctx, I) {
     const f = ctx.far; if (!like || keyOf(like) === keyOf(st)) return []; let W = []; try { W = ways(st, like); } catch (e) {} const t0 = lerp(0.12, 0.65, f), rnd = ctx.rnd;
     return W.filter(w => w.lo <= t0 && w.hi >= Math.min(t0, 0.5)).map(w => [w, rnd() ** (1 / w.w)]).sort((p, q) => q[1] - p[1]).slice(0, 4)
-      .map(([w]) => ({ ops: w.ops, tune: w.hi - w.lo > 0.4, at: s => clone(w.at(clamp(t0 * s, 0.03, 0.9))), note: () => ({ 'B in the middle': 'liked one in the middle', 'A in the middle': 'inside a liked one', 'half A, half B': 'half a liked one', 'half B, half A': 'half a liked one', 'A with B’s flow': 'flow of a liked one' })[w.name] || 'leans to a liked one' }));
+      .map(([w]) => ({ ops: w.ops, tune: w.hi - w.lo > 0.4, at: s => clone(w.at(clamp(t0 * s, 0.03, 0.9))), note: () => ({ 'B in the middle': 'liked in the middle', 'A in the middle': 'inside a liked one', 'half A, half B': 'half a liked one', 'half B, half A': 'half a liked one', 'A with B’s flow': 'flow of a liked one' })[w.name] || 'toward a liked one', why: () => long(w.name) + ', other = a liked one' }));
   }
   // n blends, from nearest a to nearest b. Nothing for a pen drawing: it has no lines or formula to join
   async function blend(a, b, ctx0, n, onKid, alive) {
@@ -609,13 +649,13 @@
         for (let q = 0; q < 2; q++) { try { o = w.at(s); total++; pic = o && usable(o) ? J.pic(o) : null; } catch (e) { pic = null; } if (!pic) break; z = share(pic); if (w.hi - w.lo < 0.9 || Math.abs(z - t) < 0.14) break; s = clamp(s + (t - z) * 0.7, 0.04, 0.96); }
         if (!pic) { W.splice(W.indexOf(w), 1); const j = pool.indexOf(w); if (j >= 0) pool.splice(j, 1); continue; }
         let near = 1; for (const q of out) near = Math.min(near, J.diff(q.pic, pic)); near = Math.min(near, pa ? J.diff(pa, pic) : 1, pb ? J.diff(pb, pic) : 1); const pr = easy ? pressOf(J, pic) : { ok: true, score: 1 };
-        const cost = (near < 0.1 ? (0.1 - near) * 12 : 0) + (pr.ok || pr.score >= p0 - 0.05 ? 0 : 0.6 + p0 - pr.score) + Math.max(0, prev - z - 0.03) * 4 + Math.max(0, Math.abs(z - t) - 0.2) * 1.5;
-        if (!best || cost < best.cost) best = { st: o, note: w.name === 'in between' || w.name === 'melted together' ? (Math.abs(s - 0.5) < 0.1 ? 'half and half' : s < 0.5 ? 'mostly A, some B' : 'mostly B, some A') : w.name, ops: w.ops, how: 'blend', pic, cost, z, name: w.name, share: rd(z, 3) }; if (cost < 0.05) break;
+        const g = graceOf(J, pic), cost = (g ? Math.max(0, 0.5 - g.score) * 0.7 : 0) + (near < 0.1 ? (0.1 - near) * 12 : 0) + (pr.ok || pr.score >= p0 - 0.05 ? 0 : 0.6 + p0 - pr.score) + Math.max(0, prev - z - 0.03) * 4 + Math.max(0, Math.abs(z - t) - 0.2) * 1.5;
+        if (!best || cost < best.cost) best = { st: o, note: PLAIN[w.name] || (Math.abs(s - 0.5) < 0.1 ? 'half and half' : s < 0.5 ? 'mostly this one' : 'mostly the other'), why: long(w.name) + ', ' + Math.round(s * 100) + '% the other', ops: w.ops, how: 'blend', pic, cost, z, name: w.name, share: rd(z, 3) }; if (cost < 0.05 || (k > 1 && cost < 0.15)) break;
       }
-      if (!best) continue; used[best.name] = (used[best.name] || 0) + 1; prev = Math.max(prev, best.z); out.push(best); const k = { st: clone(best.st), note: best.note, ops: best.ops, how: 'blend', share: best.share }; best.kid = k; if (onKid) onKid(out.length - 1, k);
+      if (!best) continue; used[best.name] = (used[best.name] || 0) + 1; prev = Math.max(prev, best.z); out.push(best); const k = { st: clone(best.st), note: best.note, why: best.why, ops: best.ops, how: 'blend', share: best.share }; best.kid = k; if (onKid) onKid(out.length - 1, k);
     }
     const res = out.map(k => k.kid); res.tries = total; return res;
   }
 
-  G.MouldEvolve = { numbers, nudge, GROUPS, target, kid, brood, learn, glide, blend, parts, OPS: Object.keys(OPS), info, keyOf };
+  G.MouldEvolve = { numbers, nudge, GROUPS, target, kid, brood, learn, glide, blend, parts, OPS: Object.keys(OPS), info, keyOf, addMove, setKnob };
 })(typeof window !== 'undefined' ? window : globalThis);

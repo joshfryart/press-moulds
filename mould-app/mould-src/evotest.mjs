@@ -2,10 +2,11 @@
 import fs from 'fs'; import vm from 'vm';
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const ctx = { console, Math, JSON, crypto: { getRandomValues: a => { a[0] = Math.floor(rnd() * 4294967296); return a; } } }; ctx.window = ctx; ctx.globalThis = ctx; vm.createContext(ctx);
-for (const f of ['core.js', 'random.js', 'moves.js', 'mix.js', 'evolve.js']) vm.runInContext(fs.readFileSync(new URL(f, import.meta.url), 'utf8'), ctx);
+for (const f of ['core.js', 'random.js', 'moves.js', 'mix.js', 'evoview.js', 'evolve.js']) vm.runInContext(fs.readFileSync(new URL(f, import.meta.url), 'utf8'), ctx);
 const C = ctx.MouldCore, MIX = ctx.MouldMix, EVO = ctx.MouldEvolve;
 let bad = 0, checks = 0; const ok = (c, m) => { checks++; if (!c) { bad++; if (bad < 40) console.log('FAIL ' + m); } return c; };
 const counts = st => JSON.stringify([EVO.info(st).crit.map(q => q.v), (st.moves || []).filter(m => m.k === 'sym').map(m => m.n)]);
+const plain = s => typeof s === 'string' && s.length > 1 && s.length <= 20 && !/→|new:|theta|\+|\d\.\d|\b[A-Zb-z]\b/.test(s);      // words for a small tile: no formula letters or long numbers
 const med = a => a.slice().sort((x, y) => x - y)[a.length >> 1];
 
 // a small judge: lines on 48 x 48 squares, blurred
@@ -46,7 +47,7 @@ for (const f of FAR) { all[f] = []; for (const n of names) {
   ok(K.length === 6 && L.length === 6, n + ' ' + f + ': ' + K.length + ' kids'); ok(JSON.stringify(st) === before, n + ' input changed'); tries += K.tries; kids += K.length;
   const pics = []; for (const k of K) {
     const p = pic(k.st); if (!ok(!!p, n + ' ' + f + ' does not draw: ' + k.st.text)) continue; const d = diff(p0, p); all[f].push(d); pics.push(p);
-    ok(k.st.text.length <= 480, n + ' text ' + k.st.text.length); ok(k.note && k.note.length <= 28 && !/theta/.test(k.note), n + ' note ' + k.note); ok(k.ops.length > 0 && k.how, 'ops');
+    ok(k.st.text.length <= 480, n + ' text ' + k.st.text.length); ok(plain(k.note) && k.why && !/undefined|NaN/.test(k.why), n + ' note ' + k.note + ' / ' + k.why); ok(k.ops.length > 0 && k.how, 'ops');
     for (const key of ['ptype', 'clay', 'fill_pct']) ok(k.st[key] === st[key], n + ' lost ' + key); ok(k.st.line_mm >= 0.6 && k.st.line_mm <= 1.6, 'line'); if (n !== 'ear') ok(k.st.ear === st.ear, 'ear');
     if (f < 0.2) ok(d < 0.45 && counts(k.st) === counts(st), n + ' tiny step too big: ' + k.note + ' ' + d.toFixed(2));
   }
@@ -78,7 +79,7 @@ const share = async t => { let c = 0; for (let i = 0; i < 5; i++) for (const k o
 
 // glide: starts exactly here, moves without jumps, whole numbers stay
 for (const n of names) {
-  const st = P[n], g = EVO.glide(st, CTX({ far: 0.4 })); ok(g.labels[0], n + ' glide has no direction'); ok(EVO.keyOf(g.at(0, 0)) === EVO.keyOf(st), n + ' glide middle'); const big = [];
+  const st = P[n], g = EVO.glide(st, CTX({ far: 0.4 })); ok(g.labels[0], n + ' glide has no direction'); ok(g.labels.every(l => !l || plain(l)) && g.labels[0] !== g.labels[1], n + ' glide names ' + g.labels); ok(EVO.keyOf(g.at(0, 0)) === EVO.keyOf(st), n + ' glide middle'); const big = [];
   for (const ax of [0, 1]) { if (!g.labels[ax]) continue; let last = null; const run = []; for (let i = -12; i <= 12; i++) { const o = ax ? g.at(0, i / 12) : g.at(i / 12, 0), p = pic(o); if (!ok(!!p, n + ' glide blank ' + g.labels[ax])) continue; ok(EVO.parts(o, 'form') === EVO.parts(st, 'form') && JSON.stringify(EVO.info(o).crit.map(q => q.v)) === JSON.stringify(EVO.info(st).crit.map(q => q.v)), n + ' glide moved a whole number'); if (last) run.push(diff(last, p)); last = p; if (Math.abs(i) === 12) big.push(diff(pic(st), p)); } ok(Math.max(...run) < 0.6, n + ' glide jumps on ' + g.labels[ax] + ' ' + Math.max(...run).toFixed(2)); }
   ok(Math.max(...big) > 0.2, n + ' glide barely moves');
 }
@@ -86,7 +87,13 @@ for (const n of names) {
 // blends for every pair of kinds
 let nb = 0; const tb = Date.now(); const some = ['rose', 'flower', 'spiro', 'wave', 'hex', 'surf', 'truchet', 'mix', 'baked', 'moved'];
 for (const a of some) for (const b of some) if (some.indexOf(a) < some.indexOf(b)) { const ja = JSON.stringify([P[a], P[b]]), K = await EVO.blend(P[a], P[b], CTX({}), 4); nb += K.length; ok(K.length === 4, a + ' x ' + b + ': ' + K.length + ' blends'); ok(JSON.stringify([P[a], P[b]]) === ja, 'blend changed its input');
-  for (const k of K) { ok(!!pic(k.st), a + ' x ' + b + ' blank: ' + k.note); ok(k.st.text.length <= 500 && (k.st.moves || []).length <= 4 && (k.st.layers || []).length <= 2 && k.note.length <= 28, a + ' x ' + b + ' ' + k.note); } if (K.length > 2) ok(K[0].share < K[K.length - 1].share + 0.02, a + ' x ' + b + ' order ' + K.map(k => k.share)); }
+  for (const k of K) { ok(!!pic(k.st), a + ' x ' + b + ' blank: ' + k.note); ok(k.st.text.length <= 500 && (k.st.moves || []).length <= 4 && (k.st.layers || []).length <= 2 && plain(k.note) && k.why, a + ' x ' + b + ' ' + k.note); } if (K.length > 2) ok(K[0].share < K[K.length - 1].share + 0.02, a + ' x ' + b + ' order ' + K.map(k => k.share)); }
 console.log(nb + ' blends, ' + ((Date.now() - tb) / nb).toFixed(1) + ' ms each');
+// with the real pictures and the eye for beauty: kids are prettier than without it, tiny steps stay as pretty, the time is fair
+{ const V = ctx.MouldEvoView, J0 = { pic: st => { try { return V.mini(st, 72); } catch (e) { return null; } }, diff: V.diff, press: V.press }, J1 = Object.assign({ grace: p => V.grace(p) }, J0), sc = st => V.grace(V.mini(st, 72)).score, mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+  for (const f of [0.1, 0.6]) { const A = [], B = [], ms = [0, 0]; for (const n of ['flower', 'hex', 'sun', 'spiro', 'squircle']) for (const q of [0, 1]) { const t = Date.now(), K = await EVO.brood(P[n], CTX({ far: f, judge: q ? J1 : J0 }), 6); ms[q] += Date.now() - t; ok(K.length === 6, n + ' ' + f + ' real judge'); for (const k of K) { (q ? B : A).push(sc(k.st)); ok(plain(k.note), n + ' note ' + k.note); if (q && f < 0.2) ok(sc(k.st) > sc(P[n]) - 0.2, n + ' got ugly in a tiny step: ' + k.why); } }
+    console.log('grace at', f, 'without', mean(A).toFixed(2), 'with', mean(B).toFixed(2), 'time x' + (ms[1] / ms[0]).toFixed(2)); ok(mean(B) > mean(A) + (f > 0.5 ? 0.04 : -0.02), 'grace helps at ' + f); ok(ms[1] < 2.2 * ms[0] + 300, 'grace is slow'); }
+  for (const n of ['flower', 'hex', 'spiro', 'surf', 'moved']) { const g = EVO.glide(P[n], CTX({ far: 0.35, judge: J1 })), p0 = J0.pic(P[n]); for (const ax of [0, 1]) if (g.labels[ax]) { const at = u => J0.pic(ax ? g.at(0, u) : g.at(u, 0)), L = at(-1), R = at(1); ok(V.diff(p0, at(0.5)) > 0.06 && V.diff(p0, at(-0.5)) > 0.06 && V.diff(p0, L) > 0.13 && V.diff(p0, R) > 0.13, n + ' glide ' + g.labels[ax] + ' does little'); ok(V.diff(L, R) > 0.13, n + ' glide ' + g.labels[ax] + ' same both ways'); } }
+}
 console.log('checks', checks, 'failed', bad, 'in', ((Date.now() - t0) / 1000).toFixed(1) + ' s');
 if (bad) { console.log('evolve FAILED'); process.exit(1); } else console.log('evolve OK');
