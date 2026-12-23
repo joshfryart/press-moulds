@@ -2,10 +2,11 @@
 import fs from 'fs'; import vm from 'vm';
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const ctx = { console, Math, JSON, crypto: { getRandomValues: a => { a[0] = Math.floor(rnd() * 4294967296); return a; } } }; ctx.window = ctx; ctx.globalThis = ctx; vm.createContext(ctx);
-for (const f of ['core.js', 'random.js', 'moves.js', 'mix.js', 'evolve.js']) vm.runInContext(fs.readFileSync(new URL(f, import.meta.url), 'utf8'), ctx);
+for (const f of ['core.js', 'random.js', 'moves.js', 'mix.js', 'evoview.js', 'evolve.js']) vm.runInContext(fs.readFileSync(new URL(f, import.meta.url), 'utf8'), ctx);
 const C = ctx.MouldCore, MIX = ctx.MouldMix, EVO = ctx.MouldEvolve;
 let bad = 0, checks = 0; const ok = (c, m) => { checks++; if (!c) { bad++; if (bad < 40) console.log('FAIL ' + m); } return c; };
 const counts = st => JSON.stringify([EVO.info(st).crit.map(q => q.v), (st.moves || []).filter(m => m.k === 'sym').map(m => m.n)]);
+const plain = s => typeof s === 'string' && s.length > 1 && s.length <= 20 && !/→|new:|theta|\+|\d\.\d|\b[A-Zb-z]\b/.test(s);      // words for a small tile: no formula letters or long numbers
 const med = a => a.slice().sort((x, y) => x - y)[a.length >> 1];
 
 // a small judge: lines on 48 x 48 squares, blurred
@@ -46,7 +47,7 @@ for (const f of FAR) { all[f] = []; for (const n of names) {
   ok(K.length === 6 && L.length === 6, n + ' ' + f + ': ' + K.length + ' kids'); ok(JSON.stringify(st) === before, n + ' input changed'); tries += K.tries; kids += K.length;
   const pics = []; for (const k of K) {
     const p = pic(k.st); if (!ok(!!p, n + ' ' + f + ' does not draw: ' + k.st.text)) continue; const d = diff(p0, p); all[f].push(d); pics.push(p);
-    ok(k.st.text.length <= 480, n + ' text ' + k.st.text.length); ok(k.note && k.note.length <= 28 && !/theta/.test(k.note), n + ' note ' + k.note); ok(k.ops.length > 0 && k.how, 'ops');
+    ok(k.st.text.length <= 480, n + ' text ' + k.st.text.length); ok(plain(k.note) && k.why && !/undefined|NaN/.test(k.why), n + ' note ' + k.note + ' / ' + k.why); ok(k.ops.length > 0 && k.how, 'ops');
     for (const key of ['ptype', 'clay', 'fill_pct']) ok(k.st[key] === st[key], n + ' lost ' + key); ok(k.st.line_mm >= 0.6 && k.st.line_mm <= 1.6, 'line'); if (n !== 'ear') ok(k.st.ear === st.ear, 'ear');
     if (f < 0.2) ok(d < 0.45 && counts(k.st) === counts(st), n + ' tiny step too big: ' + k.note + ' ' + d.toFixed(2));
   }
@@ -78,7 +79,7 @@ const share = async t => { let c = 0; for (let i = 0; i < 5; i++) for (const k o
 
 // glide: starts exactly here, moves without jumps, whole numbers stay
 for (const n of names) {
-  const st = P[n], g = EVO.glide(st, CTX({ far: 0.4 })); ok(g.labels[0], n + ' glide has no direction'); ok(EVO.keyOf(g.at(0, 0)) === EVO.keyOf(st), n + ' glide middle'); const big = [];
+  const st = P[n], g = EVO.glide(st, CTX({ far: 0.4 })); ok(g.labels[0], n + ' glide has no direction'); ok(g.labels.every(l => !l || plain(l)) && g.labels[0] !== g.labels[1], n + ' glide names ' + g.labels); ok(EVO.keyOf(g.at(0, 0)) === EVO.keyOf(st), n + ' glide middle'); const big = [];
   for (const ax of [0, 1]) { if (!g.labels[ax]) continue; let last = null; const run = []; for (let i = -12; i <= 12; i++) { const o = ax ? g.at(0, i / 12) : g.at(i / 12, 0), p = pic(o); if (!ok(!!p, n + ' glide blank ' + g.labels[ax])) continue; ok(EVO.parts(o, 'form') === EVO.parts(st, 'form') && JSON.stringify(EVO.info(o).crit.map(q => q.v)) === JSON.stringify(EVO.info(st).crit.map(q => q.v)), n + ' glide moved a whole number'); if (last) run.push(diff(last, p)); last = p; if (Math.abs(i) === 12) big.push(diff(pic(st), p)); } ok(Math.max(...run) < 0.6, n + ' glide jumps on ' + g.labels[ax] + ' ' + Math.max(...run).toFixed(2)); }
   ok(Math.max(...big) > 0.2, n + ' glide barely moves');
 }
@@ -86,7 +87,32 @@ for (const n of names) {
 // blends for every pair of kinds
 let nb = 0; const tb = Date.now(); const some = ['rose', 'flower', 'spiro', 'wave', 'hex', 'surf', 'truchet', 'mix', 'baked', 'moved'];
 for (const a of some) for (const b of some) if (some.indexOf(a) < some.indexOf(b)) { const ja = JSON.stringify([P[a], P[b]]), K = await EVO.blend(P[a], P[b], CTX({}), 4); nb += K.length; ok(K.length === 4, a + ' x ' + b + ': ' + K.length + ' blends'); ok(JSON.stringify([P[a], P[b]]) === ja, 'blend changed its input');
-  for (const k of K) { ok(!!pic(k.st), a + ' x ' + b + ' blank: ' + k.note); ok(k.st.text.length <= 500 && (k.st.moves || []).length <= 4 && (k.st.layers || []).length <= 2 && k.note.length <= 28, a + ' x ' + b + ' ' + k.note); } if (K.length > 2) ok(K[0].share < K[K.length - 1].share + 0.02, a + ' x ' + b + ' order ' + K.map(k => k.share)); }
+  for (const k of K) { ok(!!pic(k.st), a + ' x ' + b + ' blank: ' + k.note); ok(k.st.text.length <= 500 && (k.st.moves || []).length <= 4 && (k.st.layers || []).length <= 2 && plain(k.note) && k.why, a + ' x ' + b + ' ' + k.note); } if (K.length > 2) ok(K[0].share < K[K.length - 1].share + 0.02, a + ' x ' + b + ' order ' + K.map(k => k.share)); }
 console.log(nb + ' blends, ' + ((Date.now() - tb) / nb).toFixed(1) + ' ms each');
+// with the real pictures and the eye for beauty: kids are prettier than without it, tiny steps stay as pretty, the time is fair
+{ const V = ctx.MouldEvoView, J0 = { pic: st => { try { return V.mini(st, 72); } catch (e) { return null; } }, diff: V.diff, press: V.press }, J1 = Object.assign({ grace: p => V.grace(p) }, J0), sc = st => V.grace(V.mini(st, 72)).score, mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+  for (const f of [0.1, 0.6]) { const A = [], B = [], ms = [0, 0]; for (const n of ['flower', 'hex', 'sun', 'spiro', 'squircle']) for (const q of [0, 1]) { const t = Date.now(), K = await EVO.brood(P[n], CTX({ far: f, judge: q ? J1 : J0 }), 6); ms[q] += Date.now() - t; ok(K.length === 6, n + ' ' + f + ' real judge'); for (const k of K) { (q ? B : A).push(sc(k.st)); ok(plain(k.note), n + ' note ' + k.note); if (q && f < 0.2) ok(sc(k.st) > sc(P[n]) - 0.2, n + ' got ugly in a tiny step: ' + k.why); } }
+    console.log('grace at', f, 'without', mean(A).toFixed(2), 'with', mean(B).toFixed(2), 'time x' + (ms[1] / ms[0]).toFixed(2)); ok(mean(B) > mean(A) + (f > 0.5 ? 0.04 : -0.02), 'grace helps at ' + f); ok(ms[1] < 2.2 * ms[0] + 300, 'grace is slow'); }
+  for (const n of ['flower', 'hex', 'spiro', 'surf', 'moved']) { const g = EVO.glide(P[n], CTX({ far: 0.35, judge: J1 })), p0 = J0.pic(P[n]); for (const ax of [0, 1]) if (g.labels[ax]) { const at = u => J0.pic(ax ? g.at(0, u) : g.at(u, 0)), L = at(-1), R = at(1); ok(V.diff(p0, at(0.5)) > 0.06 && V.diff(p0, at(-0.5)) > 0.06 && V.diff(p0, L) > 0.13 && V.diff(p0, R) > 0.13, n + ' glide ' + g.labels[ax] + ' does little'); ok(V.diff(L, R) > 0.13, n + ' glide ' + g.labels[ax] + ' same both ways'); } }
+}
+// leaning: tap a way and the kids go that way, on every kind of design; blends of many kinds; words
+{ const V = ctx.MouldEvoView, J = { pic: st => { try { return V.mini(st, 72); } catch (e) { return null; } }, diff: V.diff, press: V.press, grace: V.grace }, see = st => { const p = J.pic(st); J.grace(p); return p; };
+  const kinds = { rose: 'polar', spiro: 'parametric', hex: 'implicit', surf: 'surface', wave: 'explicit', baked: 'baked', mix: 'layers', moved: 'moves' }, F = { polar: 0.6, parametric: 0.6, implicit: 0.25, surface: 0.6, explicit: 0.6, baked: 0.25, layers: 0.25, moves: 0.6 }, ms = [0, 0]; let weak = 0;
+  for (const n of Object.keys(kinds)) { const t = Date.now(); await EVO.brood(P[n], CTX({ far: F[kinds[n]], judge: J }), 8); ms[0] += Date.now() - t; }
+  ok(EVO.LEANS.map(l => l.name).join() === 'Calmer,Busier,Bolder,Finer,Rounder,Spikier,More even,More flow,More petals,Fewer petals', 'lean names');
+  for (const { k } of EVO.LEANS) { const row = [], li = EVO.LEANS.findIndex(l => l.k === k), use = Object.keys(kinds).filter((_, i) => (i + li * 3) % 8 < 3); let all = 0; for (const n of use) { const t = Date.now(), K = await EVO.brood(P[n], CTX({ far: F[kinds[n]], judge: J, lean: k }), 8); ms[1] += Date.now() - t; ok(K.length === 8, n + ' ' + k + ': ' + K.length + ' kids');
+      const p0 = see(P[n]), pics = K.map(q => see(q.st)), c = K.filter((q, i) => EVO.leans(k, P[n], p0, q.st, pics[i])).length; row.push(kinds[n] + ' ' + c); all += c; if (c < 6) weak++; ok(c >= 4, n + ' ' + k + ' only ' + c + ' of 8'); ok(new Set(K.map(q => EVO.keyOf(q.st))).size === K.length, 'lean twins'); for (const q of K) ok(plain(q.note) && !/less lobes/.test(q.note), n + ' ' + k + ' note ' + q.note);
+      // the same thing asked in another way, straight from the design or the picture
+      if (k === 'bolder' || k === 'finer') if (n !== 'surf') ok(K.filter(q => k === 'bolder' ? q.st.line_mm > P[n].line_mm : q.st.line_mm < P[n].line_mm).length >= 6, n + ' ' + k + ' line'); if (k === 'even') ok(pics.filter(p => p.gr.sym >= p0.gr.sym - 0.03).length >= 6, n + ' even'); if (k === 'busier' && ['rose', 'spiro', 'wave'].includes(n)) ok(med(pics.map(p => p.gr.len)) > p0.gr.len, n + ' busier length'); }
+    console.log('lean', k.padEnd(8), row.join(', ')); ok(all >= 19, k + ' ' + all + ' of 24'); }
+  console.log('lean time x' + (ms[1] / 3.75 / ms[0]).toFixed(2) + ', under 6 of 8: ' + weak + ' of 30'); ok(weak <= 2, 'weak leans ' + weak); ok(ms[1] / 3.75 < 1.6 * ms[0] + 100, 'leans are slow');
+  // locks hold with a lean, nothing hangs
+  for (const { k } of EVO.LEANS) for (const n of ['calmer', 'finer', 'spikier', 'more'].includes(k) ? ['baked'] : ['flower']) { const keep = { bolder: ['line'], finer: ['line'], flow: ['flow'], more: ['sym'], fewer: ['sym'] }[k] || ['form', 'flow'], K = await EVO.brood(P[n], CTX({ far: 0.5, judge: J, lean: k, keep }), 2); for (const q of K) for (const g of keep) ok(q.ops.includes('form.wave') || EVO.parts(q.st, g) === EVO.parts(P[n], g), n + ' ' + k + ' broke ' + g + ' by ' + q.ops); ok(K.length > 0, n + ' ' + k + ' locked gave none'); ok((await EVO.brood(P[n], CTX({ judge: J, lean: k, keep: EVO.GROUPS.map(g => g.k) }), 2)).length === 0, 'all locked lean'); }
+  // blends: at least 4 ways among 7, none more than twice, each with its own words
+  let few = 9; for (const [a, b] of [['rose', 'flower'], ['flower', 'hex'], ['hex', 'chladni'], ['wave', 'surf'], ['baked', 'moved'], ['flower', 'flower2']]) { const B = b === 'flower2' ? Object.assign({}, P.flower, { params: { a: 1, b: 3, k: 7 } }) : P[b], K = await EVO.blend(P[a], B, CTX({ judge: J }), 7), w = K.map(k => k.why.replace(/, \d+%.*/, '')), n = new Set(w).size; few = Math.min(few, n);
+    ok(K.length === 7 && n >= 4, a + ' x ' + b + ' only ' + n + ' kinds'); ok(w.every(x => w.filter(y => y === x).length < 3), a + ' x ' + b + ' same kind 3 times'); ok(new Set(K.map(k => k.note)).size === 7 && K.every(k => plain(k.note)), a + ' x ' + b + ' notes ' + K.map(k => k.note)); }
+  console.log('blend kinds, fewest:', few);
+  let dup = 0, tot = 0; for (const n of ['flower', 'hex', 'moved', 'mix']) for (const f of [n === 'hex' ? 0.6 : 0.15]) { const K = await EVO.brood(P[n], CTX({ far: f, judge: J }), 8); tot += 8; dup += 8 - new Set(K.map(k => k.note)).size; for (const k of K) ok(!/less lobes/.test(k.note), 'less lobes'); } console.log('same words in a set:', dup, 'of', tot); ok(dup <= tot * 0.12, 'too many same notes');
+}
 console.log('checks', checks, 'failed', bad, 'in', ((Date.now() - t0) / 1000).toFixed(1) + ' s');
 if (bad) { console.log('evolve FAILED'); process.exit(1); } else console.log('evolve OK');
