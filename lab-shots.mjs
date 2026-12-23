@@ -1,0 +1,37 @@
+import { chromium } from 'playwright';
+const url = 'file://' + process.argv[2], O = process.argv[3];
+const b = await chromium.launch({ channel: 'chrome', args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
+const errs = [];
+const T0 = Date.now(), log = (...a) => console.log(((Date.now() - T0) / 1000).toFixed(1) + 's', ...a);
+async function phone(scheme, setup) {
+  const c = await b.newContext({ viewport: { width: 412, height: 840 }, deviceScaleFactor: 2, colorScheme: scheme || 'light', hasTouch: true, isMobile: true }), p = await c.newPage();
+  p.on('pageerror', e => { errs.push(e.message); log('ERR', e.message); }); p.on('console', m => { if (m.type() === 'error') log('console', m.text()); });
+  await p.goto(url); await p.waitForFunction(() => document.querySelector('#busy')?.style.display === 'none' && document.querySelector('#stat')?.textContent.length > 0, null, { timeout: 120000 });
+  return p;
+}
+const step = async (n, f) => { try { await f(); log('ok', n); } catch (e) { log('FAIL', n, e.message.split('\n')[0]); errs.push(n); } };
+const p = await phone('light');
+const shot = (n, q = p) => q.screenshot({ path: `${O}/${n}.png` });
+const grown = (q = p) => q.waitForFunction(() => document.querySelectorAll('#explore .xtile').length === 9 && !document.querySelector('#explore .xtile.wait'), null, { timeout: 90000 });
+const far = (v, q = p) => q.evaluate(v => { const r = document.querySelector('#xFar'); r.value = v; r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change')); }, v);
+const kid = (i, q = p) => q.locator('#explore .xtile:not(.mid):not([disabled])').nth(i).tap();
+await step('design', async () => { await shot('01-design'); });
+await step('open', async () => { const t = Date.now(); await p.tap('#fromEvolve'); await p.waitForTimeout(250); await shot('02-opening'); await grown(); log('8 kids in', Date.now() - t, 'ms'); await shot('03-grow'); });
+for (const v of [3, 60, 95]) await step('far ' + v, async () => { const t = Date.now(); await far(v); await p.waitForTimeout(50); await grown(); log('ms', Date.now() - t); await shot('04-far-' + v); });
+await step('walk', async () => { await far(55); await grown(); for (let i = 0; i < 6; i++) { await kid((i * 3 + 1) % 7); await p.waitForTimeout(60); await grown(); if (i === 1 || i === 3) await p.tap('#xHeart'); } await shot('05-walk'); });
+await step('branch', async () => { await p.locator('#xTrail .xt1').nth(2).tap(); await p.waitForTimeout(60); await grown(); await kid(4); await p.waitForTimeout(60); await grown(); await shot('06-branch'); });
+await step('tree', async () => { await p.tap('#xTree'); await p.waitForTimeout(900); await shot('07-tree'); await p.tap('#xDone'); });
+await step('hearts', async () => { await p.tap('#xHearts'); await p.waitForTimeout(700); await shot('08-hearts'); await p.tap('#xDone'); });
+await step('keep', async () => { await p.tap('#xKeep'); await p.waitForTimeout(300); await shot('09-keep'); await p.tap('label.tog:has(#xk-form)'); await p.tap('#xDone'); await p.waitForTimeout(400); await grown(); await shot('10-kept-idea'); await p.evaluate(() => { window.MouldExplore.data().keep.length = 0; }); });
+await step('peek', async () => { const bx = await p.locator('#explore .xtile').nth(1).boundingBox(); await p.mouse.move(bx.x + 40, bx.y + 40); await p.mouse.down(); await p.waitForTimeout(600); await p.mouse.up(); await p.waitForTimeout(300); await shot('11-peek'); await p.tap('#xDone'); });
+await step('glide', async () => { await far(45); await p.tap('.xseg [data-m="glide"]'); await p.waitForTimeout(700); await shot('12-glide-start');
+  const bx = await p.locator('#xBig').boundingBox(), cx = bx.x + bx.width / 2, cy = bx.y + bx.height / 2; await p.mouse.move(cx, cy); await p.mouse.down(); const t = Date.now();
+  await p.mouse.move(cx + 60, cy - 20, { steps: 10 }); await p.waitForTimeout(100); await shot('13-glide-mid'); await p.mouse.move(cx + 130, cy - 90, { steps: 12 }); log('glide 22 moves', Date.now() - t, 'ms'); await p.mouse.up(); await p.waitForTimeout(600); await shot('14-glide-end'); });
+await step('drift', async () => { await p.tap('#xDrift'); await p.waitForTimeout(4000); await p.tap('#xDrift'); await p.waitForTimeout(400); await shot('15-drift'); });
+await step('blend', async () => { await p.tap('.xseg [data-m="blend"]'); await p.waitForTimeout(300); await shot('16-blend-empty'); await p.tap('#xPickMate'); await p.waitForTimeout(900); await shot('17-mates'); await p.tap('#xSurprise'); await p.waitForSelector('#explore .xtile', { timeout: 30000 }); await grown(); await shot('18-blend'); await kid(2); await p.waitForTimeout(60); await grown(); await shot('19-after-blend'); });
+await step('new start', async () => { await p.tap('#xJump'); await p.waitForTimeout(60); await grown(); await shot('20-newstart'); });
+await step('use', async () => { await kid(3); await p.waitForTimeout(60); await grown(); await far(40); await grown(); await p.tap('#xUse'); await p.waitForTimeout(300); await p.waitForFunction(() => document.querySelector('#busy')?.style.display === 'none', null, { timeout: 60000 }); await p.waitForTimeout(500); await shot('21-used'); log('stat', await p.textContent('#stat'), 'store', await p.evaluate(() => (localStorage.getItem('mould.evo') || '').length)); });
+await step('reopen after reload', async () => { await p.reload(); await p.waitForFunction(() => document.querySelector('#stat')?.textContent.length > 0, null, { timeout: 120000 }); await p.tap('#fromEvolve'); await grown(); await shot('22-reopened'); });
+await step('dark small phone', async () => { const q = await phone('dark'); await q.setViewportSize({ width: 360, height: 640 }); await q.tap('#fromEvolve'); await grown(q); await shot('23-dark-small', q); await q.tap('.xseg [data-m="glide"]'); await q.waitForTimeout(700); await shot('24-dark-glide', q); });
+await step('earring', async () => { const q = await phone('light'); await q.evaluate(() => { const s = window.MouldUI.state(); s.ptype = 'ear6'; window.MouldUI.apply(s); }); await q.waitForTimeout(800); await q.tap('#fromEvolve'); await far(60, q); await grown(q); await shot('25-ear', q); });
+log(errs.length ? 'ERRORS ' + JSON.stringify(errs) : 'ALL OK'); await b.close();
