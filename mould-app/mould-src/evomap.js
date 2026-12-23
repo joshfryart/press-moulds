@@ -193,7 +193,7 @@
     }
     function where(i, j) {
       const a = Math.round(i / S), b = Math.round(j / S); let p = null, q = null, dp = 1e18, dq = 1e18;
-      for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) { const L = land(a + x, b + y), d = Math.hypot(i - L.x, j - L.y) * (L.home ? 0.85 : 1); if (d < dp) { q = p; dq = dp; p = L; dp = d; } else if (d < dq) { q = L; dq = d; } }
+      for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) { const L = land(a + x, b + y), d = Math.hypot(i - L.x, j - L.y) * (L.home ? 1.3 : 1); if (d < dp) { q = p; dq = dp; p = L; dp = d; } else if (d < dq) { q = L; dq = d; } }
       return { p, q, t: 0.5 * (1 - smooth((dq - dp) / WIDE)) };
     }
     const cache = new Map(), fixed = new Map(), keep = (m, k, v) => { if (m.size > 3000) m.clear(); m.set(k, v); return v; }, copy = c => ({ st: clone(c.st), land: c.land, name: c.name, home: c.home });

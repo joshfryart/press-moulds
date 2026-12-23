@@ -63,7 +63,7 @@ const ears = () => { try { return window.V5B.earShapes().filter(e => !e.soon).ma
 function ctx(far) {
   const c = cur(), p = c && D.nodes[c.p];
   return { far, keep: D.keep, rnd: Math.random, judge, taste: D.steer ? D.taste : null, liked: D.steer ? D.liked.map(l => l.st) : [], easy: D.easy, ears: ears(), randomFormula: RND.randomFormula, tick: wait,
-    last: D.steer && p && c.ops ? { from: p.st, to: c.st, ops: c.ops } : null };
+    lean: D.lean || null, last: D.steer && p && c.ops ? { from: p.st, to: c.st, ops: c.ops } : null };
 }
 const FAR = [[8, 'Tiny'], [30, 'Small'], [55, 'Medium'], [80, 'Big'], [101, 'Wild']], farName = v => FAR.find(f => v < f[0])[1];
 const FARSAY = { Tiny: 'polish the same shape', Small: 'close relatives', Medium: 'fresh takes on it', Big: 'far cousins', Wild: 'anything can happen' };
@@ -91,6 +91,7 @@ function build() {
     el.stage = h('div', { class: 'xstage' }),
     el.info = h('div', { class: 'xinfo' }),
     el.far = h('div', { class: 'xfar' }),
+    el.lean = h('div', { class: 'xlean', id: 'xLean' }),
     el.acts = h('div', { class: 'xacts' }),
     h('div', { class: 'xtrailbox' }, el.trail = h('div', { class: 'xtrail', id: 'xTrail' }), h('button', { class: 'xall', id: 'xTree', onclick: treeSheet, 'aria-label': 'Show the whole trail' }, icon('tree'), 'All')));
   document.body.append(R); document.body.classList.add('xopen');
@@ -98,7 +99,7 @@ function build() {
 function setMode(m) {
   D.mode = m; store(); run++; stopDrift(); lazy.length = 0;
   R.querySelectorAll('.xseg button').forEach(b => { b.classList.toggle('on', b.dataset.m === m); b.setAttribute('aria-selected', b.dataset.m === m); });
-  farUI(); trail(); head();
+  farUI(); leanUI(); trail(); head();
   gs = null; mp = null; tn = null; R.dataset.m = m;
   ({ grow: growUI, map: mapUI, glide: glideUI, tune: tuneUI, blend: blendUI })[m]();
 }
@@ -124,6 +125,10 @@ const liked = st => { const k = keyOf(st); return D.liked.find(l => keyOf(l.st) 
 function heart(st, note) {
   const o = liked(st); if (o) D.liked = D.liked.filter(l => l !== o); else { D.liked.unshift({ id: 'h' + (++D.n).toString(36), st: take(st), note: note || '' }); if (D.liked.length > 200) { D.liked.pop(); UI().toast('200 hearts is the most. The oldest one was let go'); } }
   head(); store(); UI().toast(o ? 'Heart removed. Tap it again to put it back' : D.steer ? 'Hearted. New shapes lean this way sometimes' : 'Hearted');
+}
+function leanUI() {      // which way the next 8 go: any way, or all a little calmer, bolder...
+  if (D.mode !== 'grow' || !EVO.LEANS) { el.lean.replaceChildren(); return; } const x = el.lean.scrollLeft;
+  el.lean.replaceChildren(...[{ k: '', name: 'Any way' }].concat(EVO.LEANS).map(q => h('button', { class: 'chip' + ((D.lean || '') === q.k ? ' on' : ''), 'data-lean': q.k, 'aria-pressed': (D.lean || '') === q.k, onclick: () => { D.lean = q.k === D.lean ? '' : q.k; store(); leanUI(); grow(); } }, q.name))); el.lean.scrollLeft = x;
 }
 function farUI() {
   const glideM = D.mode !== 'grow', TT = { grow: 'How far to go', glide: 'How much a drag changes', map: 'How fast shapes change' }[D.mode];
@@ -164,7 +169,7 @@ function growUI() {
   let k = sets.length - 1; while (k >= 0 && !(sets[k].from === D.cur && !sets[k].fresh && sets[k].key === setKey() && sets[k].kids.filter(Boolean).length > 5)) k--;
   if (k >= 0) showSet(k); else grow();
 }
-const setKey = () => [D.far, D.keep, D.easy].join();
+const setKey = () => [D.far, D.keep, D.easy, D.lean].join();
 const lastBtn = () => { const b = R && R.querySelector('#xLast'); if (b) b.disabled = atSet < 1; };
 function lastSet() { if (atSet < 1) return; run++; const s = sets[atSet - 1]; if (D.nodes[s.from]) D.cur = s.from; showSet(atSet - 1); trail(); }
 function fill(t, st, note) { t.classList.remove('wait'); put(t.firstChild, st, tpx()); t.lastChild.textContent = note || ''; }
@@ -257,9 +262,9 @@ function stopDrift() { if (!driftT) return; clearTimeout(driftT); driftT = 0; co
 // ---------- Map: an endless field of shapes. Close by are relatives, further out other lands. Drag to wander, tap to stop at one
 let mp = null;
 function mapUI() {
-  const c = cur(); let m = D.map; if (!m || (c.map !== m.key && m.root !== c.id) || !D.nodes[m.root]) m = D.map = { key: 'm' + (++D.n).toString(36), root: c.id, seed: Math.floor(Math.random() * 1e6), step: D.far / 100, x: 0, y: 0, z: 92 };
+  const c = cur(); let m = D.map; if (!m || (c.map !== m.key && m.root !== c.id) || !D.nodes[m.root]) m = D.map = { key: 'm' + (++D.n).toString(36), root: c.id, seed: Math.floor(Math.random() * 1e6), step: D.far / 100, x: 0, y: 0, z: 80 };
   const cv = h('canvas', { class: 'xmapcv', id: 'xMapCv' }); el.stage.replaceChildren(h('div', { class: 'xmapw' }, cv));
-  mp = { m, cv, map: MAP.make(D.nodes[m.root].st, m.seed, { step: Math.max(0.12, m.step) }), cells: new Map(), sel: null, dirty: true, vx: 0, vy: 0, far: 0 }; mapActs();
+  mp = { m, cv, map: MAP.make(D.nodes[m.root].st, m.seed, { step: 0.3 + 0.7 * m.step }), cells: new Map(), sel: null, dirty: true, vx: 0, vy: 0, far: 0 }; mapActs();
   if (c.map === m.key && c.at) mp.ring = c.at; info('Drag to wander. Tap a shape to stop there.');
   const pts = new Map(); let mv = 0, t0 = 0, last = 0, pinch = 0, hold = 0;
   cv.onpointerdown = e => { try { cv.setPointerCapture(e.pointerId); } catch (er) {} pts.set(e.pointerId, [e.clientX, e.clientY]); mp.vx = mp.vy = 0; if (pts.size === 1) { mv = 0; t0 = performance.now(); clearTimeout(hold); hold = setTimeout(() => { if (mv < 8 && pts.size === 1 && mp) { mv = 99; const q = cellAt(e); selCell(q); peek(mp.sel.st, mp.sel.name, () => { mapKeep(); setMode('grow'); }); } }, 450); } else { pinch = span(pts); mv = 99; } };
@@ -278,8 +283,8 @@ function mapActs() {
 const cellAt = e => { const r = mp.cv.getBoundingClientRect(); return [Math.round(mp.m.x + (e.clientX - r.left - r.width / 2) / mp.m.z), Math.round(mp.m.y + (e.clientY - r.top - r.height / 2) / mp.m.z)]; };
 function selCell(q) { const c = mp.map.fix(q[0], q[1], judge); mp.sel = { at: q, st: Object.assign(take(cur().st), take(c.st)), name: c.name }; mp.ring = q; mp.dirty = true; mapActs(); info(q[0] || q[1] ? c.name : 'Where you started'); }
 function mapKeep() { const s = mp && mp.sel; if (!s) return; mp.sel = null; if (keyOf(s.st) !== keyOf(cur().st)) addNode(s.st, s.name.toLowerCase(), D.cur, { map: mp.m.key, at: s.at }); trail(); }
-function fly(x, y) { const m = mp.m, x0 = m.x, y0 = m.y, d = Math.hypot(x - x0, y - y0), T = Math.min(1500, 350 + d * 45), t0 = performance.now(); mp.vx = mp.vy = 0; const me = mp;
-  const f = () => { if (mp !== me) return; const t = Math.min(1, (performance.now() - t0) / T), e = t * t * (3 - 2 * t); m.x = x0 + (x - x0) * e; m.y = y0 + (y - y0) * e; mp.dirty = true; if (t < 1) requestAnimationFrame(f); else { mapActs(); store(); } }; f(); }
+function fly(x, y, pickEnd) { const m = mp.m, x0 = m.x, y0 = m.y, d = Math.hypot(x - x0, y - y0), T = Math.min(1500, 350 + d * 45), t0 = performance.now(); mp.vx = mp.vy = 0; const me = mp;
+  const f = () => { if (mp !== me) return; const t = Math.min(1, (performance.now() - t0) / T), e = t * t * (3 - 2 * t); m.x = x0 + (x - x0) * e; m.y = y0 + (y - y0) * e; mp.dirty = true; if (t < 1) requestAnimationFrame(f); else { if (pickEnd) selCell([Math.round(x), Math.round(y)]); else mapActs(); store(); } }; f(); }
 function mapLoop() {
   const me = mp; let t1 = performance.now();
   const f = () => {
@@ -304,8 +309,9 @@ function mapLoop() {
   requestAnimationFrame(f);
 }
 function landSheet() {
-  sheet('Go to a land', b => { b.append(h('p', { class: 'hint' }, 'The map flies to the nearest one.')); const row = h('div', { class: 'xlands' }); b.append(row);
-    for (const n of [...new Set(MAP.KINDS)].sort()) row.append(h('button', { class: 'chip', onclick: () => { const f = mp && mp.map.find(n); shut(); if (f) fly(f.x, f.y); else UI().toast('None close by. Try New map'); } }, n)); });
+  sheet('Go to a land', b => { b.append(h('p', { class: 'hint' }, 'Each land is one family of shapes. Tap one and the map flies there.')); const row = h('div', { class: 'xlands' }); b.append(row);
+    row.className = 'xpick'; const me = mp, L = [...new Set(MAP.KINDS)].map(n => [n, me.map.find(n)]).filter(q => q[1]).sort((a, b) => a[0] < b[0] ? -1 : 1);
+    for (const [n, f] of L) { const cv = h('canvas', {}); row.append(h('button', { onclick: () => { shut(); fly(f.x, f.y, true); } }, cv, h('small', {}, n))); let c = null; Object.defineProperty(cv, '_st', { configurable: true, get: () => (c = c || me.map.fix(Math.round(f.x), Math.round(f.y), judge).st), set() {} }); lazyIn(cv, null, 130); } });
 }
 
 // ---------- Tune: every number and every shape move on its own slider, with the shape live on top
