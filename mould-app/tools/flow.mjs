@@ -9,7 +9,7 @@ export async function flow(b, url, out, errs) {
     const w = await p.evaluate(() => { const on = e => e.offsetParent && e.getClientRects().length, box = [...document.querySelectorAll('#p-bench button, #p-create button, #mouldPage button, #p-shop button, #sheet button, #nav button, .appbar button, #libPlate button')].filter(on);
       return { wide: document.documentElement.scrollWidth - innerWidth, small: box.filter(e => { const r = e.getBoundingClientRect(); return r.height < 44 && !e.closest('.grip, .grip *') && !e.classList.contains('grip'); }).map(e => (e.textContent || e.id).trim().slice(0, 24) + ' ' + Math.round(e.getBoundingClientRect().height)).slice(0, 6) }; });
     if (w.wide > 0) errs.push(`flow ${n}: page is ${w.wide}px too wide`); if (w.small.length) console.log('small buttons on', n, w.small.join(' | ')); };
-  const db = () => p.evaluate(() => JSON.parse(localStorage.getItem('mould.db')));
+  const db = () => p.evaluate(() => { const d = JSON.parse(localStorage.getItem('mould.db')); d.five = d.moulds.find(m => m.id === 'm0'); return d; });
   let taps = 0; const tap = async sel => { taps++; await p.locator(sel).first().click(); await p.waitForTimeout(250); };
   const count = {}, done = (job, want) => { count[job] = taps; if (taps !== want) errs.push(`flow: ${job} took ${taps} taps, not ${want}`); taps = 0; };
   const must = (ok, what) => { if (!ok) errs.push('flow: ' + what); };
@@ -24,7 +24,7 @@ export async function flow(b, url, out, errs) {
       groups: ['Flowers', 'Leaves'], sales: [{ id: 's1', date: iso(9), mouldId: 'm0', name: 'Five petal', qty: 2, price: 25, where: 'Ko-fi', note: 'gift' }, { id: 's2', date: iso(40), mouldId: '', name: 'Loose bead', qty: 1, price: 8, where: 'Market', note: '' }],
       parts: [{ id: 'p1', name: 'Bottom half (v6)', qty: 2 }], presses: [{ id: 'q1', date: iso(12), mouldId: 'm0', name: 'Five petal', good: 8, bad: 1, note: '', release: 'clean' }, { id: 'q2', date: iso(11), mouldId: 'm1', name: 'Slow rose', good: 1, bad: 0, note: '' }],
       prints: [{ id: 'r1', date: iso(14), kind: 'insert', mouldId: 'm0', partId: '', name: 'Five petal insert', ml: 1.9, result: 'Good', note: '' }], rollers: [], cur: 'm0', costs: { clayPrice: 4, cord: 1.5, low: 1 }, clays: [{ id: 'c1', name: 'Polymer clay', temp: 275, unit: 'F', min6: 15, dens: 1.35 }], plate: { w: 140, h: 88, gap: 1.6, v6: true } };
-    const keep = { 'mould.look': 'light', 'mould.cardfmt': 'sheet', 'mould.libview': 'gallery', 'mould.lastDesign': 'shape', 'mould.tab.shop': 'sales', 'mould.bake': JSON.stringify({ clay: 'Polymer clay', mm: 7, end: 0, text: '', rang: true }) };
+    const keep = { 'mould.look': 'light', 'mould.cardfmt': 'sheet', 'mould.libview': 'gallery', 'mould.lastDesign': 'shape', 'mould.bake': JSON.stringify({ clay: 'Polymer clay', mm: 7, end: 0, text: '', rang: true }) };
     for (const [k, v] of Object.entries(keep)) localStorage.setItem(k, v);
     localStorage.setItem('mould.db', JSON.stringify(db)); return { db, keep };
   });
@@ -67,13 +67,13 @@ export async function flow(b, url, out, errs) {
   await p.click('#p-bench .job.run .go'); await p.click('#p-bench .job.run .go'); await p.waitForTimeout(300); must((await line()).bake === 6, 'stopping early did not put the pieces back'); await p.click('#benchBaked'); await p.waitForTimeout(300);
   const L2 = await line(); must(L2.bake === 0 && L2.card === 13 && L2.sell === 13, 'line after baking ' + JSON.stringify(L2));
   await tap('#nav [data-nav="library"]'); await snap('b11-moulds'); await tap('#libList .gal button[title="Five petal"]'); await snap('b12-mould-page'); await tap('#mouldPage [data-job="card"]'); await snap('b13-card-sheet'); const d1 = dl.length; await tap('#cardMake'); done('Cards for one mould', 4);
-  await p.waitForTimeout(2500); must(dl.slice(d1).some(n => /^five-petal-kraft.*\.pdf$/.test(n)) && (await db()).moulds[0].carded === 6, 'cards not made: ' + dl.slice(d1)); await snap('b14-mould-carded', true);
+  await p.waitForTimeout(2500); must(dl.slice(d1).some(n => /^five-petal-kraft.*\.pdf$/.test(n)) && (await db()).five.carded === 6, 'cards not made: ' + dl.slice(d1)); await snap('b14-mould-carded', true);
   for (const t of ['money', 'stock', 'history', 'edit']) { await p.click(`#mpTabs [data-sub="${t}"]`); await p.waitForTimeout(150); must(await p.locator('#mpBody').isVisible(), 'mould page row ' + t); } await p.click('#mpTabs [data-sub="history"]'); await snap('b15-mould-history', true);
   await p.click('#mouldPage [data-job="sell"]'); await snap('b16-sell-sheet'); must(await p.evaluate(() => { window.MouldBack(); return !document.querySelector('#sheet') && document.body.dataset.page === 'mpage'; }), 'Back did not close the sheet first');
   await p.evaluate(() => window.MouldBack()); must(await p.evaluate(() => document.body.dataset.page) === 'library', 'Back from a mould');
   await tap('#nav [data-nav="shop"]'); await tap('.stile[aria-label^="Five petal"]'); await snap('b17-sell'); await tap('#shopMarket .till .big'); done('Record a sale', 3);
-  { const d = await db(), v = d.sales[d.sales.length - 1]; must(d.sales.length === 3 && v.price === 25 && v.where === 'Market' && d.moulds[0].stock === 5 && d.moulds[0].carded === 5, 'sale not recorded'); }
-  await p.click('#shopMarket .chip:text-is("Undo last sale")'); await p.waitForTimeout(300); { const d = await db(); must(d.sales.length === 2 && d.moulds[0].stock === 6 && d.moulds[0].carded === 6, 'undo did not put it back'); }
+  { const d = await db(), v = d.sales[d.sales.length - 1]; must(d.sales.length === 3 && v.price === 25 && v.where === 'Market' && d.five.stock === 5 && d.five.carded === 5, 'sale not recorded'); }
+  await p.click('#shopMarket .chip:text-is("Undo last sale")'); await p.waitForTimeout(300); { const d = await db(); must(d.sales.length === 2 && d.five.stock === 6 && d.five.carded === 6, 'undo did not put it back'); }
   await tap('#nav [data-nav="create"]'); await tap('#createLast .go'); done('Back to the last shape', 2); must(await p.evaluate(() => document.body.dataset.area) === 'design', 'Carry on did not open the design');
   await p.click('#nav [data-nav="create"]'); await p.click('#p-create [data-door="mould"]'); await snap('b18-pick'); await p.locator('#libList .gal button[title="Clover"]').click(); await p.waitForTimeout(800); must(await p.evaluate(() => document.body.dataset.page) === 'design' && await p.inputValue('#dname') === 'Clover', 'From a mould did not open it');
   await p.evaluate(() => { localStorage.setItem('mould.look', 'dark'); window.MouldLook(); });
