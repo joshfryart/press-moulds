@@ -914,6 +914,7 @@ function sendFiles(files, share) {          // files: [[name, mime, Uint8Array]]
   return (share === 'backup' ? A.saveBackup() : share ? A.share() : A.save()) || '';
 }
 window.MouldUI = {
+  revive: e => { if (!P5.dead(e)) return false; restartEngine(false); return true; },
   slider, formulaOf: m => formulaOfMould(m),
   useLines: (lines, name) => {        // a traced photo (or other ready lines) becomes the design, like a bake; Unbake/undo bring the old one back
     commit();

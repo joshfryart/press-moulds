@@ -20,15 +20,15 @@ const css = el('style'); css.textContent = `
 #p-roller ol { margin: 6px 0 0; padding-left: 20px; } #p-roller li { margin: 6px 0; font: var(--t-small); font-size: .875rem; }`;
 document.head.append(css);
 
-let o = Object.assign({}, R.DEF, { own: [], text: 'made by hand', face: 'plain', cut: '' }), view = 'clay', cv = null, viewer = null, ui = {}, timer = 0, art = null, last = null, busy = false, made = false, seenArt = '';
-try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && typeof s === 'object') for (const k of Object.keys(o)) if (typeof s[k] === typeof o[k]) o[k] = s[k]; if (s && s.id) o.id = s.id; } catch (e) {}
-if (!Array.isArray(o.own)) o.own = [];
+let o = R.tidy({ text: 'made by hand' }), view = 'clay', cv = null, viewer = null, ui = {}, timer = 0, art = null, last = null, busy = false, made = false, seenArt = '';
+try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && typeof s === 'object') o = R.tidy(s); } catch (e) {}
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) {} };
 const moulds = () => { try { return G.MouldLib.db().moulds.filter(m => m && m.id && (m.text || (m.state && (m.state.text || m.state.art || m.state.baked)))); } catch (e) { return []; } };
 const stateOf = m => Object.assign({}, m.state, { text: m.text || (m.state && m.state.text) || '' });
-const artCache = new Map();
+const artCache = new Map(), sum = t => { let a = 2166136261, b = 5381; for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = Math.imul(a ^ c, 16777619); b = Math.imul(b, 33) + c | 0; } return a + '.' + b + '.' + t.length; };
 function artOf(m, n) {             // a saved mould as a motif: its lines, or its drawn height
-  const st = stateOf(m), key = m.id + '|' + n + '|' + JSON.stringify(st).length + '|' + st.text; if (artCache.has(key)) return artCache.get(key);
+  const st = stateOf(m), key = n + '|' + sum(JSON.stringify(st));      // every change to the mould counts, not only its length
+  if (artCache.has(key)) return artCache.get(key);
   let a = null; try { const s = MIX.sample(st, n); if (s.heightAt) a = { heightAt: s.heightAt, half: 16 }; else { const L = s.lines.filter(l => !MIX.isCorner(l)); if (L.length) a = { lines: L }; } } catch (e) {}
   if (artCache.size > 60) artCache.clear(); artCache.set(key, a); return a;
 }
@@ -37,12 +37,13 @@ let faces = 0; try { if (document.fonts) for (const f of Object.values(FACES)) d
 let wordArt = null, wordKey = '';
 function words() {              // the words as a coverage picture, cropped to the ink; height = letter height
   const t = o.text.trim(), key = o.face + '|' + t; if (!t) return null; if (key === wordKey) return wordArt;
-  const c = el('canvas'), x = c.getContext('2d', { willReadFrequently: true }); x.font = FACES[o.face] || FACES.plain; c.width = Math.min(6000, Math.ceil(x.measureText(t).width) + 200); c.height = 360; x.font = FACES[o.face] || FACES.plain; x.textBaseline = 'middle'; x.fillText(t, 100, 180);
+  const c = el('canvas'), x = c.getContext('2d', { willReadFrequently: true }); const F = FACES[o.face] || FACES.plain; x.font = F; const wide = x.measureText(t).width, px = Math.min(200, 200 * 5600 / Math.max(1, wide)), G2 = F.replace('200px', px.toFixed(1) + 'px'); c.width = Math.ceil(wide * px / 200) + 200; c.height = 360; x.font = G2; x.textBaseline = 'middle'; x.fillText(t, 100, 180);
   const D = x.getImageData(0, 0, c.width, c.height).data; let x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1; for (let j = 0; j < c.height; j++) for (let i = 0; i < c.width; i++) if (D[(j * c.width + i) * 4 + 3] > 100) { x0 = Math.min(x0, i); x1 = Math.max(x1, i); y0 = Math.min(y0, j); y1 = Math.max(y1, j); }
   wordKey = key; if (x1 < 0) return wordArt = null; const w = x1 - x0 + 1, h = y1 - y0 + 1, m = new Float32Array(w * h); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) m[j * w + i] = D[((j + y0) * c.width + i + x0) * 4 + 3] / 255;
   return wordArt = { m, w, h, asp: w / h };
 }
-function source() { if (o.src === 'text') return words(); if (o.src !== 'art') return null; const m = moulds().find(x => x.id === o.id); return m ? artOf(m, 1200) : null; }
+const theMould = () => o.mould || moulds().find(x => x.id === o.id);      // a kept roller carries its own copy of the mould
+function source() { if (o.src === 'text') return words(); if (o.src !== 'art') return null; const m = theMould(); return m ? artOf(m, 1200) : null; }
 
 /* ---------- pictures ---------- */
 function paintTile(c, q, a, wmm, hmm) {
@@ -72,10 +73,10 @@ function refresh(slow) { clearTimeout(timer); keep(); timer = setTimeout(update,
 function update() {
   if (!made) return; art = source();
   try {
-    if (o.src === 'art' && !art) { say('Pick one of your moulds below.', true); ui.save.forEach(b => b.disabled = true); last = null; return; }
+    if (o.src === 'art' && !art) { say(o.id && moulds().length ? 'That mould is gone or has no lines. Pick another one below.' : 'Pick one of your moulds below.', true); ui.save.forEach(b => b.disabled = true); last = null; return; }
     if (o.src === 'text' && !art) { say('Type a word first.', true); ui.save.forEach(b => b.disabled = true); last = null; return; }
     const t = R.tile(o, art, 0.22), f = R.field(o, t), k = R.checks(o, t, f); last = { t, f, k }; stats(); if (view === 'clay') drawClay(); else show3d();
-  } catch (e) { say('Could not draw this one: ' + e.message, true); }
+  } catch (e) { last = null; ui.save.forEach(b => b.disabled = true); say('Could not draw this one: ' + e.message, true); }
 }
 function show3d() {
   if (!UI.ready()) { say('Setting up the 3D part…'); setTimeout(() => view !== 'clay' && made && show3d(), 600); return; }
@@ -83,13 +84,16 @@ function show3d() {
   try { const b = R.build(o, art, 0.35); if (view === 'use') viewer.set(R.scene(o, b, 78, COL)); else viewer.set(b.plates[Math.min(ui.pl || 0, b.plates.length - 1)].mesh, COL.roller); stats(b); }
   catch (e) { fail(e); }
 }
-function fail(e) { say('Could not build it: ' + (e && e.message || e), true); }
+function fail(e) { if (UI.revive && UI.revive(e)) { say('The 3D engine ran out of room, so it restarted. Please try again.', true); return; } say('Could not build it: ' + (e && e.message || e), true); }
 function say(t, bad) { ui.msg.textContent = t || ''; ui.msg.style.color = bad ? 'var(--ink)' : ''; }
 const ic = n => `<svg class="ic"><use href="#i-${n}"/></svg>`;
 function stats(b) {
+  ui.how.replaceChildren(...how().map(t => el('li', '', t)));
   const k = last.k, d = last.f.d; say('');
   ui.stat.innerHTML = `<span><b>${k.repeats}</b> repeats round</span><span>one turn <b>${k.C.toFixed(0)} mm</b></span><span>push <b>${k.effort}</b></span>` + (b ? `<span>resin <b>${Object.values(b.ml).reduce((a, x) => a + x, 0).toFixed(0)} ml</b></span><span><b>${b.plates.length}</b> plate${b.plates.length > 1 ? 's' : ''}</span><span><b>${Math.round(Math.max(...b.plates.map(q => q.z)) / 0.05)}</b> layers at 0.05</span>` : '');
   const okay = [`Repeat is ${k.tw.toFixed(1)} mm and meets itself at the join`, `Roller ${(2 * d.Rmax).toFixed(1)} mm across, ${d.L.toFixed(0)} mm long`];
+  if (o.src !== 'text' && k.off > 0.02 && k.off <= 0.15) okay.push(`${o.src === 'pat' ? 'Pattern' : 'Design'} comes out at ${k.real.toFixed(o.src === 'pat' ? 0 : 1)} ${k.unit}, so it joins`);
+  if (o.src === 'art' && art && art.heightAt) okay.push(`${last.t.dug ? 'Lowered' : 'Raised'} parts of this design come out ${o.style === 'pressed' ? 'sunk into' : 'standing up on'} the clay`);
   if (o.src === 'art' && o.lay === 'all') okay.push(last.t.cell.rep ? 'This design repeats by itself, so there is no mirror line' : 'No repeat of its own, so every second one is mirrored. Half step has no mirror line');
   ui.chk.replaceChildren(...k.list.map(c => { const r = el('div', 'chk'); r.innerHTML = ic('alert') + '<span></span>'; r.lastChild.textContent = c.m; return r; }), ...okay.map(m => { const r = el('div', 'chk'); r.innerHTML = ic('check') + '<span></span>'; r.lastChild.textContent = m; return r; }));
   ui.save.forEach(x => { x.disabled = busy || k.list.some(c => c.lvl === 'bad'); });
@@ -107,8 +111,9 @@ function buildPick() {
   if (o.src === 'text') { const f = el('input'); f.type = 'text'; f.maxLength = 40; f.value = o.text; f.id = 'rollText'; f.setAttribute('aria-label', 'Words on the roller'); f.style.width = '100%'; f.oninput = () => { o.text = f.value; refresh(true); }; c.append(f, el('p', 'hint', 'They read the right way round in the clay. The roller itself is mirrored for you.')); seg(c, [['plain', 'Plain'], ['round', 'Round'], ['slant', 'Slanted']], () => o.face, k => { o.face = k; refresh(); }); return; }
   const g = el('div', 'rgrid'), list = o.src === 'pat' ? R.PATS.map(p => ({ id: p.k, n: p.n })) : moulds().map(m => ({ id: m.id, n: m.name || 'Mould', m }));
   if (!list.length) c.append(el('p', 'hint', 'No saved moulds yet. Save a design first, or use a built-in pattern.'));
-  if (o.src === 'art' && list.length && !list.some(x => x.id === o.id)) o.id = list[0].id;
-  for (const x of list) { const b = btn('rt', '', () => { if (o.src === 'pat') o.pat = x.id; else o.id = x.id; g.querySelectorAll('.rt').forEach(y => y.classList.toggle('on', y === b)); buildSize(); refresh(); }), cvs = el('canvas'); b.dataset.pat = x.id; b.append(cvs, el('span', '', x.n)); b.classList.toggle('on', x.id === (o.src === 'pat' ? o.pat : o.id)); g.append(b);
+  if (o.src === 'art' && list.length && !o.id) o.id = list[0].id;
+  if (o.src === 'art' && o.mould) c.append(el('p', 'hint', `This kept roller uses its own copy of ${o.mould.name || 'the mould'}. Tap a mould to change it.`));
+  for (const x of list) { const b = btn('rt', '', () => { if (o.src === 'pat') o.pat = x.id; else { o.id = x.id; delete o.mould; } g.querySelectorAll('.rt').forEach(y => y.classList.toggle('on', y === b)); buildSize(); refresh(); }), cvs = el('canvas'); b.dataset.pat = x.id; b.append(cvs, el('span', '', x.n)); b.classList.toggle('on', x.id === (o.src === 'pat' ? o.pat : o.mould ? '' : o.id)); g.append(b);
     thumbs.push(() => { const q = Object.assign({}, R.DEF, o.src === 'pat' ? { pat: x.id, style: o.style } : { src: 'art', motif: 13, gap: 2, lay: 'grid', line: 0.8, style: o.style }), a = x.m ? artOf(x.m, 500) : null; if (x.m && !a) return; const w = 34; paintTile(cvs, q, a, w, w * 58 / 92); }); }
   c.append(g); const run = () => { const f = thumbs.shift(); if (!f || !g.isConnected) return; try { f(); } catch (e) {} setTimeout(run, 4); }; setTimeout(run, 60);
 }
@@ -130,7 +135,7 @@ function buildSize() {
   if (o.src === 'pat') sl(c, 'size', 'Pattern size', 50, 250, 5, '%'); else sl(c, 'motif', o.src === 'own' ? 'Tile size' : o.src === 'text' ? 'Letter height' : 'Design size', 6, 40, 0.5, 'mm');
   if (o.src === 'art') { if (o.lay !== 'all') sl(c, 'gap', 'Gap', 0, 20, 0.5, 'mm'); sl(c, 'turn', 'Turn', -180, 180, 5, '°'); seg(c, [['half', 'Half step'], ['grid', 'Straight'], ['flip', 'Flipped'], ['all', 'All over']], () => o.lay, k => { o.lay = k; if (k === 'all' && o.motif < 22) o.motif = 28; buildSize(); refresh(); }); }
   if (o.src === 'text') { sl(c, 'gap', 'Gap', 0, 20, 0.5, 'mm'); seg(c, [['half', 'Half step'], ['grid', 'Straight'], ['flip', 'Both ways up']], () => o.lay === 'all' ? 'half' : o.lay, k => { o.lay = k; refresh(); }); sl(c, 'depth', 'Depth', 0.3, 2, 0.05, 'mm'); return; }
-  const p = R.PATS.find(q => q.k === o.pat); if (!(o.src === 'pat' && p && p.soft)) { sl(c, 'line', 'Line width', 0.5, 4, 0.1, 'mm'); seg(c, [['flat', 'Flat lines'], ['round', 'Round lines']], () => o.edge, k => { o.edge = k; refresh(); }); }
+  const p = R.PATS.find(q => q.k === o.pat); if (!(o.src === 'pat' && p && p.soft)) { if (!(o.src === 'pat' && p && p.fixed)) sl(c, 'line', 'Line width', 0.5, 4, 0.1, 'mm'); seg(c, [['flat', 'Flat lines'], ['round', 'Round lines']], () => o.edge, k => { o.edge = k; refresh(); }); }
   sl(c, 'depth', 'Depth', 0.3, 2, 0.05, 'mm');
   if (o.src === 'pat' && p && p.make) c.append(btn('chip', 'Another one like this', () => { o.seed = o.seed % 9999 + 1; refresh(); }));
 }
@@ -143,16 +148,17 @@ function buildRoller() {
   if (o.hold === 'grips') d.append(el('p', 'hint', 'New resin or new settings? Print this first: a ring, a screw and a nut. The ring must spin on both, and the screw must turn in by hand. Tight: more gap. Wobbly: less.'), btn('chip', 'Save a small fit test', fitTest));
   c.append(d, btn('chip', 'Back to normal sizes', () => { for (const k of ['D', 'W', 'wall', 'fit', 'draft', 'rail', 'hold', 'depth', 'line']) o[k] = R.DEF[k]; buildSize(); buildRoller(); refresh(); }));
 }
-const nameOf = () => (o.src === 'pat' ? (R.PATS.find(p => p.k === o.pat) || {}).n : o.src === 'own' ? 'My drawing' : o.src === 'text' ? o.text.trim() || 'Words' : (moulds().find(m => m.id === o.id) || {}).name || 'design').trim();
-const HOW = ['Print at 0.05 mm layers (0.03 for finer sides), straight on the plate, no supports. The parts already stand the right way up.', 'Wash the inside of the roller and the grips well. Let it dry, then cure it standing up, turned once.',
-  'Slide the roller on the long grip and screw the short grip on until it stops. The roller must still spin.', 'Dust the roller and the clay with cornstarch. Lay the clay between the rails, a little thicker than them.', 'Roll once, slowly, one way only, with the ends on the rails. A second pass doubles the pattern.'];
+const nameOf = () => (o.src === 'pat' ? (R.PATS.find(p => p.k === o.pat) || {}).n : o.src === 'own' ? 'My drawing' : o.src === 'text' ? o.text.trim() || 'Words' : (theMould() || {}).name || 'design').trim();
+const how = () => ['Print at 0.05 mm layers (0.03 for finer sides), straight on the plate, no supports. The parts already stand the right way up.', `Wash the inside of the roller${o.hold === 'grips' ? ' and the grips' : ''} well. Let it dry, then cure it standing up, turned once.`,
+  o.hold === 'grips' ? 'Slide the roller on the long grip and screw the short grip on until it stops. The roller must still spin.' : 'Roll it under flat hands, one on each plain end.', o.rail > 0 ? 'Dust the roller and the clay with cornstarch. Lay the clay between the rails, a little thicker than them.' : 'Dust the roller and the clay with cornstarch. There are no rails, so keep the push even.',
+  `Roll once, slowly, one way only${o.rail > 0 ? ', with the ends on the rails' : ''}. A second pass doubles the pattern.`];
 function save(share) {
   if (busy) return; if (!UI.ready()) { UI.toast('Still setting up'); return; } if (share === 'github' && !(G.MouldGH && G.MouldGH.ready())) { UI.toast('Set up GitHub first: Settings › GitHub settings'); return; }
   busy = true; ui.save.forEach(b => b.disabled = true); say('Building the print files…');
   setTimeout(() => { let p; try {
-    const b = R.build(o, source(), 0.12), k = R.checks(o, b.tile, b.field), base = 'roller-' + nameOf().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40), n = b.plates.length;
+    const b = R.build(o, source(), 0.12), k = R.checks(o, b.tile, b.field), base = 'roller-' + (nameOf().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || (o.src === 'text' ? 'words' : 'design')), n = b.plates.length, stop = k.list.find(c => c.lvl === 'bad'); if (stop) throw new Error(stop.m);
     for (const q of b.plates) if (G.MouldCore.edgeCheck(q.mesh) !== 0) throw new Error('the print file did not close'); if (b.plates.some(q => q.big)) throw new Error('a part is bigger than the plate');
-    const ml = Object.values(b.ml).reduce((a, x) => a + x, 0), notes = [`Pattern roller: ${nameOf()}`, `Roller ${(2 * b.field.d.Rmax).toFixed(1)} mm across, ${b.field.d.L.toFixed(0)} mm long. ${k.repeats} repeats of ${k.tw.toFixed(2)} mm, one turn is ${k.C.toFixed(1)} mm.`, `Design ${o.style === 'pressed' ? 'pressed into' : 'standing up on'} the clay, ${o.depth} mm.`, `Resin about ${ml.toFixed(0)} ml.`, ...b.plates.map((q, i) => `Plate ${i + 1}: ${q.names.join(', ')}. ${q.z.toFixed(0)} mm tall.`), '', ...HOW.map((t, i) => `${i + 1}. ${t}`), '', 'Made with Mould Maker.'].join('\n');
+    const ml = Object.values(b.ml).reduce((a, x) => a + x, 0), notes = [`Pattern roller: ${nameOf()}`, `Roller ${(2 * b.field.d.Rmax).toFixed(1)} mm across, ${b.field.d.L.toFixed(0)} mm long. ${k.repeats} repeats of ${k.tw.toFixed(2)} mm, one turn is ${k.C.toFixed(1)} mm.`, `Design ${o.style === 'pressed' ? 'pressed into' : 'standing up on'} the clay, ${o.depth} mm.`, `Resin about ${ml.toFixed(0)} ml.`, ...b.plates.map((q, i) => `Plate ${i + 1}: ${q.names.join(', ')}. ${q.z.toFixed(0)} mm tall.`), '', ...how().map((t, i) => `${i + 1}. ${t}`), '', 'Made with Mould Maker.'].join('\n');
     const files = b.plates.map((q, i) => [`${base}${n > 1 ? '-plate-' + (i + 1) : ''}.stl`, 'model/stl', UI.stl(q.mesh)]); files.push([base + '-notes.txt', 'text/plain', new TextEncoder().encode(notes + '\n')]);
     const said = `${n} print file${n > 1 ? 's' : ''}, about ${ml.toFixed(0)} ml resin.`; p = share === 'github' ? G.MouldGH.send(files, 'rollers', say).then(t => said + ' ' + (t || '')) : Promise.resolve(said + ' ' + (UI.sendFiles(files, share) || ''));
   } catch (e) { p = Promise.reject(e); }
@@ -160,7 +166,7 @@ function save(share) {
 }
 function fitTest() {
   if (busy) return; if (!UI.ready()) { UI.toast('Still setting up'); return; }
-  try { const b = R.fitTest(o); if (G.MouldCore.edgeCheck(b.plates[0].mesh) !== 0) throw new Error('the print file did not close'); UI.toast(`Fit test, about ${b.ml.toFixed(0)} ml. ` + (UI.sendFiles([[`roller-fit-test-gap-${o.fit.toFixed(2)}.stl`, 'model/stl', UI.stl(b.plates[0].mesh)]], false) || '')); } catch (e) { UI.toast('Could not build it: ' + e.message); }
+  try { const b = R.fitTest(o); if (G.MouldCore.edgeCheck(b.plates[0].mesh) !== 0) throw new Error('the print file did not close'); UI.toast(`Fit test, about ${b.ml.toFixed(0)} ml. ` + (UI.sendFiles([[`roller-fit-test-gap-${o.fit.toFixed(2)}.stl`, 'model/stl', UI.stl(b.plates[0].mesh)]], false) || '')); } catch (e) { fail(e); UI.toast('Could not build it: ' + (e && e.message || e)); }
 }
 function make() {
   const host = document.getElementById('p-roller'); if (!host) return; made = true;
@@ -172,15 +178,15 @@ function make() {
   ui.cut = el('div'); seg(ui.cut, [['', 'Whole strip'], ['V6', 'Pendants'], ['ear', 'Earrings']], () => o.cut, k => { o.cut = k; if (view !== 'clay') setView('clay'); refresh(); });
   ui.kept = card('Kept rollers'); ui.pick = card(); ui.size = card(); ui.body = card(); const chk = card('Checks'); ui.chk = el('div'); chk.append(ui.chk);
   const files = card('Print files for the Mars 5'), row = el('div', 'row3'); ui.save = [btn('big', 'Save', () => save(false)), btn('big alt', 'Share', () => save(true)), btn('big alt', 'GitHub', () => save('github'))]; ui.save[0].id = 'rollSave'; row.append(...ui.save); files.append(row, btn('chip', 'Keep this roller', keepRoller), ui.msg);
-  const how = el('details'); how.append(el('summary', '', 'How to print it and roll with it')); const ol = el('ol'); HOW.forEach(t => ol.append(el('li', '', t))); how.append(ol); files.append(how);
+  const tips = el('details'); tips.append(el('summary', '', 'How to print it and roll with it')); ui.how = el('ol'); tips.append(ui.how); files.append(tips);
   host.replaceChildren(head, v, ui.stat, ui.cut, ui.kept, ui.pick, ui.size, ui.body, chk, files); setView('clay'); buildAll(); buildKept();
 }
 function buildAll() { buildPick(); buildSize(); buildRoller(); }
 /* ---------- kept rollers: in the library file, so backups carry them ---------- */
 const kept = () => { try { const d = G.MouldLib.db(); return Array.isArray(d.rollers) ? d.rollers : (d.rollers = []); } catch (e) { return []; } };
-const clean = s => { const q = Object.assign({}, R.DEF, { own: [], text: '', face: 'plain', cut: '' }); for (const k of Object.keys(q)) if (s && typeof s[k] === typeof q[k]) q[k] = JSON.parse(JSON.stringify(s[k])); if (s && s.id) q.id = s.id; return q; };
+const clean = R.tidy;
 function keepRoller() {
-  if (!last) { UI.toast('Nothing to keep yet'); return; } const L = kept(), st = clean(o), t = Date.now(); let n = nameOf(), k = 2; while (L.some(x => x.name === n)) n = nameOf() + ' ' + k++;
+  if (!last) { UI.toast('Nothing to keep yet'); return; } const L = kept(), st = clean(o), t = Date.now(); if (st.src !== 'art') delete st.mould; else if (!st.mould) { const m = theMould(); if (m) st.mould = JSON.parse(JSON.stringify({ name: m.name || '', state: stateOf(m) })); } let n = nameOf(), k = 2; while (L.some(x => x.name === n)) n = nameOf() + ' ' + k++;
   L.unshift({ id: 'r' + t.toString(36) + Math.floor(Math.random() * 1e6).toString(36), name: n, state: st, created: t, updated: t }); G.MouldLib.save(); buildKept(); UI.toast('Kept: ' + n);
 }
 function buildKept() {

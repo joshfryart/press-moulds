@@ -99,7 +99,7 @@ function box(lines) { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const l
 // o.src: 'pat' built-in | 'art' { lines } or { heightAt } from a saved mould or drawing | 'own' strokes drawn on the tile (0..1)
 function cellOf(o, art) {
   if (o.src === 'art' && art && o.lay === 'all') { const q = repeatOf(art, o.turn); return q ? { w: q.w * o.motif, h: q.h * o.motif, m: o.motif, rep: q } : { w: 2 * o.motif, h: 2 * o.motif, m: o.motif }; }      // its own repeat, or mirrored every second time
-  if (o.src === 'art' && art) { const m = o.motif + o.gap, half = o.lay === 'half' || o.lay === 'flip'; return { w: half ? 2 * m : m, h: half ? m : m, half, m }; }
+  if (o.src === 'art' && art) { const m = o.motif + o.gap, half = o.lay === 'half' || o.lay === 'flip'; return { w: half ? 2 * m : m, h: m, half, m, my: m }; }
   if (o.src === 'text') { const a = art ? art.asp : 3, w = a * o.motif + o.gap, h = o.motif + o.gap, half = o.lay !== 'grid'; return { w, h: half ? 2 * h : h, half, gw: w, gh: h }; }      // words read along the roll
   if (o.src === 'own') return { w: o.motif * 1.6, h: o.motif * 1.6 };
   const p = PATS.find(q => q.k === o.pat) || PATS[0], s = o.size / 100; return { w: p.w * s, h: p.h * s, p };
@@ -107,18 +107,21 @@ function cellOf(o, art) {
 function layout(o, art) {        // whole repeats round the roller; the tile is scaled the same both ways, so nothing stretches
   const C = PI * o.D, c = cellOf(o, art); let n = Math.max(1, Math.round(C / c.w)), s = C / n / c.w;
   if (o.src === 'text') { const ink = c.w - o.gap; if (n > 1 && C / n - ink < o.gap * 0.6) n--; if (C / n - ink >= Math.min(o.gap, 2) * 0.6) { s = 1; c.w = C / n; } else s = C / n / c.w; }      // words keep their size: the gap takes up the slack
+  else if (o.src === 'art' && c.my && o.gap > 0) { const q = c.half ? 2 : 1, room = k => C / k / q - o.motif; if (n > 1 && room(n) < o.gap * 0.6) n--; if (room(n) >= Math.min(o.gap, 2) * 0.6) { s = 1; c.m = C / n / q; c.w = C / n; } else s = C / n / c.w; }      // so do designs
   return { C, n, s, tw: C / n, th: c.h * s, cell: c };
 }
+// a drawing can go below its background (the Lower tool): find how far, so lowered strokes are not lost
+function rangeOf(art, hw) { if (art.span) return art.span; let lo = 0, hi = 0; for (let j = 0; j <= 220; j++) for (let i = 0; i <= 220; i++) { const x = (i / 110 - 1) * hw, y = (j / 110 - 1) * hw; if (x * x + y * y > 2 * hw * hw) continue; const h = art.heightAt(x, y); if (h < lo) lo = h; if (h > hi) hi = h; } return art.span = [Math.max(-1, lo), Math.min(1, hi)]; }
 function tile(o, art, res) {
   const L = layout(o, art), nx = Math.max(8, Math.round(L.tw / res)), ny = Math.max(8, Math.round(L.th / res)), px = L.tw / nx, py = L.th / ny;
   const run = o.depth * Math.tan(o.draft * PI / 180), pad = run + 0.3, lw = o.line; let H, T = null, soft = false;
   if (o.src === 'art' && art) {
-    const c = L.cell, m = c.m * L.s, R = o.motif * L.s / 2, all = o.lay === 'all', spots = all ? [[m / 2, m / 2, 1, 1], [m * 1.5, m / 2, -1, 1], [m / 2, m * 1.5, 1, -1], [m * 1.5, m * 1.5, -1, -1]] : o.lay === 'half' ? [[m / 2, m / 2, 1], [m * 1.5, m, 1]] : o.lay === 'flip' ? [[m / 2, m / 2, 1], [m * 1.5, m / 2, -1]] : [[m / 2, m / 2, 1]];
+    const c = L.cell, m = c.m * L.s, my = (c.my || c.m) * L.s, R = o.motif * L.s / 2, all = o.lay === 'all', spots = all ? [[m / 2, m / 2, 1, 1], [m * 1.5, m / 2, -1, 1], [m / 2, m * 1.5, 1, -1], [m * 1.5, m * 1.5, -1, -1]] : o.lay === 'half' ? [[m / 2, my / 2, 1], [m * 1.5, my, 1]] : o.lay === 'flip' ? [[m / 2, my / 2, 1], [m * 1.5, my / 2, -1]] : [[m / 2, my / 2, 1]];
     const tr = o.turn * PI / 180;
-    if (art.heightAt) { soft = true; H = new Float32Array(nx * ny); const hw = art.half || 14, co = Math.cos(tr), si = Math.sin(tr);
+    if (art.heightAt) { soft = true; const hw = art.half || 14, [lo, hi] = rangeOf(art, hw), dug = lo < -0.05 && hi < 0.05, both = lo < -0.05 && !dug, base = both ? -lo / (hi - lo) : 0; H = new Float32Array(nx * ny).fill(base); L.dug = dug; L.both = both; const hit = both ? new Uint8Array(nx * ny) : null, co = Math.cos(tr), si = Math.sin(tr);
       const far = all ? R : R * 1.42, zoom = all ? hw * 0.7 / R : hw / R;      // all over: only the middle square, a disc has no corners
       for (const [cx, cy, fx, fy = 1] of spots) for (let j = Math.floor((cy - far) / py); j <= (cy + far) / py; j++) for (let i = Math.floor((cx - far) / px); i <= (cx + far) / px; i++) {
-        const u = (i * px - cx) * zoom * (all ? fx : 1), v = (j * py - cy) * zoom * fy, x = (u * co + v * si) * (all ? 1 : fx), y = -u * si + v * co, z = clamp(art.heightAt(x, y), 0, 1), k = mod(j, ny) * nx + mod(i, nx); if (z > H[k]) H[k] = z; }
+        const u = (i * px - cx) * zoom * (all ? fx : 1), v = (j * py - cy) * zoom * fy, x = (u * co + v * si) * (all ? 1 : fx), y = -u * si + v * co, h = art.heightAt(x, y) || 0, z = clamp(dug ? -h : both ? (h - lo) / (hi - lo) : h, 0, 1), k = mod(j, ny) * nx + mod(i, nx); if (both ? !hit[k] || Math.abs(z - base) > Math.abs(H[k] - base) : z > H[k]) H[k] = z; if (both) hit[k] = 1; }
     } else { const B = box(art.lines), sc = all ? 2 * R * fillOf(art.lines, B, tr) / Math.max(1e-6, B[1] - B[0], B[3] - B[2]) : 2 * (R - lw / 2) / Math.max(1e-6, B[1] - B[0], B[3] - B[2]), mx = (B[0] + B[1]) / 2, my = (B[2] + B[3]) / 2, parts = [];
       if (all && L.cell.rep) { const q = L.cell.rep, k = 2 * R / Math.max(1e-6, B[1] - B[0], B[3] - B[2]); for (const l of art.lines) { const P = l.filter(p => isFinite(p[0] + p[1])).map(p => [p[0] - mx, p[1] - my]); if (P.length) for (const c of clipBox(xf(P, k, tr, 0, 0), L.tw / 2, L.th / 2, q.x * 2 * R, q.y * 2 * R)) parts.push(S(thin(c, px))); } }
       else for (const [cx, cy, fx, fy = 1] of spots) for (const l of art.lines) { const P = l.filter(p => isFinite(p[0] + p[1])).map(p => [p[0] - mx, p[1] - my]); if (P.length && all) for (const q of clipBox(xf(P, sc, tr, 0, 0), R)) parts.push(S(thin(q.map(([a, b]) => [cx + a * fx, cy + b * fy]), px))); else if (P.length) parts.push(S(thin(xf(P.map(([a, b]) => [a * fx, b]), sc, tr, cx, cy), px))); }
@@ -190,7 +193,7 @@ function field(o, t) {           // radius at column i (strip x), pattern row j 
   // words and designs in straight rows: only whole rows, centred, so nothing is cut through at the edges
   const whole = o.src === 'text' ? t.cell.gh * t.s : o.src === 'art' && (o.lay === 'grid' || o.lay === 'flip') ? t.th : 0, nr = whole ? Math.floor((o.W + o.gap * t.s + 0.01) / whole) : 0, v0 = nr ? (nr * whole - o.W) / 2 : (t.th - o.W) / 2;
   for (let j = 0; j <= rows; j++) { const y = j * dy, v = y + v0, e = nr && (v < 0 || v > nr * whole) ? 0 : clamp(Math.min(y, o.W - y) / run, 0, 1); for (let i = 0; i < t.nx; i++) { const r = d.R + sg * o.depth * Math.min(hAt(t, i, v), e); for (let k = 0; k < t.n; k++) A[j * N + k * t.nx + i] = r; } }
-  return { r: A, N, rows, dy, C: PI * o.D, d };
+  return { r: A, N, rows, dy, C: PI * o.D, d, cutOff: whole > 0 && nr === 0 };
 }
 function rollerMesh(o, f) {      // closed by construction: rings round the profile, both directions wrap
   const { N, rows, dy, d } = f, Z = [], K = [];
@@ -332,17 +335,34 @@ function checks(o, t, f) {
   const thinOf = inv => {      // share of the design (or the gaps) narrower than w
     const w = 0.5, r = w / 2, P = 8, nx = t.nx + 2 * P, ny = t.ny + 2 * P, M = new Uint8Array(nx * ny); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) M[j * nx + i] = (H[mod(j - P, t.ny) * t.nx + mod(i - P, t.nx)] > 0.5) !== inv ? 1 : 0;
     const p = (t.px + t.py) / 2, E = G.MouldCore.edt2(M.map(v => 1 - v), nx, ny), core = new Uint8Array(nx * ny); for (let k = 0; k < core.length; k++) core[k] = Math.sqrt(E[k]) * p > r ? 1 : 0; const E2 = G.MouldCore.edt2(core, nx, ny); let bad = 0, all = 0; for (let j = P; j < ny - P; j++) for (let i = P; i < nx - P; i++) { const k = j * nx + i; if (!M[k]) continue; all++; if (Math.sqrt(E2[k]) * p > r + p) bad++; } return all ? bad / all : 0; };
+  if (f.cutOff) add('bad', o.src === 'text' ? 'The letters are taller than the pattern is wide. Make the pattern wider or the letters smaller.' : 'The design is bigger than the pattern is wide, so it would be cut off. Make the pattern wider or the design smaller.');
+  else if (o.src === 'art' && t.cell.my && o.motif * t.s > o.W) add('warn', 'The design is bigger than the pattern is wide, so its top and bottom are cut off.');
+  const real = o.src === 'pat' ? o.size * t.s : o.motif * t.s, unit = o.src === 'pat' ? '%' : 'mm', asked = o.src === 'pat' ? o.size : o.motif, off = Math.abs(t.s - 1);
+  if (o.src !== 'text' && off > 0.15) add('warn', `It comes out at ${real.toFixed(o.src === 'pat' ? 0 : 1)} ${unit}, not ${asked} ${unit}, so that whole repeats fit round this roller. Another size or roller gets closer.`);
+  if (t.both) add('warn', 'This drawing has raised and lowered parts, so the whole background is pushed down too. It takes more force.');
   if (o.src === 'text' && t.s < 0.9) add('warn', `The words are longer than one turn, so letters shrink to ${(o.motif * t.s).toFixed(1)} mm. Use a wider roller or fewer words.`);
-  if (!t.soft && on > 0.7) add('warn', 'The lines run together into one patch. Make the design bigger or the lines thinner.');
+  if (!t.soft && on > 0.98) add('bad', 'The lines are so thick that they fill everything. Make them thinner or the pattern bigger.');
+  else if (!t.soft && on > 0.7) add('warn', 'The lines run together into one patch. Make the design bigger or the lines thinner.');
   const lines = thinOf(false), gaps = thinOf(true);
   if (!t.soft && lines > 0.04) add('warn', `${Math.round(lines * 100)}% of the design is under 0.5 mm wide. Fine lines fade in clay. Make lines thicker or the pattern bigger.`);
   if (!t.soft && gaps > 0.04) add('warn', `${Math.round(gaps * 100)}% of the gaps are under 0.5 mm. They may fill or clog. Use thinner lines or a bigger pattern.`);
-  if (o.rail > 0 && o.style === 'pressed' && o.rail - o.depth < 1) add('warn', `Only ${(o.rail - o.depth).toFixed(1)} mm clay is left under the pattern. Use thicker rails or less depth.`);
+  if (o.rail > 0 && o.style === 'pressed' && o.rail - o.depth <= 0) add('bad', 'The pattern is deeper than the rails, so it would roll on the table. Use thicker rails or less depth.');
+  else if (o.rail > 0 && o.style === 'pressed' && o.rail - o.depth < 1) add('warn', `Only ${(o.rail - o.depth).toFixed(1)} mm clay is left under the pattern. Use thicker rails or less depth.`);
   if (effort === 'Firm') add('warn', o.style === 'pressed' ? 'This pushes a lot of clay down. Less depth or thinner lines rolls easier.' : 'Raised designs push the whole background down. "Pressed in" or less depth rolls easier.');
   if (d.bore < 6) add('bad', 'Roller too thin for a hollow middle. Make it wider.');
   if (o.hold === 'grips') { const g = gripDims(o); if (g.tip + TH.L > PLATE.z) add('bad', `The grip rod is ${Math.round(g.tip + TH.L)} mm tall, over the ${PLATE.z} mm limit. Make the roller shorter or use no grips.`); if (g.jr < TH.r + TH.e + 1.8 + 1.5) add('bad', 'Roller too thin for grips. Make it wider or use no grips.'); }
   if (d.L > PLATE.z) add('bad', 'Roller is taller than the printer.'); if (2 * d.Rmax > PLATE.h) add('bad', 'Roller is wider than the plate.');
-  return { list: out, effort, push, on, repeats: t.n, tw: t.tw, th: t.th, C: f.C };
+  return { list: out, effort, push, on, real, unit, off, repeats: t.n, tw: t.tw, th: t.th, C: f.C };
 }
-G.MouldRollerCore = { DEF, PATS, PLATE, BAND, TH, PLAY, layout, tile, field, dims, gripDims, rollerMesh, rollerPart, grip, rail, build, fitTest, strip, shade, scene, checks, solid, flat, joinMesh, setPlate };
+for (const p of PATS) if (['dots', 'basket', 'blossom', 'fern', 'stars'].includes(p.k)) p.fixed = true;      // drawn at set widths: no line width to choose
+// saved settings may be old or damaged: keep only what the screen could have made
+const LIM = { size: [50, 250], motif: [6, 40], gap: [0, 20], turn: [-180, 180], line: [0.5, 4], depth: [0.3, 2], W: [20, 100], D: [24, 80], rail: [0, 8], fit: [0.15, 0.6], wall: [2, 5], draft: [10, 45], seed: [1, 9999] };
+const ONE = { src: ['pat', 'art', 'text', 'own'], style: ['pressed', 'raised'], edge: ['flat', 'round'], lay: ['half', 'grid', 'flip', 'all'], hold: ['grips', 'bare'], pat: PATS.map(p => p.k), face: ['plain', 'round', 'slant'], cut: ['', 'V6', 'ear'] };
+function tidy(s) {
+  const q = Object.assign({}, DEF, { own: [], text: '', face: 'plain', cut: '' }); if (!s || typeof s !== 'object') return q;
+  for (const k of Object.keys(q)) { const v = s[k]; if (LIM[k]) { if (Number.isFinite(v)) q[k] = clamp(v, LIM[k][0], LIM[k][1]); } else if (ONE[k]) { if (ONE[k].includes(v)) q[k] = v; } else if (k === 'text') { if (typeof v === 'string') q.text = v.slice(0, 40); } }
+  if (Array.isArray(s.own)) q.own = s.own.filter(a => a && Array.isArray(a.p)).map(a => ({ w: Number.isFinite(a.w) ? clamp(a.w, 0.2, 5) : 1, p: a.p.filter(p => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])).map(p => [clamp(p[0], -3, 4), clamp(p[1], -3, 4)]) })).filter(a => a.p.length);
+  if (typeof s.id === 'string') q.id = s.id; if (s.mould && typeof s.mould === 'object' && s.mould.state) q.mould = JSON.parse(JSON.stringify(s.mould)); return q;
+}
+G.MouldRollerCore = { tidy, LIM, DEF, PATS, PLATE, BAND, TH, PLAY, layout, tile, field, dims, gripDims, rollerMesh, rollerPart, grip, rail, build, fitTest, strip, shade, scene, checks, solid, flat, joinMesh, setPlate };
 })(typeof window !== 'undefined' ? window : globalThis);
