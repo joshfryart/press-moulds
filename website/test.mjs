@@ -27,6 +27,7 @@ await step('open', async () => { await p.goto(url); await up(); must(await p.eva
 await step('design', async () => {
   await nav('create'); await snap('2-create'); await p.click('#createLast .go'); await p.waitForTimeout(3000);
   must(!(await p.textContent('#err')).trim(), 'design has no error'); must(/\d/.test(await p.textContent('#stat')), 'design is measured: ' + await p.textContent('#stat'));
+  const why = await p.evaluate(() => { const c = document.createElement('canvas'); let m = ''; c.addEventListener('webglcontextcreationerror', e => m = e.statusMessage); return c.getContext('webgl') ? 'WebGL on' : 'WebGL off: ' + m; }); console.log(why);
   const shades = await p.evaluate(async () => { const c = document.querySelector('#cv'), g = c.getContext('webgl'); if (!g || g.isContextLost()) return 0; const px = new Uint8Array(4), s = new Set(); for (let i = 1; i < 20; i++) for (let k = 1; k < 20; k++) { g.readPixels(c.width * i / 20 | 0, c.height * k / 20 | 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); s.add(px.join()); } return s.size; });
   must(shades > 5, `3D view is drawn (${shades} shades)`); await snap('3-design'); });
 await step('save print files', async () => {
@@ -40,7 +41,7 @@ await step('mould page and card', async () => {
   await p.click('#libView .chip:text-is("List")'); await p.fill('#libFind', 'Web test'); await p.waitForTimeout(500); await p.locator('#libList .chip:text-is("Stock and sales")').first().click(); await p.waitForSelector('#mouldPage #mpTabs'); await snap('6-mould');
   await p.click('#mouldPage .act:has-text("Card")'); await p.waitForSelector('#sheet #cardMake'); await p.waitForTimeout(400); await snap('7-card');
   const d = await grab(() => p.click('#cardMake')); must(/\.pdf$/.test(d.name) && fs.readFileSync(d.file).subarray(0, 5).toString() === '%PDF-', 'card PDF saved: ' + d.name);
-  if (await p.locator('#sheet').count()) { await p.goBack(); await p.waitForTimeout(500); must(!(await p.locator('#sheet').count()), 'browser Back closes the sheet'); } });
+  if (!(await p.locator('#sheet').count())) await p.click('#mouldPage .act:has-text("Card")'); await p.waitForSelector('#sheet'); await p.goBack(); await p.waitForTimeout(500); must(!(await p.locator('#sheet').count()), 'browser Back closes the sheet'); await p.goBack(); await p.waitForTimeout(500); must(await p.evaluate(() => document.body.dataset.page) === 'library', 'second Back returns to Moulds'); });
 await step('evolve', async () => { await nav('create'); await p.click('#p-create [data-door="evolve"]');
   await p.waitForFunction(() => document.querySelectorAll('#explore .xtile').length === 9 && !document.querySelector('#explore .xtile.wait'), null, { timeout: 180000 }); await snap('8-evolve');
   await p.goBack(); await p.waitForTimeout(500); must(await p.locator('#nav').isVisible() && p.url() === url, 'browser Back leaves Evolve and stays on the site'); });
@@ -57,7 +58,7 @@ await step('reload keeps it', async () => { await p.reload(); await up(); must((
 await step('offline', async () => { await p.waitForFunction(async () => { const c = await caches.open('mould-site'); return !!(await c.match('./')); }, null, { timeout: 60000 }); await p.reload(); await up();
   quiet = true; server.closeAllConnections(); await new Promise(r => server.close(r)); await p.reload(); await up(); must(await p.locator('#p-bench').isVisible(), 'opens with no connection'); server = await serve(8123); await p.waitForTimeout(500); quiet = false; });
 await step('restore in a clean browser', async () => { const c2 = await b.newContext({ ...view }); c2.setDefaultTimeout(60000); const old = p; p = await c2.newPage(); listen(p); await p.goto(url); await up();
-  must(!(await db())?.moulds?.some(m => m.name === 'Web test'), 'a new visitor does not see it'); await show('#libBackup'); await p.setInputFiles('#importFile', backup.file); await p.waitForTimeout(1500); must((await db()).moulds.some(m => m.name === 'Web test'), 'restore brings it back');
+  must(!(await db())?.moulds?.some(m => m.name === 'Web test'), 'a new visitor does not see it'); await show('#libBackup'); await p.setInputFiles('#importFile', backup.file); await p.waitForTimeout(1500); must((await db()).moulds.some(m => m.name === 'Web test'), 'restore brings it back'); { const m = (await db()).moulds; must(m.length === new Set(m.map(x => x.name + x.text)).size, `no mould shows twice after restore (${m.length})`); }
   await p.evaluate(() => { localStorage.setItem('mould.look', 'dark'); window.MouldLook(); }); await nav('library'); await p.waitForTimeout(2500); await snap('11-dark-moulds'); await nav('shop'); await snap('12-dark-sell'); await c2.close(); p = old; });
 await b.close(); server.close();
 console.log(errs.length ? 'PROBLEMS:\n' + [...new Set(errs)].join('\n') : 'All good'); process.exit(errs.length ? 1 : 0);

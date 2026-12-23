@@ -17,9 +17,12 @@ def swap(old, new):
 # files go through the browser (web.js), not the Android bridge
 swap("if (!A) { if (share === 'backup') return '';", "if (!A && window.MouldWeb) return window.MouldWeb.send(files, share); if (!A) { if (share === 'backup') return '';")
 swap("window.MouldApp ? lastAuto() : 'Automatic backups run in the app.'", 'window.MouldWeb.lastBackup()')
+# every new visitor gets the starter moulds, so a backup from elsewhere would show them twice: untouched twins make way
+swap("      let added = 0;\n", "      let added = 0; window.MouldWeb.twins(DB, inc);\n")
 # words that are only true in the app
 swap("Moulds, drawings, photos, stock and sales live in this app. Each day a copy is also kept in Downloads, which stays if the app is removed. To get it back, use Restore and pick the newest file in Downloads › Mould Maker › Backups.",
      "Moulds, drawings, photos, stock and sales are kept only in this browser, on this device. Clearing browsing data removes them, and some browsers clear a site you have not opened for a while. Save a backup file often. Restore also takes a backup from the Android app.")
+swap("A copy goes to Downloads each day", "Save a copy, or bring one in")
 swap("'Back up to phone'", "'Save a backup file'")
 swap("Your phone will ring when it's done.", "Keep this page open: it can only beep while it is on screen.")
 swap("The photo stays on this phone", "The photo stays on this device")

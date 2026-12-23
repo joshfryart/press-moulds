@@ -40,12 +40,20 @@ function lastBackup() {
   const t = localStorage.getItem('mould.weblast'); if (!t) return 'No backup saved from this browser yet.';
   return 'Last backup from this browser: ' + new Date(t).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' }) + '.';
 }
-window.MouldWeb = { send, lastBackup, zip };
+function twins(db, inc) {                   // drop moulds here that the backup also has under another id, if nothing was ever done with them
+  const key = m => (m.name || '') + '\n' + (m.text || ''), ids = new Set(inc.moulds.map(m => m.id)), keys = new Set(inc.moulds.map(key)), used = new Set();
+  for (const k of ['sales', 'presses', 'prints']) for (const x of db[k] || []) used.add(x.mouldId);
+  db.moulds = db.moulds.filter(m => ids.has(m.id) || !keys.has(key(m)) || m.stock || m.inserts || used.has(m.id));
+}
+window.MouldWeb = { send, lastBackup, zip, twins };
 
-// Back: close a sheet or step back in the page, as in the app; at the Bench it leaves the site
+// Back: close a sheet or step back in the page, as in the app; at the Bench it leaves the site.
+// Browsers skip steps a page adds by itself, so the steps are added on a tap or key.
+const depth = () => (history.state && history.state.mould) || 0; let at = 0;
+const steps = () => { for (at = depth(); at < 4; at++) history.pushState({ mould: at + 1 }, ''); };
+addEventListener('pointerdown', steps, true); addEventListener('keydown', steps, true);
+addEventListener('popstate', () => { const d = depth(), back = d < at; at = d; if (back && !(window.MouldBack && window.MouldBack())) history.go(-d - 1); });
 addEventListener('load', () => {
-  history.pushState({ mould: 1 }, '');
-  addEventListener('popstate', () => { if (window.MouldBack && window.MouldBack()) history.pushState({ mould: 1 }, ''); else history.back(); });
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});      // ask the browser not to clear the moulds when space is short
   if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
 });
