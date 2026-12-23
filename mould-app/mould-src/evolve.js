@@ -796,5 +796,14 @@
   }
   function numName0(st, q) { const I = info(st), p0 = I.kind === 'polar' ? petals(st) : null; if (p0 && p0.n > 2 && p0.n < 25) { const p = petals(setKnobs(st, [[q, q.v * 1.25]])); return p && Math.abs(p.wide - p0.wide) / 0.03 >= Math.abs(p.low - p0.low) / 0.06 ? 'petal width' : 'petal depth'; } return { parametric: 'loop size', explicit: 'wave shape' }[I.kind] || 'shape number'; }
 
-  G.MouldEvolve = { morph, numName, numbers, nudge, GROUPS, LEANS, leans, gauge, target, kid, brood, learn, glide, blend, parts, OPS: Object.keys(OPS), info, keyOf, addMove, setKnob };
+  // a name for a saved shape: a word of its own and what it is, like Ember flower. The same shape always gets the same first try
+  const WORDS = 'Amber Anise Ash Aspen Autumn Basil Bay Birch Bramble Breeze Briar Brook Cedar Cinder Clay Cloud Clove Cobalt Comet Copper Coral Cove Crimson Dawn Delta Dew Drift Dusk Echo Elm Ember Fable Fawn Feather Fern Finch Fjord Flint Frost Garnet Ginger Glade Golden Grove Harbour Harvest Hazel Heather Heron Hollow Honey Indigo Iris Island Ivory Ivy Jade Jasper Juniper Kelp Lagoon Lantern Lark Laurel Lilac Linen Lunar Maple Marigold Marsh Meadow Mellow Mint Misty Moss Myrtle Nectar North Nova Oak Ochre Olive Onyx Opal Orchard Otter Pebble Pepper Petrel Pine Plum Poppy Prairie Quartz Quiet Rain Raven Reed River Robin Rowan Ruby Rustic Saffron Sage Sandy Scarlet Shadow Silver Sky Slate Solar Sparrow Spruce Storm Summer Sunny Tawny Teal Thistle Thyme Tidal Topaz Umber Velvet Violet Walnut Wild Willow Winter Wren'.split(' ');
+  function nameFor(st, taken, fam) {
+    const I = info(st), p = I.kind === 'polar' ? petals(st) : null, noun = (fam && fam !== 'Start' ? fam.toLowerCase() : '') || { polar: p && p.n > 2 && p.n < 25 ? 'flower' : 'loop', parametric: 'knot', explicit: 'wave', surface: 'hills', scalar: 'hills', baked: 'mix' }[I.kind] || (I.order > 2 ? 'rosette' : 'pattern');
+    let h = 7; for (const c of keyOf(st)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    for (let i = 0; i < WORDS.length; i++) { const n = WORDS[(h + i) % WORDS.length] + ' ' + noun; if (!taken.has(n.toLowerCase())) return n; }
+    return WORDS[h % WORDS.length] + ' ' + noun;
+  }
+
+  G.MouldEvolve = { morph, nameFor, numName, numbers, nudge, GROUPS, LEANS, leans, gauge, target, kid, brood, learn, glide, blend, parts, OPS: Object.keys(OPS), info, keyOf, addMove, setKnob };
 })(typeof window !== 'undefined' ? window : globalThis);
