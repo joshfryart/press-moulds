@@ -975,6 +975,7 @@ function page(p) {
   document.querySelectorAll('.page').forEach(s => s.classList.toggle('on', s.id === 'p-' + p));
   if (was !== p && (areaOf(was) !== areaOf(p) || !DESIGN.includes(p))) window.scrollTo(0, 0);
   if (p === 'draw' && window.MouldPen) window.MouldPen.home();
+  if (p === 'roller' && window.MouldRoller) window.MouldRoller.home();
   if (window.MouldLib) { if (!DESIGN.includes(p)) window.MouldLib.renderAll(); else if (p === 'save' && window.MouldLib.renderLibSave) window.MouldLib.renderLibSave(); }
 }
 document.querySelectorAll('#steps button').forEach(b => b.onclick = () => page(b.dataset.p));

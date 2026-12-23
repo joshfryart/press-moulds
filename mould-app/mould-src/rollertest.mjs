@@ -1,0 +1,48 @@
+// pattern rollers: every pattern closes round the roller, reads right way round in the clay, and gives closed print files that fit a Mars 5.
+// node mould-src/rollertest.mjs [res]   OUT=dir writes the STLs
+import fs from 'fs';
+import factory from './vendor/manifold.js';
+const here = new URL('.', import.meta.url).pathname;
+for (const f of ['core.js', 'v5b.js', 'roller-core.js']) (0, eval)(fs.readFileSync(here + f, 'utf8'));
+const C = globalThis.MouldCore, V = globalThis.V5B, R = globalThis.MouldRollerCore, res = +(process.argv[2] || 0.2), out = process.env.OUT;
+await V.init(factory);
+let bad = 0; const ok = (c, m) => { if (!c) { bad++; console.log('  FAIL', m); } };
+const F = { lines: [[[0, 0], [0, 7], [4.5, 7]], [[0, 3.8], [3, 3.8]]] };    // a letter F: shows any flip
+// radius of the finished STL at (theta, z), straight from the triangles
+function probe(mesh, D) {
+  const { pos, idx } = mesh, cell = new Map(), key = (a, z) => a * 4096 + z, A = 360, Zb = 1;
+  for (let t = 0; t < idx.length; t += 3) { let a0 = 1e9, a1 = -1e9, z0 = 1e9, z1 = -1e9, r = 0; const an = [];
+    for (let k = 0; k < 3; k++) { const v = idx[t + k] * 3, a = Math.atan2(pos[v + 1], pos[v]); an.push(a); r = Math.max(r, Math.hypot(pos[v], pos[v + 1])); z0 = Math.min(z0, pos[v + 2]); z1 = Math.max(z1, pos[v + 2]); }
+    if (r < D.bore + 0.5) continue; const w = Math.max(...an) - Math.min(...an) > Math.PI; for (const a of an) { const b = w && a < 0 ? a + 2 * Math.PI : a; a0 = Math.min(a0, b); a1 = Math.max(a1, b); }
+    for (let i = Math.floor(a0 / 2 / Math.PI * A); i <= Math.floor(a1 / 2 / Math.PI * A); i++) for (let j = Math.floor(z0 / Zb); j <= Math.floor(z1 / Zb); j++) { const q = key((i + 2 * A) % A, j); if (!cell.has(q)) cell.set(q, []); cell.get(q).push(t); } }
+  return (th, z) => { th = ((th % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI); const dx = Math.cos(th), dy = Math.sin(th), L = cell.get(key(Math.floor(th / 2 / Math.PI * A), Math.floor(z / Zb))) || []; let best = NaN;
+    for (const t of L) { const p = k => { const v = idx[t + k] * 3; return [pos[v], pos[v + 1], pos[v + 2] - z]; }, a = p(0), b = p(1), c = p(2);
+      const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], h = [dy * e2[2], -dx * e2[2], dx * e2[1] - dy * e2[0]], det = e1[0] * h[0] + e1[1] * h[1] + e1[2] * h[2]; if (Math.abs(det) < 1e-12) continue;
+      const s = [-a[0], -a[1], -a[2]], u = (s[0] * h[0] + s[1] * h[1] + s[2] * h[2]) / det; if (u < -1e-4 || u > 1.0001) continue; const q = [s[1] * e1[2] - s[2] * e1[1], s[2] * e1[0] - s[0] * e1[2], s[0] * e1[1] - s[1] * e1[0]], v = (dx * q[0] + dy * q[1]) / det; if (v < -1e-4 || u + v > 1.0001) continue; const r = (e2[0] * q[0] + e2[1] * q[1] + e2[2] * q[2]) / det; if (r > D.bore + 0.4 && !(r < best)) best = r; }
+    return best; };
+}
+const jobs = [], fitted = new Set(), part = (process.argv[3] || '1/1').split('/').map(Number);      // 2/4 = second quarter of the jobs
+for (const p of R.PATS) for (const style of ['pressed', 'raised']) jobs.push([p.n + ' ' + style, { pat: p.k, style }, null]);
+jobs.push(['letter F', { src: 'art', motif: 14, gap: 3 }, F], ['letter F raised', { src: 'art', style: 'raised', lay: 'grid', edge: 'round' }, F], ['small bare', { D: 26, W: 30, hold: 'bare', rail: 0, depth: 0.6 }, null], ['big', { D: 60, W: 70, size: 160, depth: 1.4, style: 'raised' }, null], ['tall', { D: 30, W: 84, wall: 2.5 }, null]);
+for (const [name, set, art] of jobs.filter((_, i) => i % part[1] === part[0] - 1)) {
+  const o = Object.assign({}, R.DEF, set), t0 = Date.now(), b = R.build(o, art, res), k = R.checks(o, b.tile, b.field), d = b.field.d, m = b.parts.roller;
+  ok(C.edgeCheck(R.rollerMesh(o, b.field)) === 0, 'raw roller open'); ok(C.meshVolume(R.rollerMesh(o, b.field)) > 0, 'inside out');
+  for (const [n, q] of Object.entries(b.parts)) { ok(C.edgeCheck(q) === 0, n + ' open edges ' + C.edgeCheck(q)); ok(V.scoped(() => R.solid(q).decompose().length) === 1, n + ' in pieces'); }
+  for (const p of b.plates) { ok(!p.big, 'over the plate ' + p.names); const lo = [9e9, 9e9, 9e9], hi = [-9e9, -9e9, -9e9]; for (let i = 0; i < p.mesh.pos.length; i++) { lo[i % 3] = Math.min(lo[i % 3], p.mesh.pos[i]); hi[i % 3] = Math.max(hi[i % 3], p.mesh.pos[i]); } ok(hi[0] - lo[0] <= 140.01 && hi[1] - lo[1] <= 88.01 && hi[2] - lo[2] <= 145.01 && Math.abs(lo[2]) < 1e-3, 'plate size ' + hi); }
+  // join: column 0 and column N-1 differ no more than any other neighbours
+  const { r, N, rows } = b.field; let jump = 0, most = 0; for (let j = 0; j <= rows; j++) for (let i = 0; i < N; i++) { const e = Math.abs(r[j * N + i] - r[j * N + (i + 1) % N]); if (i === N - 1) jump = Math.max(jump, e); else most = Math.max(most, e); } ok(jump <= most + 1e-6, 'seam step ' + jump);
+  // the finished STL against the wanted clay: strip (x, y) must meet the design, not its mirror
+  const P = probe(m, d), t = b.tile, sg = o.style === 'pressed' ? 1 : -1; let e2 = 0, f2 = 0, c = 0, worst = 0, miss = 0;
+  for (let q = 0; q < 1500; q++) { const i = Math.floor(q * 7919 % N), j = 8 + (q * 104729) % (rows - 16), rr = P(-2 * Math.PI * i / N, R.BAND + j * b.field.dy); if (!(rr > 0)) { miss++; continue; } const w = r[j * N + i], x = r[j * N + (N - i) % N]; e2 += (rr - w) ** 2; f2 += (rr - x) ** 2; worst = Math.max(worst, Math.abs(rr - w)); c++; }
+  ok(miss < 15, 'holes in the surface ' + miss); ok(Math.sqrt(e2 / c) < 0.02, 'STL is off the design by ' + Math.sqrt(e2 / c)); if (art) ok(Math.sqrt(f2 / c) > 0.1, 'cannot tell mirror');
+  let lo = 1e9, hi = 0; for (const v of r) { lo = Math.min(lo, v); hi = Math.max(hi, v); } ok(lo - d.bore >= o.wall - 1e-3, 'wall ' + (lo - d.bore)); ok(hi <= d.Rmax + 1e-3, 'too big');
+  const fitKey = [o.D, o.W, o.wall, o.style === 'raised' ? o.depth : 0, o.fit].join(); if (o.hold === 'grips' && !fitted.has(fitKey)) V.scoped(() => {      // put it together: no part may overlap another, and the free play is there
+    fitted.add(fitKey); const g = R.gripDims(o), A = R.solid(b.parts['grip-rod']), ro = R.solid(m).translate([0, 0, g.z2 + R.PLAY / 2]), B = R.solid(b.parts['grip-nut']).rotate([180, 0, 0]);
+    const zb = g.z2 * 2 + g.L + R.PLAY; let best = 1e9; for (let a = 0; a < 360; a += 15) best = Math.min(best, B.rotate([0, 0, a]).translate([0, 0, zb]).intersect(A).volume());
+    ok(best < 0.5, 'screw does not go together ' + best); ok(A.intersect(ro).volume() < 1e-3, 'rod hits roller'); ok(B.translate([0, 0, zb]).intersect(ro).volume() < 1e-3, 'nut hits roller');
+    ok(g.fl < o.D / 2 - (o.style === 'pressed' ? 0 : o.depth) - 0.5, 'flange touches the table'); });
+  const st = R.strip(o, b.field, b.field.C * 1.2, 0.2); ok(st.Z.every(isFinite), 'strip');
+  console.log(name.padEnd(24), `n ${k.repeats} x ${k.tw.toFixed(1)} mm`, k.effort, 'ml', Object.values(b.ml).reduce((a, x) => a + x, 0).toFixed(1), 'plates', b.plates.length, 'tri', (m.idx.length / 3 / 1000).toFixed(0) + 'k', 'worst', worst.toFixed(3), `${Date.now() - t0} ms`, k.list.map(x => x.m.slice(0, 60)).join(' | '));
+  if (out) { fs.mkdirSync(out, { recursive: true }); b.plates.forEach((p, i) => fs.writeFileSync(`${out}/${name.replace(/ /g, '-')}-${i + 1}.stl`, C.stl(p.mesh))); }
+}
+console.log(bad ? `ROLLERS FAILED (${bad})` : 'rollers OK'); process.exit(bad ? 1 : 0);
