@@ -111,7 +111,7 @@ function setMode(m) {
   gs = null; mp = null; tn = null; R.dataset.m = m;
   ({ grow: growUI, map: mapUI, glide: glideUI, tune: tuneUI, blend: blendUI })[m]();
 }
-function head() { const c = cur(); el.where.textContent = `step ${pathTo(D.cur).length}, ${Object.keys(D.nodes).length} on the trail`; el.hn.textContent = D.liked.length; }
+function head() { const c = cur(); el.where.textContent = `step ${pathTo(D.cur).length}, ${Object.keys(D.nodes).length} saved on the trail`; el.hn.textContent = D.liked.length; }
 // what is on screen right now: may be a drag, a slider or a spot on the map that is not a step yet
 const shown = () => (gs && gs.now && (gs.u || gs.v) && !gs.kept ? gs.now : tn && tn.dirty ? tn.st : mp && mp.sel ? mp.sel.st : cur().st);
 function settle() {      // makes it a step, so nothing you saw and used is lost
@@ -119,7 +119,7 @@ function settle() {      // makes it a step, so nothing you saw and used is lost
   if (gs) rest(true); else if (tn && tn.dirty) tuneKeep(); else if (mp && mp.sel) { mapKeep(); }
 }
 function info(txt) {
-  const st = shown(), on = liked(st), h0 = !(mp && !mp.sel) && hard(st);
+  const st = shown(), on = liked(st), h0 = !(mp && !mp.sel) && !(D.mode === 'grow' && sets[atSet] && sets[atSet].fresh) && hard(st);
   el.info.classList.toggle('nosel', !!(mp && !mp.sel));
   el.info.replaceChildren(h('span', { class: 'xnote' }, txt, h0 && !(mp && !mp.sel) && !(D.mode === 'blend' && !tn) ? h('button', { class: 'xhard', id: 'xEasier', onclick: easier }, 'Fine lines, may stick. Make it easier') : null), h('button', { class: 'xheart' + (on ? ' on' : ''), id: 'xHeart', 'aria-label': on ? 'Remove heart' : 'Heart this one', onclick: () => { heart(shown(), mp && mp.sel ? mp.sel.name.toLowerCase() : tn && tn.dirty ? tn.name : cur().note); info(txt); trail(); if (mp) mp.dirty = true; } }, icon('heart')));
 }
@@ -179,7 +179,7 @@ let tiles = null;
 const tpx = () => Math.min(360, Math.round((R.clientWidth / 3) * Math.min(2.6, devicePixelRatio || 1)));
 const sets = []; let atSet = -1;            // the last sets of 8, so a shape you only saw can be found again
 function growUI() {
-  el.acts.replaceChildren(h('button', { class: 'chip xsq', id: 'xLast', 'aria-label': 'The 8 before these', onclick: lastSet }, icon('undo')), h('button', { class: 'chip xsq', id: 'xNext', 'aria-label': 'The 8 after these', onclick: nextSet }, icon('redo')), act('xMore', 'spark', '8 more', () => grow(sets[atSet] && sets[atSet].fresh)), keepAct(), act('xJump', 'dice', 'New start', () => grow(true)));
+  el.acts.replaceChildren(h('button', { class: 'chip xsq', id: 'xLast', 'aria-label': 'The 8 before these', onclick: lastSet }, icon('undo')), h('button', { class: 'chip xsq', id: 'xNext', 'aria-label': 'The 8 after these', onclick: nextSet }, icon('redo')), act('xMore', 'spark', '8 more', () => grow(sets[atSet] && sets[atSet].fresh)), keepAct(), act('xJump', 'dice', 'New', () => grow(true)));
   let k = sets.length - 1; while (k >= 0 && !(sets[k].from === D.cur && !sets[k].fresh && sets[k].key === setKey() && sets[k].kids.filter(Boolean).length > 5)) k--;
   if (k >= 0) showSet(k); else grow();
 }
@@ -188,7 +188,7 @@ const nextSet = () => { if (atSet >= sets.length - 1) return; run++; const s = s
 const lastBtn = () => { const f = R && R.querySelector('#xNext'); if (f) f.disabled = atSet >= sets.length - 1; const b = R && R.querySelector('#xLast'); if (b) b.disabled = atSet < 1; };
 function lastSet() { if (atSet < 1) return; run++; const s = sets[atSet - 1]; if (D.nodes[s.from]) D.cur = s.from; showSet(atSet - 1); trail(); }
 function fill(t, st, note) { t.classList.remove('wait'); put(t.firstChild, st, tpx()); t.lastChild.textContent = note || ''; }
-function mid(t) { const c = cur(); fill(t[4], c.st, 'you are here'); t[4].onclick = () => peek(c.st, c.note, null); info(c.note === 'start' || !c.note ? 'Tap one you like and 8 more grow from it. Hold one for a bigger look.' : cap(c.note)); }
+function mid(t) { const c = cur(); fill(t[4], c.st, 'you are here'); t[4].classList.toggle('hard', hard(c.st)); t[4].onclick = () => peek(c.st, c.note, null); info(c.note === 'start' || !c.note ? 'Tap one you like and 8 more grow from it. Hold one for a bigger look.' : cap(c.note)); }
 const cap = s => s ? s[0].toUpperCase() + s.slice(1) : '';
 function showKid(t, i, k, fresh) {
   const b = t[RING[i]]; if (!b) return; fill(b, k.st, k.how === 'toward' ? '♥ ' + k.note : k.note); if (k.hard === undefined) k.hard = hard(k.st); b.classList.toggle('hard', k.hard);
@@ -212,10 +212,10 @@ async function grow(fresh) {
   if (!mine.some(Boolean)) info('Nothing left to change. Unlock something in Lock, or go further.');
 }
 async function starts(onKid, alive) {      // 8 fresh designs that have nothing to do with this one
-  const pics = []; let i = 0;
+  const pics = [], n = {}; let i = 0;
   for (let k = 0; i < 8 && k < 90 && alive(); k++) {
     await wait(); let r; try { r = RND.randomFormula(); const sp = C.parse(r.text), st = Object.assign(take(cur().st), { text: r.text, params: r.params || {}, domain: r.domain ? { [sp.kind]: r.domain } : {}, layers: [], moves: [], baked: null, mix_zoom: 100, rotate_deg: 0 });
-      const p = judge.pic(st); if (!p || (D.easy && k < 70 && !judge.press(p).ok) || (k < 50 && VIEW.grace(p).score < 0.55) || pics.some(q => judge.diff(p, q) < 0.35)) continue;
+      const p = judge.pic(st); if (!p || (D.easy && k < 70 && !judge.press(p).ok) || (k < 50 && VIEW.grace(p).score < 0.55) || pics.some(q => judge.diff(p, q) < 0.35) || (k < 70 && (n[sp.kind] || 0) >= (sp.kind === 'implicit' ? 3 : /surf|scal/.test(sp.kind) ? 1 : 2))) continue; n[sp.kind] = (n[sp.kind] || 0) + 1;
       pics.push(p); onKid(i++, { st, note: { polar: 'a flower line', implicit: 'an all-over pattern', parametric: 'a looping line', explicit: 'one line', surface: 'soft hills', scalar: 'soft hills' }[sp.kind] || 'new start', ops: [], how: 'new' }); } catch (e) {}
   }
 }
@@ -370,7 +370,7 @@ function tuneList() {
   let k = 0; const knobs = (I.crit || []).concat(I.cont || []).slice(0, 9);
   if (knobs.length) out.push(h('h3', {}, 'Shape numbers'));
   for (const q of knobs) {
-    const den = q.crit && q.ang ? [1, 2, 3, 4, 5, 6].find(d => Math.abs(q.v * d - Math.round(q.v * d)) < 0.002) || 0 : 0, cr = q.crit && Number.isInteger(q.v), idx = I.knobs.indexOf(q), v = q.v, a = Math.max(Math.abs(v), 0.2), name = cr && q.ang ? (++k > 1 ? 'Repeats ' + k : 'Repeats') : cap(uniq(EVO.numName ? EVO.numName(st, q) : 'shape'));
+    const den = q.crit && q.ang ? [1, 2, 3, 4, 5, 6].find(d => Math.abs(q.v * d - Math.round(q.v * d)) < 0.002) || 0 : 0, cr = q.crit && Number.isInteger(q.v), idx = I.knobs.indexOf(q), v = q.v, a = Math.max(Math.abs(v), 0.2), name = cr && q.ang ? (++k > 1 ? 'Repeats ' + k : 'Repeats') : cap(uniq(EVO.numName ? EVO.numName(st, q, judge) : 'shape'));
     if (den > 1) { out.push(sl(++k > 1 ? 'Repeats ' + k : 'Repeats', Math.round(v * den), v < 0 ? -Math.max(12, 2 * den) : 1, v < 0 ? -1 : Math.max(16, Math.round(v * den * 1.6)), 1, x => reset(idx, x / den))); continue; }
     out.push(cr ? sl(name, v, v < 0 ? Math.min(-12, v * 2) : 1, v < 0 ? -1 : Math.max(12, v * 2), 1, x => reset(idx, x)) : sl(name, v, Math.round((q.p ? v - a * 1.6 : Math.max(v - a * 1.6, a * 0.03)) * 1000) / 1000, Math.round((v + a * 1.6) * 1000) / 1000, a > 4 ? 0.05 : 0.01, x => reset(idx, x)));
   }
@@ -401,7 +401,7 @@ function morphUI() {
   const A = copy(cur().st), B = copy(mate.st), nmB = mate.note || 'the other'; let W = []; try { W = EVO.morph(A, B, judge); } catch (e) {}
   if (!W.length) { D.morph = false; UI().toast('These two can\'t slide into each other. Here are 7 mixes'); setMode('blend'); return; }
   let k = 0, t = 0; const cv = h('canvas', { class: 'xtcv', id: 'xMorphCv' }), a = h('canvas', {}), b = h('canvas', {}), rg = h('input', { type: 'range', min: 0, max: 100, step: 0.5, id: 'xMorphT', 'aria-label': 'From this design to the other' }); rg.value = 0;
-  el.stage.replaceChildren(h('div', { class: 'xgl' }, h('div', { class: 'xpad' }, cv))); tn = { st: A, good: A, hist: [], name: 'on the way to ' + nmB, cv, list: null, dirty: false, node: null, px: 260, raf: 0 };
+  el.stage.replaceChildren(h('div', { class: 'xgl' }, h('div', { class: 'xpad' }, cv))); tn = { st: A, good: A, hist: [], name: 'between the two', cv, list: null, dirty: false, node: null, px: 260, raf: 0 };
   el.far.replaceChildren(h('div', { class: 'xmo' }, h('button', { 'aria-label': 'This design', onclick: () => set(0) }, a), rg, h('button', { 'aria-label': nmB, onclick: () => set(1) }, b))); later(a, A, 96); later(b, B, 96);
   const at = () => t <= 0.01 ? copy(A) : t >= 0.99 ? copy(B) : W[k].at(t), go = done => { t = +rg.value / 100; let st = null; try { st = at(); } catch (e) {} if (st) tuneSet(mine(Object.assign(take(A), take(st)), A), done); }, set = v => { rg.value = v * 100; go(true); };
   rg.oninput = () => go(false); rg.onchange = () => go(true);
