@@ -888,6 +888,7 @@ function sendFiles(files, share) {          // files: [[name, mime, Uint8Array]]
   return (share === 'backup' ? A.saveBackup() : share ? A.share() : A.save()) || '';
 }
 window.MouldUI = {
+  revive: e => { if (!P5.dead(e)) return false; restartEngine(false); return true; },
   slider, formulaOf: m => formulaOfMould(m),
   useLines: (lines, name) => {        // a traced photo (or other ready lines) becomes the design, like a bake; Unbake/undo bring the old one back
     commit();
@@ -954,6 +955,7 @@ function page(p) {
   document.querySelectorAll('.page').forEach(s => s.classList.toggle('on', s.id === 'p-' + p));
   if (was !== p && (areaOf(was) !== areaOf(p) || !DESIGN.includes(p))) window.scrollTo(0, 0);
   if (p === 'draw' && window.MouldPen) window.MouldPen.home();
+  if (p === 'roller' && window.MouldRoller) window.MouldRoller.home();
   if (window.MouldLib) { if (!DESIGN.includes(p)) window.MouldLib.renderAll(); else if (p === 'save' && window.MouldLib.renderLibSave) window.MouldLib.renderLibSave(); }
 }
 document.querySelectorAll('#steps button').forEach(b => b.onclick = () => page(b.dataset.p));

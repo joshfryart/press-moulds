@@ -37,6 +37,10 @@ All parts fit the Mars 5 plate (bottom half is about 35 × 42 × 24 mm). Print a
 ## Layout
 
 - `mould-src/`: the page (formula parser, v5b geometry on manifold-3d wasm, 3D view, screen). See its README.
+- `mould-src/roller-core.js`, `roller.js`: the Rollers section. A pattern tile that repeats a whole number of times round a
+  hollow roller, two twist-on grips, two rails and a small fit test, laid out for the Mars 5. `rollertest.mjs` checks the join,
+  the size, the mirror, the fits and the closed meshes; `slicetest.mjs` slices every part and looks for islands, wide ledges
+  and suction cups. Both take a part as last argument, such as `1/4`.
 - `app/`: Android shell. One WebView showing `assets/mould/index.html` and a small bridge for saving and sharing.
 - `tools/smoke.mjs`: loads the page in headless Chrome, builds parts, saves files, takes screenshots.
 

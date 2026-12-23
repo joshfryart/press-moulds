@@ -43,6 +43,7 @@ jobs:
           node mould-src/formtest.mjs
           node mould-src/eartest.mjs 0.15
           node mould-src/portraittest.mjs
+          for i in 1 2 3 4; do node mould-src/rollertest.mjs 0.25 $i/4 & P="$P $!"; node mould-src/slicetest.mjs 0.2 $i/4 & P="$P $!"; done; for j in $P; do wait $j; done
 
       - name: Page smoke test in Chrome
         run: |
