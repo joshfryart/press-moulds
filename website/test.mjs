@@ -8,7 +8,7 @@ const serve = port => new Promise(ok => { const s = http.createServer((q, r) => 
   const file = path.join(site, f); if (!file.startsWith(site) || !fs.existsSync(file)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': MIME[file.split('.').pop()] || 'application/octet-stream' }); fs.createReadStream(file).pipe(r); }); s.listen(port, '127.0.0.1', () => ok(s)); });
 let server = await serve(8123); const url = 'http://localhost:8123/press-moulds/';
 const errs = [], must = (ok, what) => { console.log(ok ? 'ok  ' : 'FAIL', what); if (!ok) errs.push(what); };
-const b = await pw[engine].launch(engine === 'chromium' ? { args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] } : engine === 'firefox' ? { firefoxUserPrefs: { 'webgl.force-enabled': true, 'webgl.disabled': false } } : {});
+const b = await pw[engine].launch(engine === 'chromium' ? { args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] } : engine === 'firefox' ? { headless: false, firefoxUserPrefs: { 'webgl.force-enabled': true, 'webgl.disabled': false } } : {});
 const view = size === 'phone' ? { viewport: { width: 390, height: 760 }, deviceScaleFactor: 2, ...(engine === 'firefox' ? {} : { isMobile: true, hasTouch: true }) } : { viewport: { width: 1280, height: 800 } };
 const ctx = await b.newContext({ acceptDownloads: true, colorScheme: 'light', ...view }); ctx.setDefaultTimeout(60000);
 let p = await ctx.newPage(), quiet = false;
