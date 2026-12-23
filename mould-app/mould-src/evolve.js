@@ -777,10 +777,13 @@
   }
 
   // ways to slide all the way from a to b: [{name, at(0..1)}], real melts first. Only ways that draw half way
+  const flowIn = (o, t) => { o.moves = mvs(o).map(m => m.a !== undefined && m.k !== 'sym' && m.k !== 'echo' ? Object.assign({}, m, { a: +(m.a * t).toFixed(3) }) : m); };      // the bend grows with the slider
+  const RUN = { 'half A, half B': (o, t, L) => { if (L) L.y = Math.round(lerp(-85, 70, t)); }, 'half B, half A': (o, t, L) => { if (L) L.x = Math.round(lerp(-85, 85, t)); }, 'A fades to B': (o, t, L) => { if (L) L.y = Math.round(lerp(-120, 100, t)); }, 'B round the edge': (o, t, L) => { if (L) L.size = Math.round(lerp(110, 12, t)); },
+    'A with B’s flow': flowIn, 'B with A’s flow': (o, t) => flowIn(o, 1 - t) };
   function morph(a, b, J) {
     const W = ways(a, b), seen = new Set(), O = [];
     W.sort((p, q) => (q.hi - q.lo > 0.6 ? 1 : 0) - (p.hi - p.lo > 0.6 ? 1 : 0) || q.w - p.w);
-    for (const w of W) { const name = PLAIN[w.name] || w.name; if (seen.has(name) || O.length > 5) continue; const at = t => clone(w.at(lerp(Math.max(w.lo, 0.01), Math.min(w.hi, 0.99), t))); let ok = false; try { const o = at(0.5); ok = o && usable(o) && !!J.pic(o); } catch (e) {} if (ok) { seen.add(name); O.push({ name, at }); } }
+    for (const w of W) { const name = PLAIN[w.name] || w.name; if (seen.has(name) || O.length > 5) continue; const run = RUN[w.name], at = t => { const o = clone(w.at(lerp(Math.max(w.lo, 0.01), Math.min(w.hi, 0.99), t))); if (o && run) run(o, t, (o.layers || [])[(o.layers || []).length - 1]); return o; }; let ok = false; try { const o = at(0.5); ok = o && usable(o) && !!J.pic(o); } catch (e) {} if (ok) { seen.add(name); O.push({ name, at }); } }
     return O;
   }
   // a plain name for one number of a formula

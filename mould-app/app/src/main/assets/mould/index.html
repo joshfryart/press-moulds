@@ -273,7 +273,7 @@ body.xopen .toast { top: auto; bottom: calc(86px + env(safe-area-inset-bottom));
 .xstage { flex: 1 1 auto; min-height: 0; display: grid; place-items: center; container-type: size; }
 .xgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; width: min(100cqw, (100cqh - 14px) * .87 + 12px); }
 .xtile { position: relative; border: 0; border-radius: 14px; background: var(--stage); padding: 4px 2px 18px; min-width: 0; aspect-ratio: 1 / 1.14; display: grid; touch-action: manipulation; -webkit-touch-callout: none; }
-.xtile canvas { width: 100%; height: 100%; object-fit: contain; touch-action: manipulation; animation: xin .25s ease-out; }
+.xtile { min-height: 0; grid-template-rows: minmax(0, 1fr); } .xtile canvas { width: 100%; height: 100%; min-height: 0; object-fit: contain; touch-action: manipulation; animation: xin .25s ease-out; }
 @keyframes xin { from { opacity: 0; transform: scale(.92); } }
 .xtile small { position: absolute; left: 4px; right: 4px; bottom: 4px; text-align: center; font: 500 .75rem/1.1 Bric, sans-serif; color: var(--on-stage); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .xtile.mid { outline: 2.5px solid var(--accent); outline-offset: -1px; } .xtile.mid small { color: var(--accent); }
@@ -288,8 +288,8 @@ body.xopen .toast { top: auto; bottom: calc(86px + env(safe-area-inset-bottom));
 .xhard { display: block; border: 0; background: none; padding: 4px 0; min-height: 40px; color: var(--warn, #8a4b00); font: var(--t-label); font-size: .8125rem; text-align: left; text-decoration: underline; }
 .xtile.hard::after { content: '!'; position: absolute; right: 5px; top: 5px; width: 18px; height: 18px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font: 700 .8rem/18px Bric, sans-serif; text-align: center; }
 .xacts .xsq { flex: 0 0 48px; padding: 0; justify-content: center; } .xacts .chip:disabled { opacity: .4; }
-@media (max-height: 700px) { .xp { gap: 5px; } .xt small, .xfl small { display: none; } .xt1 { width: 44px; height: 44px; } .xall { height: 44px; } .xseg button { min-height: 40px; } .xfar input { height: 30px; } .xnote { font-size: .8125rem; } }
-.xmo { display: grid; grid-template-columns: 52px 1fr 52px; gap: 10px; align-items: center; } .xmo button { border: 0; padding: 2px; border-radius: 12px; background: var(--stage); } .xmo canvas { width: 48px; height: 48px; display: block; } .xinfo.nosel .xheart { visibility: hidden; }
+@media (max-height: 700px) { .xp { gap: 5px; } .xt small, .xfl small { display: none; } .xt1 { width: 44px; height: 44px; } .xall { height: 44px; } .xseg button { min-height: 40px; } .xfar input { height: 30px; } .xnote { font-size: .8125rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } .xlean .chip { min-height: 38px; } .xtile { padding: 2px 1px 15px; } .xtile small { font-size: .6875rem; left: 1px; right: 1px; bottom: 3px; } }
+#xMorphCv { width: 100%; } .xfar .xmo { display: flex; gap: 10px; align-items: center; } .xmo input { flex: 1; min-width: 0; } .xmo button { flex: none; } .xmo button { border: 0; padding: 2px; border-radius: 12px; background: var(--stage); } .xmo canvas { width: 48px; height: 48px; display: block; } .xinfo.nosel .xheart { visibility: hidden; }
 .xlean { flex: none; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -10px; padding: 0 10px; } .xlean:empty { display: none; } .xlean .chip { flex: none; min-height: 40px; padding: 0 14px; }
 .xinfo { flex: none; display: flex; align-items: center; gap: 8px; min-height: 44px; } .xnote { flex: 1; font: var(--t-body); font-size: .9375rem; line-height: 1.3; }
 .xheart { width: 48px; height: 44px; border: 1px solid var(--outline); border-radius: 12px; background: var(--surface); color: var(--ink); display: grid; place-items: center; } .xheart.on { background: var(--pc); color: var(--on-pc); border-color: transparent; } .xheart.on .ic { fill: currentColor; }
@@ -5446,10 +5446,13 @@ G.MouldPortraitCore = { cropRGBA, NX, NY, PX, TOP, DSIZE, CROP, cropFor, eyesOf,
   }
 
   // ways to slide all the way from a to b: [{name, at(0..1)}], real melts first. Only ways that draw half way
+  const flowIn = (o, t) => { o.moves = mvs(o).map(m => m.a !== undefined && m.k !== 'sym' && m.k !== 'echo' ? Object.assign({}, m, { a: +(m.a * t).toFixed(3) }) : m); };      // the bend grows with the slider
+  const RUN = { 'half A, half B': (o, t, L) => { if (L) L.y = Math.round(lerp(-85, 70, t)); }, 'half B, half A': (o, t, L) => { if (L) L.x = Math.round(lerp(-85, 85, t)); }, 'A fades to B': (o, t, L) => { if (L) L.y = Math.round(lerp(-120, 100, t)); }, 'B round the edge': (o, t, L) => { if (L) L.size = Math.round(lerp(110, 12, t)); },
+    'A with B’s flow': flowIn, 'B with A’s flow': (o, t) => flowIn(o, 1 - t) };
   function morph(a, b, J) {
     const W = ways(a, b), seen = new Set(), O = [];
     W.sort((p, q) => (q.hi - q.lo > 0.6 ? 1 : 0) - (p.hi - p.lo > 0.6 ? 1 : 0) || q.w - p.w);
-    for (const w of W) { const name = PLAIN[w.name] || w.name; if (seen.has(name) || O.length > 5) continue; const at = t => clone(w.at(lerp(Math.max(w.lo, 0.01), Math.min(w.hi, 0.99), t))); let ok = false; try { const o = at(0.5); ok = o && usable(o) && !!J.pic(o); } catch (e) {} if (ok) { seen.add(name); O.push({ name, at }); } }
+    for (const w of W) { const name = PLAIN[w.name] || w.name; if (seen.has(name) || O.length > 5) continue; const run = RUN[w.name], at = t => { const o = clone(w.at(lerp(Math.max(w.lo, 0.01), Math.min(w.hi, 0.99), t))); if (o && run) run(o, t, (o.layers || [])[(o.layers || []).length - 1]); return o; }; let ok = false; try { const o = at(0.5); ok = o && usable(o) && !!J.pic(o); } catch (e) {} if (ok) { seen.add(name); O.push({ name, at }); } }
     return O;
   }
   // a plain name for one number of a formula
