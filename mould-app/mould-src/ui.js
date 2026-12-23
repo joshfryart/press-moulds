@@ -2,7 +2,7 @@
 'use strict';
 const C = window.MouldCore, GLV = window.MouldGL, RND = window.MouldRandom, P5 = window.V5B;
 const $ = s => document.querySelector(s);
-const MIX = window.MouldMix, EVO = window.MouldEvolve;
+const MIX = window.MouldMix;
 const EXAMPLES = [
   ['Flower', 'r = a + b cos(k theta)', { a: 1, b: 1, k: 5 }],
   ['Rose', 'r = a*cos(5 theta)', { a: 1 }],
@@ -38,7 +38,7 @@ const COL = { insert: [1, 0.79, 0.16], half: [0.62, 0.58, 0.95], post: [0.37, 0.
 
 const DEF = { text: EXAMPLES[0][1], params: Object.assign({}, EXAMPLES[0][2]), domain: {}, page: 'design', view: 'piece',
   ptype: 'pendant', shape: 'V6', top: 'band', style: 'raised', amp_mm: 0.6, line_mm: 0.8, fill_pct: 92, rotate_deg: 0, mirror: false, off_x: 0, off_y: 0,
-  ear: 'Arch', extra: 15, clay: 'Polymer clay', inc_half: true, inc_post: false, inc_bed: false, inc_stamp: false, inc_rod: true, inc_wand: false, stamp_mm: 10, stamp_shape: 'round', layers: [], mix_zoom: 100, baked: null, art: null, depth1: 'high' };
+  ear: 'Arch', extra: 15, clay: 'Polymer clay', inc_half: true, inc_post: false, inc_bed: false, inc_stamp: false, inc_rod: true, inc_wand: false, stamp_mm: 10, stamp_shape: 'round', layers: [], mix_zoom: 100, moves: [], baked: null, art: null, depth1: 'high' };
 let S;
 try { S = Object.assign({}, DEF, JSON.parse(localStorage.getItem('mould.v5b') || '{}')); } catch (e) { S = Object.assign({}, DEF); }
 if (!['piece', 'insert', 'half'].includes(S.view)) S.view = 'piece';
@@ -285,21 +285,28 @@ function doBake() {
   commit();
   const names = [S.baked ? 'Earlier bake' : (spec ? 'Formula' : 'Layer 1')].concat(S.layers.map(l => l.name || 'Layer'));
   const forms = MIX.partsOf(S.baked || spec ? S : Object.assign({}, S, { text: '' }), lookForm);   // what the card prints
-  S.baked = { id: Date.now().toString(36), lines: b.lines, depths: b.depths, from: names, forms, undo: { layers: S.layers, mix_zoom: S.mix_zoom, rotate_deg: S.rotate_deg, baked: S.baked ? { id: S.baked.id, lines: S.baked.lines, depths: S.baked.depths, from: S.baked.from, forms: S.baked.forms } : null } };
-  S.layers = []; S.mix_zoom = 100; S.rotate_deg = 0; layerSel = 0; padFinal = true;
+  S.baked = { id: Date.now().toString(36), lines: b.lines, depths: b.depths, from: names, forms, undo: { layers: S.layers, mix_zoom: S.mix_zoom, rotate_deg: S.rotate_deg, moves: S.moves, baked: S.baked ? { id: S.baked.id, lines: S.baked.lines, depths: S.baked.depths, from: S.baked.from, forms: S.baked.forms } : null } };
+  S.layers = []; S.moves = []; S.mix_zoom = 100; S.rotate_deg = 0; layerSel = 0; padFinal = true;
   toast(`Baked into one design: ${b.lines.length} lines` + (b.specks ? `, ${b.specks} tiny bits removed` : ''));
   buildParamUI(); buildShapeUI(); buildLayersUI(); schedule();
 }
 function unBake() {
   if (!S.baked) return; commit();
   const u = S.baked.undo || {};
-  S.layers = u.layers || []; S.mix_zoom = u.mix_zoom || 100; S.rotate_deg = u.rotate_deg || 0; S.baked = u.baked || null; layerSel = 0; padFinal = false;
+  S.layers = u.layers || []; S.mix_zoom = u.mix_zoom || 100; S.rotate_deg = u.rotate_deg || 0; S.moves = u.moves || []; S.baked = u.baked || null; layerSel = 0; padFinal = false;
   buildParamUI(); buildShapeUI(); buildLayersUI(); schedule();
 }
-function dropBake() { if (S.art) { S.art = null; drawnUI(); buildShapeUI(); buildLayersUI(); toast('Started a new design. Undo brings the drawing back'); } if (S.baked) { S.baked = null; S.layers = []; toast('Started a new design. Undo brings the baked one back'); } }
+function dropBake(typed) { if (!typed) S.moves = []; if (S.art) { S.art = null; drawnUI(); buildShapeUI(); buildLayersUI(); toast('Started a new design. Undo brings the drawing back'); } if (S.baked) { S.baked = null; S.layers = []; toast('Started a new design. Undo brings the baked one back'); } }
 const drawnUI = () => { document.body.classList.toggle('drawn', MIX.drawn(S)); const c = $('#drawnCard'); if (c) { c.hidden = !S.art; if (window.MouldPen) window.MouldPen.card(c, S.art); } };
+// shape moves that came with an evolved design (twist, petals, rings...): each can be taken off here
+function movesUI() {
+  const c = $('#movesCard'); if (!c) return; const m = Array.isArray(S.moves) ? S.moves : []; c.hidden = !m.length || MIX.drawn(S); c.replaceChildren(); if (c.hidden) return;
+  const t = document.createElement('h2'), p = document.createElement('p'), row = document.createElement('div'); t.textContent = 'Shape moves'; p.className = 'hint'; p.textContent = 'From Evolve. Tap one to take it off.'; row.className = 'chips'; row.style.flexWrap = 'wrap';
+  m.forEach((mv, i) => { const b = document.createElement('button'); b.className = 'chip on'; b.textContent = window.MouldMoves.label([mv]) + '  ×'; b.onclick = () => { commit(); S.moves = S.moves.filter((x, k) => k !== i); movesUI(); schedule(); toast('Taken off. Undo brings it back'); }; row.append(b); });
+  c.append(t, p, row);
+}
 function buildLayersUI() {
-  drawnUI();
+  drawnUI(); movesUI();
   const host = $('#layersCard'); if (!host) return; host.innerHTML = '';
   if (!Array.isArray(S.layers)) S.layers = [];
   document.body.classList.toggle('baked', !!(S.baked && S.baked.lines));
@@ -512,11 +519,11 @@ function domain() { return spec ? S.domain[spec.kind] : null; }
 function sampleNow(n) { return MIX.sample(S, n); }
 
 function reparse() {
+  movesUI();
   const err = $('#err');
   try { spec = C.parse(S.text); err.textContent = ''; $('#kind').textContent = spec.kind; }
   catch (e) { spec = null; err.textContent = e.message; }
   buildParamUI(); buildShapeUI(); buildLayersUI(); schedule();
-  const v = $('#vars'); if (v) v.replaceChildren();
 }
 
 // undo / redo: every change to the design (formula, sliders, outline, size…) is a step
@@ -801,7 +808,7 @@ function drawSketch(cv, smp) {
 }
 const sketchCache = new Map();
 function sketch(st, size = 160) {     // saved design -> picture (data URL), or '' if it does not draw
-  const key = size + '|' + JSON.stringify([st.text, st.params, st.domain, st.layers || null, st.mix_zoom || 100, st.rotate_deg || 0, st.baked ? st.baked.id || st.baked.lines.length : null, st.art ? st.art.id + st.art.data.length + st.art.data.slice(-16) : null]);
+  const key = size + '|' + JSON.stringify([st.text, st.params, st.domain, st.layers || null, st.moves && st.moves.length ? st.moves : null, st.mix_zoom || 100, st.rotate_deg || 0, st.baked ? st.baked.id || st.baked.lines.length : null, st.art ? st.art.id + st.art.data.length + st.art.data.slice(-16) : null]);
   if (sketchCache.has(key)) return sketchCache.get(key);
   let url = '';
   try {
@@ -811,39 +818,6 @@ function sketch(st, size = 160) {     // saved design -> picture (data URL), or 
   sketchCache.set(key, url); return url;
 }
 
-// ---------- variations: six nearby slider settings to pick from
-function nudge(v, rnd) {
-  if (Number.isInteger(v) && Math.abs(v) >= 2) { const d = Math.max(1, Math.round(Math.abs(v) * 0.3)); return v + Math.round((rnd() * 2 - 1) * d) || v + 1; }
-  const f = 1 + (rnd() * 2 - 1) * 0.35; return Math.round(v * f * 1000) / 1000 || Math.round((rnd() * 2 - 1) * 1000) / 1000;
-}
-let evoBig = false, evoGen = 0;
-function renderVars(keepGen) {
-  const host = $('#vars'); if (!host) return;
-  host.replaceChildren();
-  if (S.art || (!spec && !S.baked)) return;
-  if (!keepGen) evoGen = 0;
-  const top = document.createElement('div'); top.className = 'chips'; top.style.margin = '10px 0 0';
-  for (const [v, name] of [[false, 'Small changes'], [true, 'Big changes']]) { const b = document.createElement('button'); b.className = 'chip' + (evoBig === v ? ' on' : ''); b.textContent = name;
-    b.onclick = () => { evoBig = v; renderVars(true); }; top.append(b); }
-  host.append(top, Object.assign(document.createElement('p'), { className: 'hint', textContent: (evoGen ? 'Round ' + (evoGen + 1) + '. ' : '') + 'Tap the best one. It becomes your design and 6 new ones grow from it. Undo goes back a step.' }));
-  const grid = document.createElement('div'); grid.className = 'vgrid'; host.append(grid);
-  const kids = EVO.brood(S, S.baked ? null : spec, 6, Math.random, evoBig, st => { try { const sm = MIX.sample(Object.assign({}, DEF, st), 500); return sm.surf ? true : sm.lines.reduce((a, l) => a + l.length, 0) > 8; } catch (e) { return false; } });
-  if (!kids.length) { host.append(Object.assign(document.createElement('p'), { className: 'hint', textContent: 'Nothing here to change. Try a formula with numbers or sliders, or add a design in Mix.' })); return; }
-  for (const k of kids) {
-    const b = document.createElement('button'); b.className = 'vtile';
-    const cv = document.createElement('canvas'); cv.width = cv.height = 180; b.append(cv);
-    const lab = document.createElement('small'); lab.textContent = k.note; b.append(lab);
-    try { drawSketch(cv, MIX.sample(Object.assign({}, DEF, k.st), 700)); } catch (e) { continue; }
-    b.onclick = () => {
-      commit();
-      for (const key of ['text', 'params', 'domain', 'layers', 'mix_zoom', 'rotate_deg']) if (key in k.st) S[key] = k.st[key];
-      $('#eq').value = S.text; evoGen++;
-      try { spec = C.parse(S.text); } catch (e) {}
-      buildParamUI(); buildLayersUI(); schedule(); toast('Picked: ' + k.note); renderVars(true);
-    };
-    grid.append(b);
-  }
-}
 const fin1 = v => (isFinite(+v) ? +v : 1);
 
 // ---------- one insert from a saved mould design, for the print plate (every design is made as a v6 pendant)
@@ -917,12 +891,17 @@ window.MouldUI = {
   slider, formulaOf: m => formulaOfMould(m),
   useLines: (lines, name) => {        // a traced photo (or other ready lines) becomes the design, like a bake; Unbake/undo bring the old one back
     commit();
-    S.baked = { id: Date.now().toString(36), lines, from: [name], forms: [null], undo: { layers: S.layers, mix_zoom: S.mix_zoom, rotate_deg: S.rotate_deg, baked: S.baked ? { id: S.baked.id, lines: S.baked.lines, depths: S.baked.depths, from: S.baked.from, forms: S.baked.forms } : null } };
-    S.layers = []; S.mix_zoom = 100; S.rotate_deg = 0; layerSel = 0; padFinal = true;
+    S.baked = { id: Date.now().toString(36), lines, from: [name], forms: [null], undo: { layers: S.layers, mix_zoom: S.mix_zoom, rotate_deg: S.rotate_deg, moves: S.moves, baked: S.baked ? { id: S.baked.id, lines: S.baked.lines, depths: S.baked.depths, from: S.baked.from, forms: S.baked.forms } : null } };
+    S.layers = []; S.moves = []; S.mix_zoom = 100; S.rotate_deg = 0; layerSel = 0; padFinal = true;
     toast(`${name}: ${lines.length} lines are now the design. Unbake or undo brings the old one back`);
     buildParamUI(); buildShapeUI(); buildLayersUI(); schedule(); window.scrollTo({ top: 0, behavior: 'smooth' });
   },
-  engine: () => ready,
+  engine: () => ready, DEF,
+  useDesign: st => {                  // the Evolve screen hands back a design; undo brings the old one back
+    commit(); const u = S.baked && st.baked && S.baked.id === st.baked.id ? S.baked.undo : null;
+    for (const k of Object.keys(st)) if (k in DEF) S[k] = st[k]; if (u) S.baked.undo = u;
+    S.art = null; layerSel = 0; padFinal = false; settle(); ptypeSeg(); $('#eq').value = S.text; buildShapeUI(); buildFilesUI(); reparse(); commit(); page('design'); window.scrollTo(0, 0);
+  },
   peek(art, amp) {          // the pressed clay and the insert for a drawing, without touching the design on screen
     const on = art.on, st = Object.assign({}, S, { ptype: on.ptype, ear: on.ear || S.ear, top: on.top || S.top, baked: null, layers: [], mix_zoom: 100, art, amp_mm: amp, style: 'raised', mirror: false, off_x: 0, off_y: 0, rotate_deg: 0 });
     let b; try { b = buildFor(st, MIX.sample(st, 1500), 0.12, false); if (b.field.ear) { const { g, M, ear } = b.field, r2 = P5.EAR.R ** 2; for (let k = 0; k < g.N; k++) if ((g.X[k] - ear.hole[0]) ** 2 + (g.Y[k] - ear.hole[1]) ** 2 < r2) M[k] = 0; }     // show the hook hole
@@ -943,7 +922,7 @@ window.MouldUI = {
   state: () => { const st = JSON.parse(JSON.stringify(S)); delete st.page; delete st.view; return st; },
   apply: st => {
     for (const k of Object.keys(DEF)) if (k in st && k !== 'page' && k !== 'view') S[k] = JSON.parse(JSON.stringify(st[k]));
-    if (!Array.isArray(st.layers)) S.layers = []; layerSel = 0;
+    if (!Array.isArray(st.layers)) S.layers = []; if (!Array.isArray(st.moves)) S.moves = []; layerSel = 0;
     if (!st.art) S.art = null;
     const was = ptypeOf(st);
     if (!isEar(st)) S.ptype = 'pendant';
@@ -1011,6 +990,7 @@ function reveal(sel) {
 window.MouldNav = { reveal, setTab, page: p => page(p) };
 // Android Back: close the market screen, leave Settings or a mould's page, go back to Design, then Start; only then leave the app.
 window.MouldBack = () => {
+  if (window.MouldExplore && window.MouldExplore.back()) return true;
   if (window.MouldPenBack && window.MouldPenBack()) return true;
   const mk = document.querySelector('#market .mhead .chip'); if (mk) { mk.click(); return true; }
   if (S.page === 'settings') { page(backTo); return true; }
@@ -1067,7 +1047,7 @@ $('#rand').onclick = () => {
 function restore(snapTxt) {
   const st = JSON.parse(snapTxt);
   for (const k of Object.keys(DEF)) if (k in st) S[k] = st[k];
-  if (!Array.isArray(st.layers)) S.layers = []; if (layerSel > S.layers.length) layerSel = 0;
+  if (!Array.isArray(st.layers)) S.layers = []; if (!Array.isArray(st.moves)) S.moves = []; if (layerSel > S.layers.length) layerSel = 0;
   settle(); ptypeSeg(); $('#eq').value = S.text; buildShapeUI(); buildFilesUI(); buildExamples(); reparse(); clearTimeout(histT); cur = snap(); undoBtns();
 }
 $('#undo').onclick = () => {
@@ -1078,8 +1058,6 @@ $('#redo').onclick = () => {
   commit(); const h = fut.pop(); if (!h) { toast('Nothing to redo'); return; }
   hist.push(cur); restore(h);
 };
-$('#varsGo').onclick = () => renderVars();
-$('#fromEvolve').onclick = () => { renderVars(); setTimeout(() => $('#varsCard').scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); };
 $('#fromPhoto').onclick = () => {
   const c = $('#traceCard'); c.classList.add('on');
   const d = c.querySelector('details'); if (d) d.open = true;
@@ -1090,7 +1068,7 @@ $('#saveFiles').onclick = () => deliver(false);
 $('#shareFiles').onclick = () => deliver(true);
 $('#ghFiles').onclick = () => deliver('github');
 let eqT = 0;
-$('#eq').addEventListener('input', () => { dropBake(); S.text = $('#eq').value; clearTimeout(eqT); eqT = setTimeout(reparse, 350); });
+$('#eq').addEventListener('input', () => { dropBake(true); S.text = $('#eq').value; clearTimeout(eqT); eqT = setTimeout(reparse, 350); });
 
 $('#eq').value = S.text;
 document.querySelectorAll('.vtabs .pill').forEach(x => x.classList.toggle('on', x.dataset.v === S.view));

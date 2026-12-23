@@ -283,7 +283,7 @@ function splitJumps2d(P, breaks) {
 
 function ev(f, args) { try { const v = f(...args); return typeof v === 'number' ? v : NaN; } catch (e) { return NaN; } }
 
-function sample(spec, pv, domain, n = 2000) {
+function sample(spec, pv, domain, n = 2000, grid) {   // grid: cells across for x, y formulas (320) and surfaces (220)
   const dom = Object.assign({}, spec.domain, domain || {});
   const P = spec.params.map(p => (pv && fin(+pv[p])) ? +pv[p] : 1);
   const warns = []; let res;
@@ -304,9 +304,9 @@ function sample(spec, pv, domain, n = 2000) {
     const br = new Uint8Array(n - 1); splitJumps2d(Pt, br);
     res = polylines(Pt, br);
   } else if (k === 'implicit') {
-    res = implicit(spec, P, dom, 320, warns);
+    res = implicit(spec, P, dom, grid || 320, warns);
   } else if (k === 'surface') {
-    const m = 220, xs = linspace(dom.x[0], dom.x[1], m), ys = linspace(dom.y[0], dom.y[1], m);
+    const m = grid || 220, xs = linspace(dom.x[0], dom.x[1], m), ys = linspace(dom.y[0], dom.y[1], m);
     const Z = new Float64Array(m * m); let any = false;
     for (let i = 0; i < m; i++) for (let j = 0; j < m; j++) { const v = ev(spec.funcs[0], [xs[j], ys[i], ...P]); Z[i * m + j] = v; if (fin(v)) any = true; }
     if (!any) warns.push('no real values in this range');

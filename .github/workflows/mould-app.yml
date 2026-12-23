@@ -34,7 +34,9 @@ jobs:
           node mould-src/test.js > /dev/null
           node mould-src/v6test.mjs 0.1
           node mould-src/mixtest.mjs 0.1
+          node mould-src/movestest.mjs
           node mould-src/evotest.mjs
+          node mould-src/evoviewtest.mjs
           node mould-src/depthtest.mjs 0.1
           node mould-src/tracetest.mjs
           node mould-src/formtest.mjs
