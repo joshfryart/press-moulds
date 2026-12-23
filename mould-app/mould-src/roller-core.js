@@ -44,15 +44,17 @@ const PATS = [
   { k: 'scroll', n: 'Scrolls', w: 18, h: 9, parts: () => { const o = [S(wave(18, 1.6, 40, 4.5))]; const a = xf(spiral(2.7, 1.35), 1, 0, 4.5, 2.1), b = xf(spiral(2.7, 1.35), 1, PI, 13.5, 6.9); o.push(S(a), S(b)); return o; } },
   { k: 'braid', n: 'Braid', w: 18, h: 10.5, sd: (x, y, lw) => { const A = 2.35, hw = 1.25, gap = 0.6, st = [0, 1, 2].map(i => { const p = TAU * (x / 18 + i / 3), m = A * TAU / 18 * Math.cos(p); return [Math.abs(y - 5.25 - A * Math.sin(p)) / Math.sqrt(1 + m * m), Math.sin(2 * p)]; }).sort((a, b) => b[1] - a[1]);
       for (const [d] of st) { if (d < hw) return hw - d; if (d < hw + gap) return hw - d; } return lw / 2 - Math.min(y, 10.5 - y); } },
-  { k: 'topo', n: 'Contours', w: 60, h: 50, make: seed => { const a = noise(seed, 5, 4), b = noise(seed + 7, 9, 8), f = (x, y) => (a(x / 60, y / 50) + 0.32 * b(x / 60, y / 50)) * 5.6; return iso(f); } },
-  { k: 'wood', n: 'Wood grain', w: 60, h: 40, make: seed => { const a = noise(seed + 3, 3, 6), b = noise(seed + 11, 6, 14), f = (x, y) => y * 14 / 40 * 1 + 2.6 * a(x / 60, y / 40) + 0.7 * b(x / 60, y / 40); return iso(f); } },
+  { k: 'topo', n: 'Contours', w: 60, h: 50, make: seed => { const a = noise(seed, 5, 4), b = noise(seed + 7, 9, 8), f = (x, y) => (a(x / 60, y / 50) + 0.32 * b(x / 60, y / 50)) * 5.6; return iso(f, 60, 50); } },
+  { k: 'wood', n: 'Wood grain', w: 60, h: 40, make: seed => { const a = noise(seed + 3, 3, 6), b = noise(seed + 11, 6, 14), f = (x, y) => y * 14 / 40 * 1 + 2.6 * a(x / 60, y / 40) + 0.7 * b(x / 60, y / 40); return iso(f, 60, 40); } },
   { k: 'hammer', n: 'Hammered', w: 30, h: 25, soft: true, make: seed => { const N = 42; let s = seed * 77 + 5; const r = () => (s = (s * 16807) % 2147483647) / 2147483647, P = []; for (let t = 0; P.length < N && t < 4000; t++) { const p = [r() * 30, r() * 25]; if (P.every(q => Math.hypot(mod(p[0] - q[0] + 15, 30) - 15, mod(p[1] - q[1] + 12.5, 25) - 12.5) > 3)) P.push(p); }
       return { ht: (x, y) => { let d = 99; for (const q of P) { const e = Math.hypot(mod(x - q[0] + 15, 30) - 15, mod(y - q[1] + 12.5, 25) - 12.5); if (e < d) d = e; } return clamp(1 - d * d / 7.5, 0, 1); } }; } },
   { k: 'ripple', n: 'Soft ribs', w: 5, h: 5, soft: true, ht: x => 0.5 - 0.5 * Math.cos(TAU * x / 5) },
   { k: 'stars', n: 'Stars and moons', w: 20, h: 20, parts: () => { const star = (x, y, r) => { const o = []; for (let i = 0; i < 10; i++) { const a = PI / 2 + PI * i / 5, q = i & 1 ? r * 0.48 : r; o.push([x + q * Math.cos(a), y + q * Math.sin(a)]); } return F(o); }, moon = (x, y, r, a) => F(xf(arc(0, 0, r, 0.75, TAU - 0.75, 40).concat(arc(r * 0.75, 0, r * 0.682, TAU - 1.55, 1.55, 24)), 1, a, x, y)); return [star(5, 5, 3.6), star(15, 15, 3.6), moon(15, 5, 3.6, 0.4), moon(5, 15, 3.6, -0.5), S([[10, 10], [10.01, 10]], 1.4), S([[0, 0], [0.01, 0]], 1.4), S([[10, 0], [10.01, 0]], 1), S([[0, 10], [0.01, 10]], 1)]; } },
 ];
-function iso(f) {               // lines of equal height, about even in width: distance ~ (f - level) / slope
-  return { sd: (x, y, lw) => { const v = f(x, y), e = 0.05, gx = (f(x + e, y) - f(x - e, y)) / (2 * e), gy = (f(x, y + e) - f(x, y - e)) / (2 * e), g = Math.max(0.1, Math.hypot(gx, gy)); return lw / 2 - Math.abs(v - Math.round(v)) / g; } };
+function iso(f, w, h) {         // lines of equal height as real strokes, so they keep one width however flat the ground is
+  const nx = Math.round(w / 0.5), ny = Math.round(h / 0.5), a = w / nx, b = h / ny, A = new Float32Array(nx * ny); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) A[j * nx + i] = f(i * a, j * b);
+  return { parts: () => { const o = []; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const jump = (j + 1 === ny ? f(0, h) - f(0, 0) : 0), v = [A[j * nx + i], A[j * nx + (i + 1) % nx], A[(j + 1) % ny * nx + (i + 1) % nx] + jump, A[(j + 1) % ny * nx + i] + jump];
+    for (let l = Math.ceil(Math.min(...v)); l <= Math.max(...v); l++) { const P = []; for (const [p, q, x, y, dx, dy] of [[0, 1, 0, 0, 1, 0], [1, 2, 1, 0, 0, 1], [2, 3, 1, 1, -1, 0], [3, 0, 0, 1, 0, -1]]) if ((v[p] >= l) !== (v[q] >= l)) { const t = (l - v[p]) / (v[q] - v[p]); P.push([(i + x + dx * t) * a, (j + y + dy * t) * b]); } for (let k = 0; k + 1 < P.length; k += 2) o.push(S([P[k], P[k + 1]])); } } return o; } };
 }
 
 /* ---------- tile raster: signed distance T (mm, > 0 inside the design), periodic both ways ---------- */
@@ -131,12 +133,19 @@ function tile(o, art, res) {
     const parts = []; for (const q of (o.own || [])) if (q.p.length) parts.push(S(q.p.map(([a, b]) => [a * L.tw, b * L.th]), (q.w || 1) * lw)); T = rasterParts(parts, nx, ny, L.tw, L.th, lw, pad);
   } else {
     const p = L.cell.p, s = L.s * o.size / 100, g = p.make ? p.make(o.seed) : p;
-    if (g.parts) T = rasterParts(g.parts(lw / s).map(q => q.s ? { s: xf(q.s, s, 0, 0, 0), w: q.w ? q.w * s : 0, cut: q.cut } : { f: xf(q.f, s, 0, 0, 0) }), nx, ny, L.tw, L.th, lw, pad);
+    if (g.parts) T = rasterParts(g.parts(lw / s).map(q => q.s ? { s: xf(q.s, s, 0, 0, 0), w: q.w ? q.w * s : 0, cut: q.cut } : { f: xf(q.f, s, 0, 0, 0) }), nx, ny, L.tw, L.th, lw, pad), p.make && noSpecks(T, nx, ny, px * py, Math.ceil(pad / Math.min(px, py)), run);
     else { const A = new Float32Array(nx * ny); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) A[j * nx + i] = g.sd ? g.sd(i * px / s, j * py / s, lw / s) * s : g.ht(i * px / s, j * py / s); if (g.sd) T = A; else { H = A; soft = true; } }
   }
   if (T) H = profile(T, o);
   relax(H, nx, ny, px, py, o);
   return Object.assign(L, { H, nx, ny, px, py, soft });
+}
+// contour lines leave dots and slivers where the ground is flat: drop marks under 9 mm2, slopes counted, they only prick the clay
+function noSpecks(T, nx, ny, a, w, e) {
+  const seen = new Uint8Array(T.length), Q = []; for (let s = 0; s < T.length; s++) { if (seen[s] || T[s] <= -e) continue; const C = [s]; seen[s] = 1; Q.push(s);
+    while (Q.length) { const k = Q.pop(), i = k % nx, j = (k - i) / nx; for (const q of [j * nx + mod(i + 1, nx), j * nx + mod(i - 1, nx), mod(j + 1, ny) * nx + i, mod(j - 1, ny) * nx + i]) if (!seen[q] && T[q] > -e) { seen[q] = 1; C.push(q); Q.push(q); } }
+    if (C.length * a < 9) { for (const k of C) T[k] = -9; for (const k of C) for (let y = -w; y <= w; y++) for (let x = -w; x <= w; x++) { const q = mod((k / nx | 0) + y, ny) * nx + mod(k % nx + x, nx); if (T[q] <= -e) T[q] = -9; } } }      // side slopes of a close neighbour are put back by relax()
+  return T;
 }
 // words: art = { m: coverage 0..1, w, h, asp } painted by the page; every second row steps half a word along ('flip' turns it over too)
 function words(o, art, L, nx, ny, px, py, pad) {
