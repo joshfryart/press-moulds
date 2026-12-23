@@ -167,7 +167,7 @@ function rollerMesh(o, f) {      // closed by construction: rings round the prof
   const M = Z.length, pos = new Float32Array(3 * N * M), idx = new Uint32Array(6 * N * M), cs = new Float64Array(N), sn = new Float64Array(N);
   for (let i = 0; i < N; i++) { const a = -TAU * i / N; cs[i] = Math.cos(a); sn[i] = Math.sin(a); }
   // three drain notches in the end that stands on the plate: the foot steps up there. A closed tube on the plate would pull a vacuum on the film
-  const up = new Float32Array(N), half = 1.6 / d.R; for (let i = 0; i < N; i++) { const a = mod(TAU * i / N + PI / 3, TAU / 3) - PI / 3; if (Math.abs(a) < half) up[i] = NOTCH; }
+  const up = new Float32Array(N), half = 1.6 / d.R; for (let i = 0; i < N; i++) { const a = mod(TAU * i / N + PI / 3, TAU / 3) - PI / 3; if (Math.abs(a) < half) up[i] = NOTCH - 1.4 * Math.abs(a) / half; }      // peaked roof: nothing flat hangs over
   let p = 0, q = 0;
   for (let m = 0; m < M; m++) for (let i = 0; i < N; i++) { const r = K[m] < 0 ? f.r[(-1 - K[m]) * N + i] : K[m]; pos[p++] = r * cs[i]; pos[p++] = r * sn[i]; pos[p++] = m < 3 || m === M - 1 ? Z[m] + up[i] : Z[m]; }
   for (let m = 0; m < M; m++) { const m2 = (m + 1) % M; for (let i = 0; i < N; i++) { const i2 = (i + 1) % N, A = m * N + i, B = m * N + i2, D = m2 * N + i, E = m2 * N + i2; idx[q++] = A; idx[q++] = D; idx[q++] = E; idx[q++] = A; idx[q++] = E; idx[q++] = B; } }
@@ -177,7 +177,7 @@ const flat = V => { const o = new Float32Array(V.numVert * 3), a = V.vertPropert
 const solid = m => { const { Manifold, Mesh } = G.V5B.M; return new Manifold(new Mesh({ numProp: 3, vertProperties: m.pos, triVerts: m.idx })); };
 const lathe = (P, n = 128) => { const { CrossSection } = G.V5B.M; return new CrossSection([P]).revolve(n); };
 // vents for the hollow knobs, same reason as the roller's notches
-function notches(rIn, rOut, n = 3) { const { Manifold } = G.V5B.M, w = 3.2, L = rOut - rIn + 4; return Array.from({ length: n }, (_, i) => { const c = Manifold.cube([L, w, NOTCH + 1]).translate([rIn - 2, -w / 2, -1]); return c.rotate([0, 0, 360 * i / n]); }); }
+function notches(rIn, rOut, n = 3) { const { CrossSection } = G.V5B.M, w = 3.2, L = rOut - rIn + 4; return Array.from({ length: n }, (_, i) => { const c = new CrossSection([[[-w / 2, -1], [w / 2, -1], [w / 2, NOTCH - 1.4], [0, NOTCH + 0.2], [-w / 2, NOTCH - 1.4]]]).extrude(L).rotate([90, 0, 90]).translate([rIn - 2, 0, 0]); return c.rotate([0, 0, 360 * i / n]); }); }
 function rollerPart(o, f) {
   const m = solid(rollerMesh(o, f));
   return m.simplify ? m.simplify(0.006) : m;
