@@ -46,9 +46,9 @@ function source() { if (o.src === 'text') return words(); if (o.src !== 'art') r
 
 /* ---------- pictures ---------- */
 function paintTile(c, q, a, wmm, hmm) {
-  const W = c.width = 184, H = c.height = 116, t = R.tile(q, a, 0.22), nx = Math.round(wmm / 0.22), ny = Math.round(hmm / 0.22), Z = new Float32Array(nx * ny), sg = q.style === 'pressed' ? -1 : 1;
-  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) Z[j * nx + i] = sg * q.depth * t.H[Math.floor(j * 0.22 / t.py) % t.ny * t.nx + Math.floor(i * 0.22 / t.px) % t.nx];
-  c.getContext('2d').putImageData(new ImageData(R.shade({ Z, nx, ny, res: 0.22, dy: 0.22 }, W, H, q), W, H), 0, 0);
+  const W = c.width = 184, H = c.height = 116, t = R.tile(q, a, 0.22), nx = Math.round(wmm / t.px), ny = Math.round(hmm / t.py), Z = new Float32Array(nx * ny), sg = q.style === 'pressed' ? -1 : 1;
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) Z[j * nx + i] = sg * q.depth * t.H[j % t.ny * t.nx + i % t.nx];
+  c.getContext('2d').putImageData(new ImageData(R.shade({ Z, nx, ny, res: t.px, dy: t.py }, W, H, q), W, H), 0, 0);
 }
 function drawClay() {
   const c = ui.clay, len = last.f.C * 1.06, st = R.strip(o, last.f, len, 0.16), W = 1100, H = Math.round(W * o.W / len); c.width = W; c.height = H;
@@ -90,6 +90,7 @@ function stats(b) {
   const k = last.k, d = last.f.d; say('');
   ui.stat.innerHTML = `<span><b>${k.repeats}</b> repeats round</span><span>one turn <b>${k.C.toFixed(0)} mm</b></span><span>push <b>${k.effort}</b></span>` + (b ? `<span>resin <b>${Object.values(b.ml).reduce((a, x) => a + x, 0).toFixed(0)} ml</b></span><span><b>${b.plates.length}</b> plate${b.plates.length > 1 ? 's' : ''}</span><span><b>${Math.round(Math.max(...b.plates.map(q => q.z)) / 0.05)}</b> layers at 0.05</span>` : '');
   const okay = [`Repeat is ${k.tw.toFixed(1)} mm and meets itself at the join`, `Roller ${(2 * d.Rmax).toFixed(1)} mm across, ${d.L.toFixed(0)} mm long`];
+  if (o.src === 'art' && o.lay === 'all') okay.push(last.t.cell.rep ? 'This design repeats by itself, so there is no mirror line' : 'No repeat of its own, so every second one is mirrored. Half step has no mirror line');
   ui.chk.replaceChildren(...k.list.map(c => { const r = el('div', 'chk'); r.innerHTML = ic('alert') + '<span></span>'; r.lastChild.textContent = c.m; return r; }), ...okay.map(m => { const r = el('div', 'chk'); r.innerHTML = ic('check') + '<span></span>'; r.lastChild.textContent = m; return r; }));
   ui.save.forEach(x => { x.disabled = busy || k.list.some(c => c.lvl === 'bad'); });
 }

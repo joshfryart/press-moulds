@@ -98,14 +98,15 @@ function relax(H, nx, ny, px, py, o) {
 function box(lines) { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const l of lines) for (const [x, y] of l) { if (!isFinite(x + y)) continue; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } return [x0, x1, y0, y1]; }
 // o.src: 'pat' built-in | 'art' { lines } or { heightAt } from a saved mould or drawing | 'own' strokes drawn on the tile (0..1)
 function cellOf(o, art) {
-  if (o.src === 'art' && art && o.lay === 'all') return { w: 2 * o.motif, h: 2 * o.motif, m: o.motif };      // mirrored every second time, so any design runs on without a break
+  if (o.src === 'art' && art && o.lay === 'all') { const q = repeatOf(art, o.turn); return q ? { w: q.w * o.motif, h: q.h * o.motif, m: o.motif, rep: q } : { w: 2 * o.motif, h: 2 * o.motif, m: o.motif }; }      // its own repeat, or mirrored every second time
   if (o.src === 'art' && art) { const m = o.motif + o.gap, half = o.lay === 'half' || o.lay === 'flip'; return { w: half ? 2 * m : m, h: half ? m : m, half, m }; }
   if (o.src === 'text') { const a = art ? art.asp : 3, w = a * o.motif + o.gap, h = o.motif + o.gap, half = o.lay !== 'grid'; return { w, h: half ? 2 * h : h, half, gw: w, gh: h }; }      // words read along the roll
   if (o.src === 'own') return { w: o.motif * 1.6, h: o.motif * 1.6 };
   const p = PATS.find(q => q.k === o.pat) || PATS[0], s = o.size / 100; return { w: p.w * s, h: p.h * s, p };
 }
 function layout(o, art) {        // whole repeats round the roller; the tile is scaled the same both ways, so nothing stretches
-  const C = PI * o.D, c = cellOf(o, art), n = Math.max(1, Math.round(C / c.w)), s = C / n / c.w;
+  const C = PI * o.D, c = cellOf(o, art); let n = Math.max(1, Math.round(C / c.w)), s = C / n / c.w;
+  if (o.src === 'text') { const ink = c.w - o.gap; if (n > 1 && C / n - ink < o.gap * 0.6) n--; if (C / n - ink >= Math.min(o.gap, 2) * 0.6) { s = 1; c.w = C / n; } else s = C / n / c.w; }      // words keep their size: the gap takes up the slack
   return { C, n, s, tw: C / n, th: c.h * s, cell: c };
 }
 function tile(o, art, res) {
@@ -119,8 +120,9 @@ function tile(o, art, res) {
       for (const [cx, cy, fx, fy = 1] of spots) for (let j = Math.floor((cy - far) / py); j <= (cy + far) / py; j++) for (let i = Math.floor((cx - far) / px); i <= (cx + far) / px; i++) {
         const u = (i * px - cx) * zoom * (all ? fx : 1), v = (j * py - cy) * zoom * fy, x = (u * co + v * si) * (all ? 1 : fx), y = -u * si + v * co, z = clamp(art.heightAt(x, y), 0, 1), k = mod(j, ny) * nx + mod(i, nx); if (z > H[k]) H[k] = z; }
     } else { const B = box(art.lines), sc = all ? 2 * R * fillOf(art.lines, B, tr) / Math.max(1e-6, B[1] - B[0], B[3] - B[2]) : 2 * (R - lw / 2) / Math.max(1e-6, B[1] - B[0], B[3] - B[2]), mx = (B[0] + B[1]) / 2, my = (B[2] + B[3]) / 2, parts = [];
-      for (const [cx, cy, fx, fy = 1] of spots) for (const l of art.lines) { const P = l.filter(p => isFinite(p[0] + p[1])).map(p => [p[0] - mx, p[1] - my]); if (P.length && all) for (const q of clipBox(xf(P, sc, tr, 0, 0), R)) parts.push(S(thin(q.map(([a, b]) => [cx + a * fx, cy + b * fy]), px))); else if (P.length) parts.push(S(thin(xf(P.map(([a, b]) => [a * fx, b]), sc, tr, cx, cy), px))); }
-      T = rasterParts(parts, nx, ny, L.tw, L.th, lw, pad); }
+      if (all && L.cell.rep) { const q = L.cell.rep, k = 2 * R / Math.max(1e-6, B[1] - B[0], B[3] - B[2]); for (const l of art.lines) { const P = l.filter(p => isFinite(p[0] + p[1])).map(p => [p[0] - mx, p[1] - my]); if (P.length) for (const c of clipBox(xf(P, k, tr, 0, 0), L.tw / 2, L.th / 2, q.x * 2 * R, q.y * 2 * R)) parts.push(S(thin(c, px))); } }
+      else for (const [cx, cy, fx, fy = 1] of spots) for (const l of art.lines) { const P = l.filter(p => isFinite(p[0] + p[1])).map(p => [p[0] - mx, p[1] - my]); if (P.length && all) for (const q of clipBox(xf(P, sc, tr, 0, 0), R)) parts.push(S(thin(q.map(([a, b]) => [cx + a * fx, cy + b * fy]), px))); else if (P.length) parts.push(S(thin(xf(P.map(([a, b]) => [a * fx, b]), sc, tr, cx, cy), px))); }
+      T = hollow(rasterParts(parts, nx, ny, L.tw, L.th, lw, pad), nx, ny, px, py, lw); }
   } else if (o.src === 'text') { if (!art) throw new Error('type a word first'); T = words(o, art, L, nx, ny, px, py, pad);
   } else if (o.src === 'own') {
     const parts = []; for (const q of (o.own || [])) if (q.p.length) parts.push(S(q.p.map(([a, b]) => [a * L.tw, b * L.th]), (q.w || 1) * lw)); T = rasterParts(parts, nx, ny, L.tw, L.th, lw, pad);
@@ -147,9 +149,31 @@ function words(o, art, L, nx, ny, px, py, pad) {
 }
 // how much to enlarge a design so its lines fill a whole square: a round one has empty corners, a turned one too
 function fillOf(lines, B, tr) { const mx = (B[0] + B[1]) / 2, my = (B[2] + B[3]) / 2, h = Math.max(B[1] - B[0], B[3] - B[2]) / 2 || 1; let far = 0; for (const l of lines) for (const [x, y] of l) if (isFinite(x + y)) far = Math.max(far, Math.hypot(x - mx, y - my)); const disc = far < h * 1.12; return disc ? 1.36 : Math.abs(Math.cos(tr)) + Math.abs(Math.sin(tr)); }
-function clipBox(P, R) {         // the pieces of a line inside the square -R..R
-  const out = []; let cur = null; if (P.length === 1) return Math.max(Math.abs(P[0][0]), Math.abs(P[0][1])) <= R ? [P] : [];
-  for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], d = [b[0] - a[0], b[1] - a[1]]; let t0 = 0, t1 = 1; for (const k of [0, 1]) { if (Math.abs(d[k]) < 1e-12) { if (Math.abs(a[k]) > R) t1 = -1; continue; } const p = (-R - a[k]) / d[k], q = (R - a[k]) / d[k]; t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q)); }
+// a design that already repeats (a weave, a lattice): find its own step both ways, as a share of its size, so it runs on with no mirror line
+function repeatOf(art, turn) {
+  if (!art.lines) return null; const key = turn || 0; art.rep = art.rep || {}; if (key in art.rep) return art.rep[key];
+  const N = 360, B = box(art.lines), tr = key * PI / 180, k = N / Math.max(1e-6, B[1] - B[0], B[3] - B[2]), mx = (B[0] + B[1]) / 2, my = (B[2] + B[3]) / 2, A = new Float32Array(N * N), W = 3, parts = [];
+  for (const l of art.lines) { const P = l.filter(p => isFinite(p[0] + p[1])).map(p => [p[0] - mx, p[1] - my]); if (P.length) for (const c of clipBox(xf(P, k, tr, 0, 0), N / 2 - W - 1)) parts.push(S(thin(c.map(([a, b]) => [a + N / 2, b + N / 2]), 1))); }
+  const T = rasterParts(parts, N, N, N, N, 0.01, W); for (let i = 0; i < T.length; i++) A[i] = clamp(1 + T[i] / W, 0, 1);
+  // compare only the part that a turned square still fills
+  const c = Math.abs(Math.cos(tr)) + Math.abs(Math.sin(tr)), lo = Math.ceil(N / 2 - N / 2 / c + 6), hi = N - lo, span = hi - lo; let sum = 0, cnt = 0; for (let j = lo; j < hi; j += 2) for (let i = lo; i < hi; i += 2) { sum += A[j * N + i]; cnt++; } const mean = sum / cnt; let v = 0; for (let j = lo; j < hi; j += 2) for (let i = lo; i < hi; i += 2) v += Math.abs(A[j * N + i] - mean); v = v / cnt || 1;
+  const off = (dx, dy) => { let e = 0, n = 0; for (let j = lo; j < hi - dy; j += 2) for (let i = lo; i < hi - dx; i++) { e += Math.abs(A[j * N + i] - A[(j + dy) * N + i + dx]); n++; } return e / n / v; };
+  const step = dir => { const E = []; const top = Math.floor(span * 0.8); for (let d = 0; d <= top; d++) E.push(d < 8 ? 9 : dir ? off(0, d) : off(d, 0)); const low = d => d > 8 && d < top && E[d] <= E[d - 1] && E[d] <= E[d + 1] && E[d] < 0.3; let best = 0; for (let d = 9; d < top; d++) if (low(d)) { best = d; break; } if (!best) return 0;
+    const sub = d => { const a = E[d - 1], b = E[d + 1], m = E[d]; return d + (a === b ? 0 : (a - b) / 2 / (Math.max(a, b) - m)); };      // the misfit grows straight on both sides of the true step
+    let p = sub(best); for (let q = 2; q * p < top - 2; q++) { const d = Math.round(q * p); let m = 0; for (const e of [d - 1, d, d + 1]) if (low(e)) m = e; if (!m) break; p = sub(m) / q; } return p; };
+  const w = step(0), h = w && step(1); return art.rep[key] = w && h && w < span && h < span ? { w: w / N, h: h / N, x: 0, y: 0 } : null;
+}
+// where many lines meet they fill in to one solid patch that only squashes clay: open the middle, keep a rim one line wide
+function hollow(T, nx, ny, px, py, lw) {
+  const q = (px + py) / 2, P = Math.ceil(6 / q), W = nx + 2 * P, H = ny + 2 * P, gap = 0.25, at = f => { const M = new Uint8Array(W * H); for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) M[j * W + i] = f(mod(j - P, ny) * nx + mod(i - P, nx)) ? 1 : 0; return M; }, E = G.MouldCore.edt2;
+  let d = E(at(k => T[k] > 0), W, H); const near = new Uint8Array(W * H); for (let k = 0; k < near.length; k++) near[k] = Math.sqrt(d[k]) * q > gap ? 1 : 0;      // gaps under 0.5 mm count as filled
+  d = E(near, W, H); const need = Math.max(1.5 * lw, lw + 0.5) + gap, deep = new Uint8Array(W * H); let any = false; for (let k = 0; k < deep.length; k++) if (Math.sqrt(d[k]) * q > need) { deep[k] = 1; any = true; } if (!any) return T;
+  const e = E(deep, W, H), reach = need - lw - gap, O = Float32Array.from(T); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = (j + P) * W + i + P, t = Math.sqrt(e[k]) * q - reach; if (t < O[j * nx + i]) O[j * nx + i] = Math.max(t, -9); } return O;
+}
+function clipBox(P, R, Q = R, ox = 0, oy = 0) {         // the pieces of a line inside -R..R, -Q..Q round (ox, oy)
+  if (ox || oy) P = P.map(([a, b]) => [a - ox, b - oy]);
+  const out = [], lim = [R, Q]; let cur = null; if (P.length === 1) return Math.abs(P[0][0]) <= R && Math.abs(P[0][1]) <= Q ? [P] : [];
+  for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], d = [b[0] - a[0], b[1] - a[1]]; let t0 = 0, t1 = 1; for (const k of [0, 1]) { if (Math.abs(d[k]) < 1e-12) { if (Math.abs(a[k]) > lim[k]) t1 = -1; continue; } const p = (-lim[k] - a[k]) / d[k], q = (lim[k] - a[k]) / d[k]; t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q)); }
     if (t1 < t0) { cur = null; continue; } const at = t => [a[0] + d[0] * t, a[1] + d[1] * t]; if (!cur || t0 > 0) { cur = [at(t0)]; out.push(cur); } cur.push(at(t1)); if (t1 < 1) cur = null; }
   return out;
 }
@@ -199,7 +223,7 @@ function screw(r, L, extra) { const { CrossSection } = G.V5B.M, n = Math.round(L
    The rod shoulder stops the screw, so the roller keeps its end play and turns freely however tight it is. */
 const PLAY = 0.6;
 function gripDims(o) {
-  const d = dims(o), jr = d.bore - o.fit, fl = Math.min(d.R - 1.6, d.bore + 1.8), kr = clamp(d.R - 5, 7, 11), nr = Math.min(kr - 1, 8.5), jh = 8, H0 = 30;
+  const d = dims(o), jr = d.bore - o.fit, fl = Math.min(d.R - 1.6, d.bore + 1.8), kr = clamp(d.R - 5, 7, 11 + clamp((d.R - 20) * 0.3, 0, 6)), nr = Math.min(kr - 1, 8.5), jh = 8, H0 = 30;
   const cone = Math.max(0, fl - nr), z1 = H0 + cone, z2 = z1 + 1.6, z3 = z2 + jh, rod = Math.min(5.5, jr - 0.8);
   return { jr, fl, kr, nr, jh, H0, z1, z2, z3, rod, tip: z2 + d.L + PLAY - jh, L: d.L };
 }
@@ -208,11 +232,11 @@ function grip(o, which) {
   let P = [[0, 0], [g.kr - c, 0], [g.kr, c]]; for (let i = 0; i <= 16; i++) { const t = i / 16; P.push([g.kr - (g.kr - g.nr) * (0.5 - 0.5 * Math.cos(PI * t)), c + 3 + (g.H0 - c - 3) * t]); }
   P.push([g.fl, g.z1], [g.fl, g.z2], [g.jr, g.z2], [g.jr, g.z3 - 0.8], [g.jr - 0.8, g.z3], [0, g.z3]);
   let m = lathe(P);
-  const ci = g.nr - 2.6, top = which === 'B' ? g.z3 - TH.L - 2 - ci : g.H0;      // hollow knob with a 45 degree roof and side vents at the plate
-  m = m.subtract(lathe([[0, -1], [ci + 1.2, -1], [ci + 1.2, 1.2], [ci, 2.4], [ci, top], [0, top + ci]], 64));
-  for (const v of notches(ci, g.kr, 2)) m = m.subtract(v);
-  const hr = Math.min(3.6, (g.jr - 2.2 - Math.max(g.nr, g.rod + 1.6)) / 2);        // through holes round the rod: less resin, no trapped cup
-  if (hr >= 1.5) { const at = g.jr - 2.2 - hr, n = Math.max(3, Math.min(8, Math.floor(TAU * at / (2 * hr + 2.2)))); for (let i = 0; i < n; i++) m = m.subtract(Manifold.cylinder(g.z3 + 2, hr, hr, 40).translate([at * Math.cos(TAU * i / n), at * Math.sin(TAU * i / n), 0])); }
+  const ci = g.nr - 2.6, cf = Math.min(ci, 2.8), top = which === 'B' ? g.z3 - TH.L - 2 - ci : g.H0;      // hollow knob with a 45 degree roof and side vents at the plate
+  m = m.subtract(lathe([[0, -1], [cf, -1], [cf, 1.2], [ci, 1.2 + ci - cf], [ci, top], [0, top + ci]], 64));      // narrow at the plate: a bigger foot holds a tall part down
+  for (const v of notches(cf, g.kr, 2)) m = m.subtract(v);
+  const lim = Math.max(g.nr, g.rod + 1.6), hr = Math.min(5, (g.jr - 2.2 - lim) / 2), z0 = g.kr > 11 ? 22 : 0;        // through holes round the rod: less resin, no trapped cup. On a small grip they also flute the knob
+  if (hr >= 1.5) for (let at = g.jr - 2.2 - hr; at - hr >= lim - 1e-6; at -= 2 * hr + 2.6) { const n = Math.max(3, Math.floor(TAU * at / (2 * hr + 2.6))); for (let i = 0; i < n; i++) m = m.subtract(Manifold.cylinder(g.z3 + 2, hr, hr, 40).translate([at * Math.cos(TAU * i / n), at * Math.sin(TAU * i / n), z0])); }
   if (which === 'A') {
     m = m.add(lathe([[0, g.z3 - 1], [g.rod, g.z3 - 1], [g.rod, g.tip - 0.5], [g.rod - 0.5, g.tip], [0, g.tip]], 64));
     const lead = lathe([[0, g.tip - 1], [6, g.tip - 1], [6, g.tip + TH.L - 2.2], [TH.r - 1, g.tip + TH.L - 0.5], [0, g.tip + TH.L - 0.5]], 64);
@@ -253,7 +277,7 @@ function fitTest(o) {
   o = Object.assign({}, o, { D: Math.min(o.D, 30), style: 'pressed' });      // the gap is the same on a smaller ring, with less resin
   const V = G.V5B, d = dims(o), g = gripDims(o), jr = g.jr, h = 6;
   return V.scoped(() => {
-    const { Manifold } = V.M, disc = H => { let m = lathe([[0, 0], [jr - 0.6, 0], [jr, 0.6], [jr, H - 0.6], [jr - 0.6, H], [0, H]]); const hr = Math.min(3.6, (jr - 2.2 - g.rod - 1.6) / 2); if (hr >= 1.5) { const at = jr - 2.2 - hr, n = Math.max(3, Math.min(8, Math.floor(TAU * at / (2 * hr + 2.2)))); for (let i = 0; i < n; i++) m = m.subtract(Manifold.cylinder(H + 2, hr, hr, 40).translate([at * Math.cos(TAU * i / n), at * Math.sin(TAU * i / n), -1])); } return m; };
+    const { Manifold } = V.M, disc = H => { let m = lathe([[0, 0], [jr - 0.6, 0], [jr, 0.6], [jr, H - 0.6], [jr - 0.6, H], [0, H]]); const hr = Math.min(3.6, (jr - 2.2 - g.rod - 1.6) / 2); if (hr >= 1.5) { const at = jr - 2.2 - hr, n = Math.max(3, Math.min(8, Math.floor(TAU * at / (2 * hr + 2.6)))); for (let i = 0; i < n; i++) m = m.subtract(Manifold.cylinder(H + 2, hr, hr, 40).translate([at * Math.cos(TAU * i / n), at * Math.sin(TAU * i / n), -1])); } return m; };
     const ring = lathe([[d.bore + CH, 0], [d.bore + o.wall - CH, 0], [d.bore + o.wall, CH], [d.bore + o.wall, 8 - CH], [d.bore + o.wall - CH, 8], [d.bore + CH, 8], [d.bore, 8 - CH], [d.bore, CH]]);
     const lead = lathe([[0, h - 1], [6, h - 1], [6, h + TH.L - 1.7], [TH.r - 1, h + TH.L], [0, h + TH.L]], 64), plug = disc(h).add(screw(TH.r, TH.L).translate([0, 0, h - 0.5]).intersect(lead)), H = TH.L + 1.5;
     const nut = disc(H).subtract(screw(TH.r + 0.3, H + 2).translate([0, 0, -1])).subtract(lathe([[0, H - 1.2], [TH.r + 0.3, H - 1.2], [TH.r + TH.e + 1, H + 0.2], [TH.r + TH.e + 1, H + 1], [0, H + 1]], 64));
@@ -308,6 +332,7 @@ function checks(o, t, f) {
   const thinOf = inv => {      // share of the design (or the gaps) narrower than w
     const w = 0.5, r = w / 2, P = 8, nx = t.nx + 2 * P, ny = t.ny + 2 * P, M = new Uint8Array(nx * ny); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) M[j * nx + i] = (H[mod(j - P, t.ny) * t.nx + mod(i - P, t.nx)] > 0.5) !== inv ? 1 : 0;
     const p = (t.px + t.py) / 2, E = G.MouldCore.edt2(M.map(v => 1 - v), nx, ny), core = new Uint8Array(nx * ny); for (let k = 0; k < core.length; k++) core[k] = Math.sqrt(E[k]) * p > r ? 1 : 0; const E2 = G.MouldCore.edt2(core, nx, ny); let bad = 0, all = 0; for (let j = P; j < ny - P; j++) for (let i = P; i < nx - P; i++) { const k = j * nx + i; if (!M[k]) continue; all++; if (Math.sqrt(E2[k]) * p > r + p) bad++; } return all ? bad / all : 0; };
+  if (o.src === 'text' && t.s < 0.9) add('warn', `The words are longer than one turn, so letters shrink to ${(o.motif * t.s).toFixed(1)} mm. Use a wider roller or fewer words.`);
   if (!t.soft && on > 0.7) add('warn', 'The lines run together into one patch. Make the design bigger or the lines thinner.');
   const lines = thinOf(false), gaps = thinOf(true);
   if (!t.soft && lines > 0.04) add('warn', `${Math.round(lines * 100)}% of the design is under 0.5 mm wide. Fine lines fade in clay. Make lines thicker or the pattern bigger.`);
