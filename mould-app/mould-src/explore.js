@@ -17,17 +17,23 @@ let D = { nodes: {}, cur: null, liked: [], far: 35, keep: [], easy: true, steer:
 try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && s.nodes) { D = Object.assign(D, s); unpack(s.blobs || {}, Object.values(D.nodes)); } } catch (e) {}
 try { const s = JSON.parse(localStorage.getItem(KEYH) || 'null'); if (s && s.liked) { D.liked = s.liked; unpack(s.blobs || {}, D.liked); } } catch (e) {}
 if (!D.nodes[D.cur]) D.cur = null;
-function unpack(blobs, list) { for (const o of list) if (o.st && typeof o.st.baked === 'string') o.st.baked = blobs[o.st.baked] || null; delete D.blobs; }
+function unpack(blobs, list) { for (const o of list) if (o.st) { if (typeof o.st.baked === 'string') o.st.baked = blobs[o.st.baked] || null; if (Array.isArray(o.st.layers)) o.st.layers = o.st.layers.map(l => l && typeof l.lines === 'string' ? (blobs[l.lines] ? Object.assign({}, l, { lines: blobs[l.lines] }) : null) : l).filter(Boolean); } delete D.blobs; }
+const blobId = L => { let a = 0, b = 0; for (const l of L) for (const q of l) { a = (a * 31 + Math.round(q[0] * 1e5)) % 1e9; b = (b * 37 + Math.round(q[1] * 1e5)) % 1e9; } return 'l' + L.length + '_' + a + '_' + b; };
 let saveT = 0, warned = false;
 function lift(list, blobs) {      // big fixed line sets (baked, traced) are stored once
-  return list.map(o => { const b = o.st.baked; if (!b) return o; const id = b.id || 'b' + b.lines.length; blobs[id] = b; return Object.assign({}, o, { st: Object.assign({}, o.st, { baked: id }) }); });
+  return list.map(o => {
+    const b = o.st.baked, ly = o.st.layers || [], big = l => l && Array.isArray(l.lines) && l.lines.length && Array.isArray(l.lines[0]); if (!b && !ly.some(big)) return o; const st = Object.assign({}, o.st);
+    if (b) { st.baked = b.id || 'b' + b.lines.length; blobs[st.baked] = b; } if (ly.some(big)) st.layers = ly.map(l => { if (!big(l)) return l; const id = blobId(l.lines); blobs[id] = l.lines; return Object.assign({}, l, { lines: id }); });
+    return Object.assign({}, o, { st });
+  });
 }
-function pack() { const blobs = {}, nodes = {}; for (const n of lift(Object.values(D.nodes), blobs)) nodes[n.id] = n; return JSON.stringify(Object.assign({}, D, { nodes, liked: [], blobs })); }
+let full = false; const heartStr = L => { const blobs = {}, liked = lift(L, blobs); return JSON.stringify({ liked, blobs }); };
+function pack() { const blobs = {}, nodes = {}; for (const n of lift(Object.values(D.nodes), blobs)) nodes[n.id] = n; const s = JSON.stringify(Object.assign({}, D, { nodes, liked: [], blobs })), sets = Object.keys(blobs).length, big = sets ? JSON.stringify(blobs).length : 0; full = s.length - big > MAXB || (sets > 1 && big > 1.5e6); return s; }
 function store() { clearTimeout(saveT); saveT = setTimeout(storeNow, 250); }
 function storeNow() {
   clearTimeout(saveT); let ok = true;
-  try { const blobs = {}, liked = lift(D.liked, blobs); localStorage.setItem(KEYH, JSON.stringify({ liked, blobs })); } catch (e) { ok = false; }
-  prune(MAXN); let s = pack(); for (let k = 0; s.length > MAXB && k < 12; k++) { prune(Math.floor(Object.keys(D.nodes).length * 0.7)); s = pack(); }
+  try { localStorage.setItem(KEYH, heartStr(D.liked)); } catch (e) { ok = false; }
+  prune(MAXN); let s = pack(); for (let k = 0; full && k < 12; k++) { prune(Math.floor(Object.keys(D.nodes).length * 0.7)); s = pack(); }
   try { localStorage.setItem(KEY, s); } catch (e) { try { prune(20); localStorage.setItem(KEY, pack()); } catch (e2) { ok = false; } }
   if (!ok && !warned) { warned = true; UI().toast('Phone storage for the app is full. Hearts and trail may not be kept'); }
 }
@@ -126,12 +132,12 @@ async function easier() {      // a close relative with thicker, wider spaced li
     const s2 = Object.assign(copy(st), { domain: Object.assign({}, st.domain, { [key]: d }) }), p = judge.pic(s2), q = p && judge.press(p); if (q && q.score + (q.ok ? 1 : 0) > bs) { bs = q.score + (q.ok ? 1 : 0); best = { st: s2 }; } if (bs >= 1) break;
   }
   if (bs < 1) for (const far of [0.25, 0.55]) { c.far = far; await EVO.brood(st, c, 8, (i, k) => { const p = judge.pic(k.st), q = p && judge.press(p); if (q && q.score + (q.ok ? 1 : 0) > bs) { bs = q.score + (q.ok ? 1 : 0); best = k; } }, () => me === run && R); if (bs >= 1) break; }
-  if (me !== run || !R) return; if (D.cur !== from || shown() !== cur().st) { info('Stopped looking: you moved on.'); return; } if (!best || (bs < 1 && bs <= pr.score)) { setMode(D.mode); UI().toast('Could not find an easier one close by. Try zooming or thinner lines in Tune'); return; }
+  if (me !== run || !R) return; if (D.cur !== from || cur().st !== st || shown() !== st) { info('Stopped looking: you moved on.'); return; } if (!best || (bs < 1 && bs <= pr.score)) { setMode(D.mode); UI().toast('Could not find an easier one close by. Try zooming or thinner lines in Tune'); return; }
   addNode(best.st, 'easier to press', D.cur); setMode(D.mode); UI().toast(bs >= 1 ? 'Easier to press now. The one before is on the trail' : 'A little easier. The one before is on the trail');
 }
 const liked = st => { const k = keyOf(st); return D.liked.find(l => keyOf(l.st) === k); };
 function heart(st, note) {
-  const o = liked(st); if (o) D.liked = D.liked.filter(l => l !== o); else { D.liked.unshift({ id: 'h' + (++D.n).toString(36), st: take(st), note: note || '' }); if (D.liked.length > 200) { D.liked.pop(); UI().toast('200 hearts is the most. The oldest one was let go'); } }
+  const o = liked(st); if (o) D.liked = D.liked.filter(l => l !== o); else { const nh = { id: 'h' + (++D.n).toString(36), st: take(st), note: note || '' }; if (heartStr([nh].concat(D.liked)).length > 1.3e6) { UI().toast('Hearts are full. Take a heart off an old one first'); return; } D.liked.unshift(nh); if (D.liked.length > 200) { D.liked.pop(); UI().toast('200 hearts is the most. The oldest one was let go'); } }
   head(); store(); UI().toast(o ? 'Heart removed. Tap it again to put it back' : D.steer ? 'Hearted. New shapes lean this way sometimes' : 'Hearted');
 }
 function leanUI() {      // which way the next 8 go: any way, or all a little calmer, bolder...
@@ -144,7 +150,7 @@ function farUI() {
   const nm = h('b', {}, farName(D.far)), say = h('small', {}, FARSAY[farName(D.far)]);
   const rg = h('input', { type: 'range', min: 0, max: 100, step: 1, id: 'xFar', 'aria-label': 'How far to go' }); rg.value = D.far;
   rg.oninput = () => { D.far = +rg.value; nm.textContent = farName(D.far); say.textContent = glideM ? '' : FARSAY[farName(D.far)]; };
-  rg.onchange = () => { store(); if (D.mode === 'grow') grow(); else if (D.mode === 'glide') { rest(true); newGlide(); } else { settle(); const m = mp && mp.m, L = mp && mp.map.lands(m.x - 6, m.y - 6, m.x + 6, m.y + 6).sort((a, b) => Math.hypot(a.x - m.x, a.y - m.y) - Math.hypot(b.x - m.x, b.y - m.y))[0]; if (m) { m.step = D.far / 100; mapUI(); const f = L && L.name !== 'Start' && mp.map.find(L.name); if (f) { mp.m.x = f.x; mp.m.y = f.y; } else mp.m.x = mp.m.y = 0; mp.ring = null; mp.dirty = true; } } };
+  rg.onchange = () => { store(); if (D.mode === 'grow') grow(); else if (D.mode === 'glide') { rest(true); newGlide(); } else { settle(); const m = mp && mp.m, L = mp && mp.map.lands(m.x - 6, m.y - 6, m.x + 6, m.y + 6).sort((a, b) => Math.hypot(a.x - m.x, a.y - m.y) - Math.hypot(b.x - m.x, b.y - m.y))[0]; if (m) { m.step = D.far / 100; for (const n of Object.values(D.nodes)) if (n.map === m.key) delete n.at; mapUI(); const f = L && L.name !== 'Start' && mp.map.find(L.name); if (f) { mp.m.x = f.x; mp.m.y = f.y; } else mp.m.x = mp.m.y = 0; mp.ring = null; mp.dirty = true; } } };
   if (glideM) say.textContent = '';
   el.far.replaceChildren(h('div', { class: 'xfl' }, h('span', {}, TT), h('span', {}, nm, ' ', say)), rg);
 }
@@ -345,10 +351,10 @@ function tuneDraw(fine) {
 }
 function tuneBack() {      // one slide back at a time
   if (!tn || !tn.hist.length) { UI().toast('Nothing to undo here'); return; } tn.st = tn.good = tn.hist.pop(); tn.dirty = true;
-  if (!tn.hist.length && tn.node && D.cur === tn.node && D.nodes[tn.node].p && !kidsOf(tn.node).length && !liked(cur().st)) { const p = D.nodes[tn.node].p; delete D.nodes[tn.node]; D.cur = p; tn.node = null; tn.dirty = false; store(); trail(); } else tuneKeep();
+  if (!tn.hist.length && tn.node && D.cur === tn.node && D.nodes[tn.node].p && D.nodes[D.nodes[tn.node].p] && keyOf(D.nodes[D.nodes[tn.node].p].st) === keyOf(tn.st) && !kidsOf(tn.node).length && !liked(cur().st)) { const p = D.nodes[tn.node].p; delete D.nodes[tn.node]; D.cur = p; tn.node = null; tn.dirty = false; store(); trail(); } else tuneKeep();
   tuneList(); tuneDraw(true); info('Went back one slide.');
 }
-function tuneSet(st, done) { tn.st = st; tn.dirty = true; if (done) { if (hollow(st)) { tn.st = tn.good; tn.dirty = false; if (tn.list) tuneList(); tuneDraw(true); info('That drew nothing, so it went back.'); return; } tn.hist.push(tn.good); if (tn.hist.length > 60) tn.hist.shift(); tn.good = st; tuneKeep(); tuneDraw(true); info(cap(tn.name)); } else if (!tn.raf) tn.raf = requestAnimationFrame(() => { if (tn) { tn.raf = 0; tuneDraw(false); } }); }
+function tuneSet(st, done) { tn.st = st; tn.dirty = true; if (done) { if (hollow(st)) { tn.st = tn.good; tn.dirty = false; if (tn.list) tuneList(); tuneDraw(true); info('That drew nothing, so it went back.'); return; } tn.hist.push(tn.good); if (tn.hist.length > 60) tn.hist.shift(); const was = tn.list && EVO.info(tn.good).knobs.length; tn.good = st; tuneKeep(); if (tn.list && EVO.info(st).knobs.length !== was) tuneList(); tuneDraw(true); info(cap(tn.name)); } else if (!tn.raf) tn.raf = requestAnimationFrame(() => { if (tn) { tn.raf = 0; tuneDraw(false); } }); }
 function tuneKeep() { if (!tn || !tn.dirty) return; if (hollow(tn.st)) { tn.st = copy(cur().st); tn.dirty = false; return; } tn.dirty = false; if (tn.node && D.cur === tn.node && !kidsOf(tn.node).length && !liked(cur().st)) { Object.assign(D.nodes[tn.node], { st: take(tn.st), note: tn.name }); store(); } else tn.node = addNode(tn.st, tn.name, D.cur).id; trail(); }
 const hollow = st => !judge.pic(st);
 function sl(name, v, lo, hi, step, set, say) {
@@ -366,7 +372,7 @@ function tuneList() {
   for (const q of knobs) {
     const den = q.crit && q.ang ? [1, 2, 3, 4, 5, 6].find(d => Math.abs(q.v * d - Math.round(q.v * d)) < 0.002) || 0 : 0, cr = q.crit && Number.isInteger(q.v), idx = I.knobs.indexOf(q), v = q.v, a = Math.max(Math.abs(v), 0.2), name = cr && q.ang ? (++k > 1 ? 'Repeats ' + k : 'Repeats') : cap(uniq(EVO.numName ? EVO.numName(st, q) : 'shape'));
     if (den > 1) { out.push(sl(++k > 1 ? 'Repeats ' + k : 'Repeats', Math.round(v * den), v < 0 ? -Math.max(12, 2 * den) : 1, v < 0 ? -1 : Math.max(16, Math.round(v * den * 1.6)), 1, x => reset(idx, x / den))); continue; }
-    out.push(cr ? sl(name, v, v < 0 ? Math.min(-12, v * 2) : 1, v < 0 ? -1 : Math.max(12, v * 2), 1, x => reset(idx, x)) : sl(name, v, Math.round((v - a * 1.6) * 1000) / 1000, Math.round((v + a * 1.6) * 1000) / 1000, a > 4 ? 0.05 : 0.01, x => reset(idx, x)));
+    out.push(cr ? sl(name, v, v < 0 ? Math.min(-12, v * 2) : 1, v < 0 ? -1 : Math.max(12, v * 2), 1, x => reset(idx, x)) : sl(name, v, Math.round((q.p ? v - a * 1.6 : Math.max(v - a * 1.6, a * 0.03)) * 1000) / 1000, Math.round((v + a * 1.6) * 1000) / 1000, a > 4 ? 0.05 : 0.01, x => reset(idx, x)));
   }
   out.push(h('h3', {}, 'Shape moves'));
   (st.moves || []).forEach((m, i) => { const K = MOVES.KINDS[m.k]; if (!K) return;
@@ -381,7 +387,9 @@ function tuneList() {
   out.push(sl('Turn', +st.rotate_deg || 0, -180, 180, 1, setK('rotate_deg'), deg), sl('Line width', +st.line_mm || 0.8, 0.5, 1.6, 0.05, setK('line_mm'), v => (Math.round(v * 100) / 100) + ' mm'));
   L.replaceChildren(...out); L.scrollTop = top;
 }
-function reset(idx, x) { const q = EVO.info(tn.st).knobs[idx]; return q ? EVO.setKnob(tn.st, q, x) : tn.st; }
+function reset(idx, x) {      // always from the last kept shape, so a drag past another number can't swap or join them
+  const K = EVO.info(tn.good).knobs, q = K[idx]; if (!q) return tn.st; if (!q.crit && K.some(o => o !== q && !o.p === !q.p && Math.abs(o.v - x) < 5e-4)) x += 0.002; return EVO.setKnob(tn.good, q, x);
+}
 
 // ---------- Blend: this design in one corner, another in the far corner, 7 in between
 function blendUI() {
@@ -395,7 +403,7 @@ function morphUI() {
   let k = 0, t = 0; const cv = h('canvas', { class: 'xtcv', id: 'xMorphCv' }), a = h('canvas', {}), b = h('canvas', {}), rg = h('input', { type: 'range', min: 0, max: 100, step: 0.5, id: 'xMorphT', 'aria-label': 'From this design to the other' }); rg.value = 0;
   el.stage.replaceChildren(h('div', { class: 'xgl' }, h('div', { class: 'xpad' }, cv))); tn = { st: A, good: A, hist: [], name: 'on the way to ' + nmB, cv, list: null, dirty: false, node: null, px: 260, raf: 0 };
   el.far.replaceChildren(h('div', { class: 'xmo' }, h('button', { 'aria-label': 'This design', onclick: () => set(0) }, a), rg, h('button', { 'aria-label': nmB, onclick: () => set(1) }, b))); later(a, A, 96); later(b, B, 96);
-  const at = () => t <= 0.01 ? copy(A) : t >= 0.99 ? copy(B) : W[k].at(t), go = done => { t = +rg.value / 100; let st = null; try { st = at(); } catch (e) {} if (st) tuneSet(Object.assign(take(A), take(st)), done); }, set = v => { rg.value = v * 100; go(true); };
+  const at = () => t <= 0.01 ? copy(A) : t >= 0.99 ? copy(B) : W[k].at(t), go = done => { t = +rg.value / 100; let st = null; try { st = at(); } catch (e) {} if (st) tuneSet(mine(Object.assign(take(A), take(st)), A), done); }, set = v => { rg.value = v * 100; go(true); };
   rg.oninput = () => go(false); rg.onchange = () => go(true);
   const chips = () => el.lean.replaceChildren(...W.map((w, i) => h('button', { class: 'chip' + (i === k ? ' on' : ''), 'data-way': i, onclick: () => { k = i; chips(); if (t > 0.01 && t < 0.99) go(true); else set(0.5); } }, cap(w.name)))); chips();
   tuneDraw(true); info('Slide from this one to the other. Stop where you like it.');
@@ -408,6 +416,7 @@ async function blendGo() {
     const goTo = () => { addNode(k.st, k.note, D.cur); setMode('grow'); }; press(b, goTo, () => peek(k.st, k.note, goTo, k.why)); }, alive);
   if (alive()) t.forEach(b => { if (b.classList.contains('wait')) { b.classList.remove('wait'); b.disabled = true; } });
 }
+const mine = (st, me) => { const o = Object.assign({}, st); for (const k of ['ptype', 'ear', 'top', 'amp_mm', 'fill_pct', 'off_x', 'off_y', 'mirror', 'style']) if (me[k] !== undefined) o[k] = me[k]; return o; };      // a partner lends its picture, never its kind of piece
 function mateSheet() {
   const L = [], c = cur(); D.liked.forEach(l => L.push(['Hearts', l.st, l.note || 'heart']));
   Object.values(D.nodes).filter(n => n.id !== D.cur).sort((a, b) => b.t - a.t).slice(0, 12).forEach(n => L.push(['From the trail', n.st, n.note || 'step']));
@@ -416,7 +425,7 @@ function mateSheet() {
   sheet('Blend with', b => {
     b.append(h('button', { class: 'big alt', id: 'xSurprise', onclick: async () => { shut(); info('Finding a surprise…'); await starts1(); } }, icon('dice'), 'Surprise me'));
     let grp = '', grid; for (const [g, st, name] of L) { if (g !== grp) { grp = g; b.append(h('h3', {}, g)); b.append(grid = h('div', { class: 'xpick' })); }
-      const cv = h('canvas', {}); grid.append(h('button', { onclick: () => { mate = { st, note: name }; shut(); setMode('blend'); } }, cv, h('small', {}, name))); lazyIn(cv, st, 110); }
+      const cv = h('canvas', {}); grid.append(h('button', { onclick: () => { mate = { st: mine(st, c.st), note: name }; shut(); setMode('blend'); } }, cv, h('small', {}, name))); lazyIn(cv, st, 110); }
   });
 }
 async function starts1() { let got = null; const me = run; await starts((i, k) => { if (!got) got = k; }, () => me === run && !got && R); if (got) { mate = { st: got.st, note: 'surprise' }; setMode('blend'); } }
