@@ -295,8 +295,8 @@
       const n = clamp(n0 + sgn(rnd) * int(1, f > 0.7 ? 3 : 1, rnd), 2, 12); if (n === n0) return null;
       return { set: o => Object.assign({}, o, { moves: mvs(o).map(m => m.k === 'sym' ? Object.assign({}, m, { n }) : m) }), note: () => n + ' mirror slices', why: () => n0 + ' → ' + n + ' mirrors' };
     } },
-    'zoom.zoom': { g: 'zoom', w: I => ['implicit', 'surface', 'explicit'].includes(I.kind) ? 2 : 0, mk(st, I, rnd, f) {
-      const z = (rnd() < 0.62 ? -1 : 1) * lerp(0.06, 0.6, f), d = domOf(st, I.sp);
+    'zoom.zoom': { g: 'zoom', w: I => ['implicit', 'surface', 'explicit'].includes(I.kind) ? 2 : 0, mk(st, I, rnd, f, ctx) {
+      const z = (hint(ctx, 'zoom') || (rnd() < 0.62 ? -1 : 1)) * lerp(0.06, 0.6, f), d = domOf(st, I.sp);
       return { set: (o, s) => { const n = {}, k = Math.exp(clamp(z * s, -1.4, 0.8)); for (const a of Object.keys(d)) { const c = (+d[a][0] + +d[a][1]) / 2, h = (d[a][1] - d[a][0]) / 2 * k; n[a] = [rd(c - h), rd(c + h)]; } return setDom(o, I.kind, n); }, note: () => z < 0 ? 'zoomed in' : 'zoomed out', why: s => 'zoom ' + Math.round(100 / Math.exp(clamp(z * s, -1.4, 0.8))) + '%' };
     } },
     'zoom.shift': { g: 'zoom', w: (I, f, st, ctx) => (round(ctx) && !symOf(st) ? (f > 0.7 ? 0.4 : 0.12) : 1) * ((I.kind === 'implicit' || I.kind === 'surface') ? (mvs(st).some(m => m.k === 'sym') ? 1.6 : 0.35 + 0.4 * f) : 0), mk(st, I, rnd, f) {
@@ -383,20 +383,120 @@
     'outline.ear': { g: 'outline', side: true, fix: true, w: (I, f, st, ctx) => st.ptype === 'ear6' && ctx.ears && ctx.ears.length > 1 ? 0.8 * up(0.3, 0.6, f) : 0, mk(st, I, rnd, f, ctx) {
       const L = ctx.ears.map(e => typeof e === 'string' ? e : e.name).filter(n => n && n !== st.ear); if (!L.length) return null; const n = pick(L, rnd); return { set: o => Object.assign({}, o, { ear: n }), note: () => n + ' outline' };
     } },
+    // the next ones only play when the kids must lean one way (ctx.lean)
+    'line.lean': { g: 'line', lean: true, w: (I, f, st, ctx) => { const h = hint(ctx, 'line'), v = +st.line_mm || 0.8; return h && I.kind !== 'surface' && (h > 0 ? v < 1.55 : v > 0.63) ? 9 : 0; }, mk(st, I, rnd, f, ctx) {
+      const h = hint(ctx, 'line'), v = +st.line_mm || 0.8, room = h > 0 ? 1.6 - v : v - 0.6, to = rd(v + h * clamp(room * lerp(0.15, 0.9, f) * (0.6 + 0.8 * rnd()), Math.min(room, 0.04), room), 2); return { set: o => Object.assign({}, o, { line_mm: to }), note: () => h > 0 ? 'bolder' : 'finer', why: () => 'lines ' + v + ' → ' + to + ' mm' };
+    } },
+    'sym.step': { g: 'sym', lean: true, fix: true, w: (I, f, st, ctx) => hint(ctx, 'sym') && (I.crit.some(q => q.v >= 1) || symOf(st) || mvs(st).some(m => m.k === 'petal')) ? 3 : 0, mk(st, I, rnd, f, ctx) {      // more or fewer of what repeats
+      const h = hint(ctx, 'sym'), top = 1 + Math.round(f * 3), L = I.crit.filter(q => q.v >= 1 && (q.ang || q.p || q.at.length > 1)); if (symOf(st)) L.push('sym', 'sym'); if (mvs(st).some(m => m.k === 'petal')) L.push('petal');
+      const what = L.length ? pick(L, rnd) : null; if (!what) return null; const word = h > 0 ? 'more ' : 'fewer ';
+      if (typeof what === 'string') { const m0 = mvs(st).find(m => m.k === what), n = clamp((+m0.n || 5) + h * int(1, top, rnd), 2, 12); if (n === +m0.n) return null; return { set: o => Object.assign({}, o, { moves: mvs(o).map(m => m.k === what ? Object.assign({}, m, { n }) : m) }), note: () => what === 'sym' ? n + ' mirror slices' : n + ' lobes', why: () => m0.n + ' → ' + n + (what === 'sym' ? ' mirrors' : ' lobes') }; }
+      for (let t = 0; t < 6; t++) { const d = h * (I.kind === 'parametric' && I.order > 1 && t < 3 ? I.order : int(1, top, rnd)), v = q => q.v + d, o = setKnob(st, what, v(what)); if (v(what) < 1 || v(what) > 18 || !holds(o, null, I.was)) continue;
+        const a = petals(st, I.sp), b = petals(o); if (a && b && (b.n - a.n) * h < 0) continue; return { set: o2 => setKnobs(o2, [[what, v(what)]]), note: () => a && b && b.n !== a.n && b.n > 1 && b.n < 40 ? b.n + ' petals' : word + (I.kind === 'implicit' ? (what.ang ? 'arms' : 'lines') : I.kind === 'polar' ? 'turns' : I.kind === 'surface' ? 'bumps' : 'loops'), why: () => nice(what.v) + ' → ' + nice(v(what)) }; }
+      return null;
+    } },
+    'sym.off': { g: 'sym', lean: true, fix: true, w: (I, f, st, ctx) => hint(ctx, 'sym') < 0 && symOf(st) ? 1.2 * up(0.3, 0.6, f) : 0, mk: () => ({ set: o => Object.assign({}, o, { moves: mvs(o).filter(m => m.k !== 'sym') }), note: () => 'mirrors off' }) },
+    'sym.even': { g: 'sym', lean: true, fix: true, w: (I, f, st, ctx) => (ctx.lean === 'even' || ctx.lean === 'more') && !symOf(st) && mvs(st).length < 4 ? 4 : 0, mk(st, I, rnd, f, ctx) {      // copies made round the middle, near what repeats already
+      const g = ctx.g0, n0 = g && g.rot > 0.4 && g.n > 1 ? g.n : 0, n = n0 && ctx.lean === 'even' && rnd() < 0.5 ? n0 : pick(ctx.lean === 'more' ? [3, 4, 5, 6, 8, 10].filter(q => q > n0 || q > 8) : [2, 3, 4, 5, 6, 8], rnd), a = g && rnd() < 0.6 ? Math.round((((g.axis || 0) - (+st.rotate_deg || 0) + (rnd() < 0.5 ? 90 / n : 0)) % 360 + 540) % 360 - 180) : int(0, 11, rnd) * 15, m = { k: 'sym', n, m: 1, a };
+      return { set: o => addMove(o, m), note: () => n + ' mirror slices', why: () => n + ' mirror slices added' };
+    } },
+    'flow.calm': { g: 'flow', lean: true, w: (I, f, st, ctx) => (ctx.lean === 'even' || ctx.lean === 'calmer') && mvs(st).some(m => AMP[m.k]) ? 3 : 0, mk(st, I, rnd) {      // some of the bends let go
+      const L = mvs(st).filter(m => AMP[m.k]), m0 = pick(L, rnd), to = s => +m0.a * clamp(1 - 0.5 * s, 0, 1); return { set: (o, s) => Object.assign({}, o, { moves: mvs(o).map(m => m.k === m0.k ? Object.assign({}, m, { a: rd(to(s)) }) : m).filter(m => m.k !== m0.k || +m.a) }), note: s => to(s) ? (m0.k === 'petal' ? 'softer lobes' : 'less ' + WORD[m0.k]) : 'no ' + WORD[m0.k], why: s => WORD[m0.k] + ' ' + nice(+m0.a) + ' → ' + nice(to(s)) };
+    } },
+    'extras.less': { g: 'extras', lean: true, fix: true, w: (I, f, st, ctx) => (ctx.lean === 'calmer' || ctx.lean === 'fewer') && (mvs(st).some(m => m.k === 'echo' || m.k === 'ring') || (st.layers || []).length) ? 1.6 : 0, mk(st, I, rnd) {
+      const L = mvs(st).filter(m => m.k === 'echo' || m.k === 'ring').map(m => m.k); if ((st.layers || []).length) L.push('top'); const k = pick(L, rnd); return { set: o => k === 'top' ? Object.assign({}, o, { layers: o.layers.slice(0, -1) }) : Object.assign({}, o, { moves: mvs(o).filter(m => m.k !== k) }), note: () => k === 'top' ? 'top piece off' : k === 'echo' ? 'no copies inside' : 'no ring' };
+    } },
+    'form.tip': { g: 'form', lean: true, w: (I, f, st, ctx) => (ctx.lean === 'rounder' || ctx.lean === 'spikier') && I.sp && st.text.length < 300 && /\b(sin|cos)\s*\(/.test(st.text) ? 5 : 0, mk(st, I, rnd, f, ctx) {      // waves with pointed tops, or with flat round ones
+      const T0 = [], re = /\b(sin|cos)\s*\(/g; let m; while ((m = re.exec(st.text))) { let d = 1, j = re.lastIndex; for (; j < st.text.length && d; j++) d += st.text[j] === '(' ? 1 : st.text[j] === ')' ? -1 : 0; T0.push([m.index, j]); }
+      const L = T0.filter(([a, b], i) => !T0.some(([c, d], j) => j !== i && c < a && d >= b)); if (!L.length) return null; const on = rnd() < 0.55 ? L : L.filter(() => rnd() < 0.5), use = on.length ? on : [pick(L, rnd)], sp = ctx.lean === 'spikier', gap = rnd() < 0.5 ? 1 : 0.6;
+      const wrap1 = (t, s) => { if (sp) { const k = rd(clamp(1 - Math.exp(-1.6 * gap * s * lerp(0.6, 2.2, f)), 0.05, 0.999), 3); return fmtN(1 / Math.asin(k)) + ' asin(' + fmtN(k) + ' ' + t + ')'; } const k = rd(clamp(2.2 * gap * s * lerp(0.4, 1.6, f), 0.05, 6), 3); return fmtN(1 / Math.atan(k)) + ' atan(' + fmtN(k) + ' ' + t + ')'; };
+      const at = s => { let x = st.text; for (const [a, b] of use.slice().reverse()) { const l = x.slice(0, a), z = /[\w.)]\s*$/.test(l) ? '' : ''; x = l + z + '(' + wrap1(x.slice(a, b), s) + ')' + x.slice(b); } return x; }; if (at(1).length > MAXT) return null;
+      return { first: true, set: (o, s) => Object.assign({}, o, { text: at(s) }), note: () => sp ? 'pointier' : 'softer curves', why: () => sp ? 'waves made pointed' : 'waves made rounder' };
+    } },
   };
   // flow moves: one op to add each kind, one to change it when it is there
   for (const k of Object.keys(AMP)) {
     const base = { twist: 1.2, swirl: 1, bulge: 0.8, wave: 0.8, ripple: 0.7, petal: 0.9, stretch: 0.5 }[k];
     OPS['flow.' + k] = { g: 'flow', w: (I, f, st, ctx) => mvs(st).some(m => m.k === k) ? 1.8 * base : (k === 'wave' || k === 'stretch') && round(ctx) && !symOf(st) ? (f > 0.7 ? 0.35 : f >= 0.35 ? 0.2 : 0.06) * base : (k === 'wave' || k === 'stretch') && I.order > 2 && I.kind !== 'implicit' && !symOf(st) ? 0.3 * base : mvs(st).length > 3 ? 0 : base * lerp(0.55, 1.15, f), mk(st, I, rnd, f, ctx) {
       const i = mvs(st).findIndex(m => m.k === k), A = lerp(AMP[k][0], AMP[k][1], f) * (0.7 + 0.6 * rnd());
-      if (i >= 0) { const m0 = mvs(st)[i], v0 = +m0.a || 0, more = Math.abs(v0) > 0.8 * LIM[k] ? -1 : sgn(rnd), dir = more * (v0 < 0 ? -1 : 1);
-        return { set: (o, s) => Object.assign({}, o, { moves: mvs(o).map(m => m.k === k ? amt(m0, v0 + dir * A * s) : m) }), note: () => k === 'bulge' ? (dir > 0 ? 'bigger middle' : 'smaller middle') : (more > 0 ? 'more ' : 'less ') + WORD[k], why: s => WORD[k] + ' ' + nice(v0) + ' → ' + nice(v0 + dir * A * s) }; }
+      if (i >= 0) { const m0 = mvs(st)[i], v0 = +m0.a || 0, more = Math.abs(v0) > 0.8 * LIM[k] ? -1 : hint(ctx, 'flow') || sgn(rnd), dir = more * (v0 < 0 ? -1 : 1);
+        return { set: (o, s) => Object.assign({}, o, { moves: mvs(o).map(m => m.k === k ? amt(m0, v0 + dir * A * s) : m) }), note: () => k === 'bulge' ? (dir > 0 ? 'bigger middle' : 'smaller middle') : k === 'petal' ? (more > 0 ? 'deeper lobes' : 'softer lobes') : (more > 0 ? 'more ' : 'less ') + WORD[k], why: s => WORD[k] + ' ' + nice(v0) + ' → ' + nice(v0 + dir * A * s) }; }
       const ro = round(ctx), m = fresh(k, ro || I.order, rnd), dir = POS[k] ? 1 : k === 'bulge' ? (rnd() < 0.65 ? 1 : -1) : sgn(rnd); if (f > 0.65 && (k === 'wave' || k === 'ripple')) m.f = int(1, 4, rnd);
       // a wave or a stretch would lame a round flower: often do it to one petal and copy that round
       const g = ctx && ctx.g0, fold = ro && (k === 'wave' || k === 'stretch') && f >= 0.35 && mvs(st).length < 3 && !symOf(st) && !st.mirror && !has(ctx, 'sym') && g.balance > 0.85 && rnd() < 0.8 ? { k: 'sym', n: ro, m: 1, a: Math.round((((g.axis || 0) - (+st.rotate_deg || 0) + 90 / ro) % 360 + 540) % 360 - 180) } : null;
       return { set: (o, s) => { const n = addMove(o, amt(m, dir * A * s)); return fold ? addMove(n, fold) : n; }, note: () => (f < 0.25 && k !== 'bulge' ? 'a bit ' : '') + ADDED[k][dir > 0 ? 0 : 1], why: s => WORD[k] + ' ' + nice(dir * A * s) + ' added' + (fold ? ', ' + ro + ' mirror slices' : '') };
     } };
   }
+  // ---------------------------------------------------------------- leaning: all kids go one way from the parent
+  // t: how fitting each op is (a whole group when only the group is named), d: which way it should go, m: what is measured
+  // on the picture and the way it must move. Ops that are not named only come along as a second, smaller change
+  const LEAN = {
+    calmer: { name: 'Calmer', m: 'busy', up: -1, d: { zoom: -1, sym: -1, flow: -1 }, t: { 'zoom.zoom': 3, 'sym.step': 2, 'sym.off': 1, 'extras.less': 2, 'flow.calm': 1, 'flow.stretch': 1.2, 'flow.bulge': 1, 'flow.petal': 0.7, 'nums.number': 1.8, 'nums.level': 0.8, 'extras.layer': 0.4, 'sym.wedge': 0.6 } },
+    busier: { name: 'Busier', m: 'busy', up: 1, d: { zoom: 1, sym: 1, flow: 1 }, t: { 'zoom.zoom': 2.5, 'sym.step': 2, 'sym.kaleido': 1, 'form.wave': 1.4, 'form.bands': 1, 'form.rings': 1, 'flow.twist': 1, 'flow.swirl': 1.2, 'flow.wave': 1, 'flow.ripple': 1, 'flow.petal': 0.6, 'extras.ring': 0.8, 'extras.echo': 1, 'extras.middle': 0.7, 'nums.number': 0.6 } },
+    bolder: { name: 'Bolder', m: 'line', up: 1, d: { line: 1, zoom: -1, sym: -1, flow: -1 }, t: { 'line.lean': 3, 'zoom.zoom': 3, 'sym.step': 1.5, 'nums.number': 1, 'flow.bulge': 1, 'flow.stretch': 1 } },
+    finer: { name: 'Finer', m: 'line', up: -1, d: { line: -1, zoom: 1, sym: 1, flow: 1 }, t: { 'line.lean': 3, 'zoom.zoom': 3, 'sym.step': 1.5, 'nums.number': 1, 'form.wave': 1, 'flow.swirl': 1, 'flow.wave': 1 } },
+    rounder: { name: 'Rounder', m: 'sharp', up: -1, d: { flow: -1, zoom: -1 }, t: { 'form.tip': 1.2, 'nums.level': 2, 'nums.number': 1.2, 'flow.bulge': 1, 'flow.stretch': 0.6, 'flow.swirl': 0.8, 'flow.ripple': 0.8, 'flow.petal': 1, 'flow.wave': 0.7, 'zoom.zoom': 1, 'sym.off': 1, 'sym.wedge': 1 } },
+    spikier: { name: 'Spikier', m: 'sharp', up: 1, d: { flow: 1, zoom: 1, sym: 1 }, t: { 'form.tip': 1.6, 'nums.number': 1, 'sym.kaleido': 1.2, 'sym.step': 0.8, 'flow.petal': 1.4, 'flow.bulge': 1, 'flow.stretch': 0.6, 'flow.ripple': 0.6, 'nums.level': 0.6, 'zoom.zoom': 1, 'sym.wedge': 1 } },
+    even: { name: 'More even', m: 'even', up: 1, d: { flow: -1 }, t: { 'sym.even': 1.5, 'flow.calm': 1, 'sym.ways': 1, 'sym.wedge': 0.8, 'nums.number': 0.8, 'zoom.shift': 0.5, 'flow.petal': 0.5, 'flow.bulge': 0.5, 'extras.ring': 0.5 } },
+    flow: { name: 'More flow', m: 'flow', up: 1, d: { flow: 1 }, t: { 'flow.twist': 2.4, 'flow.swirl': 2.4, 'flow.wave': 1.6, 'flow.ripple': 1 } },
+    more: { name: 'More petals', m: 'count', up: 1, d: { sym: 1, zoom: 1, flow: 1 }, t: { 'sym.step': 4, 'sym.kaleido': 1.5, 'sym.even': 1, 'zoom.zoom': 2, 'extras.echo': 1, 'form.rings': 0.6, 'flow.swirl': 0.3 } },
+    fewer: { name: 'Fewer petals', m: 'count', up: -1, d: { sym: -1, zoom: -1, flow: -1 }, t: { 'sym.step': 4, 'sym.off': 1.5, 'extras.less': 2, 'zoom.zoom': 2.5, 'flow.bulge': 0.4, 'nums.level': 0.5, 'nums.number': 0.4, 'sym.wedge': 1, 'flow.stretch': 0.5 } },
+  };
+  const LEANS = Object.keys(LEAN).map(k => ({ k, name: LEAN[k].name }));
+  const hint = (ctx, g) => { const L = ctx && LEAN[ctx.lean]; return (L && L.d[g]) || 0; };
+  // how much edge there is, and how many separate shapes the lines close in (or bumps and dips, on a soft one)
+  function eye(pic) {
+    if (!pic || !pic.rel) return null; if (pic.eye) return pic.eye; const { w, rel, art, soft } = pic, N = w * w, M = new Uint8Array(N); let e = 0, a = 0;
+    for (let k = w; k < N; k++) { if (!art[k]) continue; a++; if (art[k - 1]) e += Math.abs(rel[k] - rel[k - 1]); if (art[k - w]) e += Math.abs(rel[k] - rel[k - w]); M[k] = soft ? (rel[k] > 0.62 ? 2 : rel[k] < 0.38 ? 1 : 0) : (pic.carved ? rel[k] > 0.6 : rel[k] < 0.4) ? 1 : 0; }
+    let n = 0; const F = []; for (let k0 = 0; k0 < N; k0++) { const v = M[k0]; if (!v) continue; let c = 0; F.push(k0); M[k0] = 0; while (F.length) { const k = F.pop(); c++; for (const q of [k - 1, k + 1, k - w, k + w]) if (M[q] === v) { M[q] = 0; F.push(q); } } if (c > 5) n++; }
+    return (pic.eye = { busy: e / (a || 1), cells: n });
+  }
+  // share of a line's turning that is done in sharp corners, in steps of about 1/22 of the design
+  function sharp(st) {
+    let o = st, L; const sp = parseOf(st); try { if (sp && sp.kind === 'surface') { const d = domOf(st, sp), q = stat(sp.funcs[0], pvals(st, sp), d); o = reform(st, 'implicit', fieldText(st, sp) + ' = ' + fmtN(q.lo + 0.7 * (q.hi - q.lo)), d); } L = MIX.sample(o, 420, { grid: 48 }).lines; } catch (e) { return NaN; }
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const l of L) for (const p of l) { if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; } const h = Math.max(x1 - x0, y1 - y0) / 44; if (!(h > 0)) return NaN; let all = 0, hard = 0;
+    for (const l of L) { let px = NaN, py = 0, a0 = NaN; for (const p of l) { if (px !== px) { px = p[0]; py = p[1]; continue; } const dx = p[0] - px, dy = p[1] - py, r = Math.hypot(dx, dy); if (r < h) continue; const a = Math.atan2(dy, dx); if (a0 === a0) { let t = Math.abs(a - a0); if (t > Math.PI) t = 2 * Math.PI - t; all += t; hard += t * up(0.2, 1, t); } a0 = a; px = p[0]; py = p[1]; } }
+    return hard / (all + 0.8);
+  }
+  const bend = st => mvs(st).reduce((a, m) => a + (['twist', 'swirl', 'wave', 'ripple'].includes(m.k) ? Math.abs(+m.a || 0) / AMP[m.k][1] : 0), 0);
+  // how long the lines are, in the circle round the design (a small picture can not tell once lines sit close)
+  function run(st) {
+    let L; try { L = MIX.sample(st, 420, { grid: 48 }).lines; } catch (e) { return NaN; } let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const l of L) for (const p of l) { if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; }
+    const h = Math.max(x1 - x0, y1 - y0) / 2, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2; let s = 0; if (!(h > 0)) return NaN; for (const l of L) for (let i = 1; i < l.length; i++) { const a = l[i - 1], b = l[i]; if (Math.hypot(b[0] - cx, b[1] - cy) <= h * 1.02) s += Math.hypot(b[0] - a[0], b[1] - a[1]); } return s / h;
+  }
+  // the one number a lean looks at. NaN when it can not be told
+  function gauge(lean, st, pic) {
+    const L = LEAN[lean], e = eye(pic); if (!L) return NaN;
+    switch (L.m) {
+      case 'busy': return e ? pic.soft ? Math.log(e.busy + 1e-4) : (Math.log(e.busy + 1e-4) + Math.log(run(st) + 1e-4)) / 2 : NaN;      // what the eye sees, and what is really there
+      case 'line': return NaN;      // see leanOk: it depends on what the parent has room for
+      case 'sharp': return sharp(st);
+      case 'even': { const g = pic && pic.gr; return g ? 0.5 * g.sym + 0.25 * (g.rot + g.mir) : NaN; }
+      case 'flow': return bend(st);
+      default: return e ? e.cells : NaN;      // see leanMiss: a known count goes first
+    }
+  }
+  // what is known to repeat: petals or waves of the formula, mirror slices, copies inside, lobes
+  function reps(st) {
+    const I = info(st), n = k => { const m = mvs(st).find(q => q.k === k); return m ? +m.n || 1 : 0; }; let b = 0;
+    if (I.kind === 'polar') { const p = petals(st, I.sp); b = p && p.n > 1 && p.n < 40 ? p.n : 0; }
+    else if (I.kind === 'explicit') { const d = domOf(st, I.sp)[I.sp.axes[0]].map(Number), P = pvals(st, I.sp); let y1 = NaN, up0 = 0; for (let i = 0; i <= 240; i++) { const y = call(I.sp.funcs[0], [d[0] + (d[1] - d[0]) * i / 240, ...P]), u = Math.sign(y - y1); if (u) { if (up0 && u !== up0) b++; up0 = u; } y1 = y; } }
+    else b = I.crit.reduce((a, q) => a + Math.abs(q.v), 0);
+    return [b, n('sym') || 1, n('echo') || 1, n('petal'), I.kind === 'implicit' || I.kind === 'surface' ? (d => d.x[1] - d.x[0])(domOf(st, I.sp)) : 0];
+  }
+  // does b go the way of the lean from a? By how much it is short: 0 = yes
+  function leanMiss(lean, a, pa, b, pb, f, ga) {
+    const L = LEAN[lean]; let up1 = L.up, x, y, need;
+    if (L.m === 'line') { const v = +a.line_mm || 0.8, w = +b.line_mm || 0.8, soft = pa && pa.soft; if (!soft && Math.abs(w - v) > 0.015) return (w - v) * up1 > 0 ? 0 : 1; if (!soft && !(up1 > 0 ? v >= 1.55 : v <= 0.63)) return 1; const p = eye(pa), q = eye(pb); if (!p || !q) return 0; x = Math.log(p.busy + 1e-4); y = Math.log(q.busy + 1e-4); up1 = -up1; need = 0.03; }      // no room left, or a soft surface: wider or closer ridges
+    else { x = ga; y = gauge(lean, b, pb); if (x !== x || y !== y) return 0; need = { busy: lerp(0.02, 0.07, f), sharp: lerp(0.005, 0.025, f), even: lerp(0.01, 0.05, f), flow: 0.03, count: Math.max(1, x * 0.05) }[L.m]; if (L.m === 'even') { if (y >= 0.95) return 0; } }
+    if (L.m === 'count') { const A = reps(a), B = reps(b), same = skel(a.text) === skel(b.text) || parseOf(b) && ['polar', 'explicit'].includes(parseOf(b).kind); let u = 0, d = 0; A.forEach((v, i) => { if (i === 0 && (!same || !v || !B[0])) return; if (i === 4 && (!same || !(x > 4) || Math.abs(B[i] / v - 1) < 0.03)) return;      // an all-over pattern shows more of itself in a wider view
+      if ((B[i] - v) * up1 > 0) u++; else if (B[i] !== v) d++; }); if (d) return 1; if (u) return A[4] !== B[4] && (y - x) * up1 < -0.2 * x - 1 ? 0.5 : 0; if (x < 2) { x = Math.log(eye(pa).busy + 1e-4); y = Math.log(eye(pb).busy + 1e-4); need = 0.03; } }
+    if (lean === 'rounder' && y <= 0.05) return 0;      // hardly a corner left
+    const z = (y - x) * up1; return z >= need ? 0 : clamp((need - z) / need, 0.2, 1);
+  }
+  // for the caller: is b, seen as pb, really calmer (busier, ...) than a?
+  const leans = (lean, a, pa, b, pb) => leanMiss(lean, a, pa, b, pb, 0, LEAN[lean].m === 'line' ? 0 : gauge(lean, a, pa)) === 0;
+  const FLIP = ['nums.number', 'nums.level', 'zoom.shift', 'zoom.turn', 'sym.wedge'];      // the other way round is as good, and the words stay true
   const has = (ctx, g) => { const k = ctx && ctx.keep; return !k ? false : k.has ? k.has(g) : k.includes(g); };
   function newBase(ctx, kinds) {
     const R = (ctx && ctx.randomFormula) || (G.MouldRandom && G.MouldRandom.randomFormula); if (!R) return null; const want = pick(kinds, ctx.rnd || Math.random);
@@ -426,45 +526,52 @@
       why: s => picks.map(p => p.o.why ? p.o.why(s) : p.o.note(s)).filter(Boolean).join(', ') };
   }
   // how much an op strikes the eye: the tile names the strongest one first
-  const SEEN = { 'form.new': 10, form: 9, 'form.wave': 5.5, 'form.swap': 4, 'sym.kaleido': 9.5, sym: 8, 'sym.wedge': 5, extras: 7, 'extras.ring': 5.2, flow: 6, 'flow.bulge': 5, 'flow.ripple': 5.4, nums: 5.3, zoom: 5.1, 'zoom.turn': 1, 'zoom.shift': 3, line: 2, 'line.style': 7.5, outline: 6.5 };
+  const SEEN = { 'form.new': 10, form: 9, 'form.wave': 5.5, 'form.swap': 4, 'sym.kaleido': 9.5, sym: 8, 'sym.wedge': 5, extras: 7, 'extras.ring': 5.2, flow: 6, 'flow.bulge': 5, 'flow.ripple': 5.4, nums: 5.3, zoom: 5.1, 'zoom.turn': 1, 'zoom.shift': 3, line: 2, 'line.lean': 12, 'line.style': 7.5, outline: 6.5 };
   function say(L) { L = L.filter((x, i) => x && L.indexOf(x) === i); if (L.length > 1) L = L.filter(x => x !== 'reshaped'); return !L.length ? 'reshaped' : L.length > 1 && (L[0] + ', ' + L[1]).length <= 18 ? L[0] + ', ' + L[1] : L[0]; }
   function weights(st, ctx, I, f) {
     const out = []; for (const key of Object.keys(OPS)) { const op = OPS[key]; if (has(ctx, op.g)) continue; if (op.solo && op.base && (has(ctx, 'nums') || has(ctx, 'sym'))) continue; if (op.solo && !op.base && (has(ctx, 'nums') || has(ctx, 'sym') || has(ctx, 'zoom'))) continue;
-      const w = op.w(I, f, st, ctx) * ((ctx.taste || {})[key] || 1); if (w > 0) out.push([key, w]); } return out;
+      const w = op.w(I, f, st, ctx) * ((ctx.taste || {})[key] || 1) * (ctx.lean ? leanW(ctx, key) : 1); if (w > 0) out.push([key, w]); } return out;
   }
+  // named ops as the table says (more when they worked before in this set), others only a little
+  const leanW = (ctx, k) => { const t = LEAN[ctx.lean].t[k]; return t ? t * (ctx.hit && ctx.hit[k] || 1) : ['form.new', 'form.sum', 'sym.count', 'sym.ways', 'sym.kaleido', 'line.width', 'extras.echo', 'form.rings', 'form.bands', 'zoom.zoom'].includes(k) ? 0 : 0.35; };
   const DEEP = ['form.new', 'form.rings', 'form.sum', 'form.bands', 'sym.kaleido', 'extras.middle', 'extras.echo'];
   function draw(st, ctx, I, f, avoid) {
     const rnd = ctx.rnd; let W = weights(st, ctx, I, f), g = f; while (!W.length && g < 1) W = weights(st, ctx, I, g = Math.min(1, g + 0.2)); if (!W.length) return null;      // so much is kept that only bigger steps are left
-    const n = 1 + (rnd() < up(0.15, 0.6, f) * 0.75 ? 1 : 0) + (rnd() < up(0.45, 1, f) * 0.6 ? 1 : 0) + (rnd() < up(0.8, 1, f) * 0.3 ? 1 : 0), main = W.some(([k]) => !OPS[k].side), deep = rnd() < 0.85 * up(0.72, 1, f) && W.some(([k]) => DEEP.includes(k)), picks = [];
+    const T1 = ctx.lean && W.some(([k]) => LEAN[ctx.lean].t[k]) ? LEAN[ctx.lean].t : null, n = 1 + (T1 && T1['line.lean'] ? 1 : 0) + (rnd() < up(0.15, 0.6, f) * 0.75 ? 1 : 0) + (rnd() < up(0.45, 1, f) * 0.6 ? 1 : 0) + (rnd() < up(0.8, 1, f) * 0.3 ? 1 : 0), main = W.some(([k]) => !OPS[k].side), deep = !T1 && rnd() < 0.85 * up(0.72, 1, f) && W.some(([k]) => DEEP.includes(k)), picks = [];
     for (let t = 0; t < n * 4 && picks.length < n; t++) {
-      const pool = W.filter(([k]) => { const op = OPS[k]; if (picks.some(p => p.key === k)) return false; if (!picks.length && main && op.side) return false;
+      const pool = W.filter(([k]) => { const op = OPS[k]; if (picks.some(p => p.key === k)) return false; if (T1 ? !picks.length && !T1[k] : !picks.length && main && op.side) return false; if (T1 && !picks.length && T1['line.lean'] && k !== 'line.lean' && W.some(q => q[0] === 'line.lean')) return false; if (T1) { if ((k === 'sym.step' || k === 'form.tip') && picks.some(p => ['nums', 'form'].includes(OPS[p.key].g) || p.key.startsWith('sym.'))) return false; if (picks.some(p => p.key === 'form.tip' || p.key === 'sym.step') && (['nums', 'form', 'sym'].includes(op.g))) return false; if (k.startsWith('sym.') && picks.some(p => ['sym.even', 'sym.off', 'sym.kaleido', 'sym.step'].includes(p.key))) return false; if (op.g === 'flow' && picks.some(p => p.key === 'flow.calm') || k === 'flow.calm' && picks.some(p => OPS[p.key].g === 'flow')) return false; if (k === 'extras.less' && picks.some(p => OPS[p.key].g === 'extras') || op.g === 'extras' && picks.some(p => p.key === 'extras.less')) return false; }
         if (picks.some(p => OPS[p.key].solo) && (op.solo || ['form', 'nums'].includes(op.g) || k === 'sym.count' || k.startsWith('zoom.z') || k === 'zoom.shift')) return false; if (picks.length && op.solo) return false; if (deep && !picks.length && !DEEP.includes(k)) return false;
         if (picks.some(p => p.key === 'form.swap') && ['nums', 'form'].includes(op.g)) return false; if (k === 'form.swap' && picks.some(p => ['nums', 'form'].includes(OPS[p.key].g) || p.key === 'sym.count')) return false; if (k === 'sym.count' && picks.some(p => p.key === 'nums.number' || p.key === 'form.swap')) return false; if (k === 'nums.number' && picks.some(p => p.key === 'sym.count')) return false;
-        return true; }).map(([k, w]) => [k, w * (avoid && avoid[k] ? 1 / (1 + 1.6 * avoid[k]) : 1)]);
+        return true; }).map(([k, w]) => [k, w * (avoid && avoid[k] ? 1 / (1 + (ctx.lean ? 0.7 : 1.6) * avoid[k]) : 1)]);
       let r = rnd() * pool.reduce((a, q) => a + q[1], 0), key = null; for (const [k, w] of pool) if ((r -= w) <= 0) { key = k; break; } if (!key) break;
-      let o = null; try { o = OPS[key].mk(st, I, rnd, f, ctx); } catch (e) {} if (o) picks.push({ key, o });
+      let o = null; try { o = OPS[key].mk(st, I, rnd, T1 && picks.length ? f * 0.5 : f, ctx); } catch (e) {} if (o) picks.push({ key, o }); else if (T1) W = W.filter(q => q[0] !== key);
     }
     return picks.length ? build(st, picks) : null;
   }
 
   // tune a candidate until it looks right. Returns the best {st, note, d, pic, tries, miss}
-  function tune(cand, st, ctx, pic0, band, max) {
-    let s = 1, lo = 0, hi = 0, best = null, tries = 0; const J = ctx.judge;
+  function tune(cand, st, ctx, pic0, band, max, way) {
+    let s = way || 1, lo = 0, hi = 0, best = null, tries = 0; const J = ctx.judge;
     for (let t = 0; t < max; t++) {
       let o = null, pic = null; try { o = cand.at(s); if (usable(o)) { tries++; pic = J.pic(o); } } catch (e) { pic = null; }
       if (!pic) { if (!cand.tune) break; hi = s; s = lo ? (lo + hi) / 2 : s * 0.4; continue; }
       const d = pic0 ? J.diff(pic0, pic) : band.mid, miss = d < band.lo ? (band.lo - d) / band.lo : d > band.hi ? (d - band.hi) / band.hi : 0;
       if (!best || miss < best.miss) best = { st: o, s, d, pic, miss };
       if (!miss || !cand.tune) break;
-      if (d < band.lo) { lo = s; s = hi ? (lo + hi) / 2 : s * clamp(band.mid / Math.max(d, 1e-3), 1.4, 4); if (s > 12) break; }
+      if (d < band.lo) { lo = s; s = hi ? (lo + hi) / 2 : s * clamp(band.mid / Math.max(d, 1e-3), 1.4, 4); if (Math.abs(s) > 12) break; }
       else { hi = s; s = lo ? (lo + hi) / 2 : s * clamp(band.mid / d, 0.12, 0.7); }
     }
     if (best) { best.pic0 = pic0; best.cand = cand; best.ops = cand.ops; } return Object.assign(best || { st: null }, { tries });
   }
   // words are made at the end, for the one that is kept
   const tell = k => { k.note = k.cand.note(k.s, k.st, k.pic0, k.pic) || 'reshaped'; k.why = (k.cand.why ? k.cand.why(k.s) : '') || k.note; if (k.closer) k.why += ', zoomed in'; return k; };
+  // the same word twice in a set: name another thing that changed, when there is one
+  function other(k, st, names) {
+    if (!names.includes(k.note)) return k.note; const L = []; if (k.cand.picks) for (const p of k.cand.picks) { const w = p.o.note(k.s); if (w) L.push(w); } const v = look(st, k.st, k.pic0, k.pic); if (v !== 'reshaped') L.push(v); const n = L.length;
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (i !== j) L.push(L[i] + ', ' + L[j]); return L.find((w, i) => (i < n || w.split(', ')[0] !== w.split(', ')[1]) && w.length <= 20 && !names.includes(w) && !/^(\S+ )*(\w+), (a bit )?\2$/.test(w)) || k.note;
+  }
   const graceOf = (J, pic) => { if (!J || !J.grace || !pic) return null; try { const g = J.grace(pic); return g === null || g === undefined ? null : typeof g === 'object' ? g : pic.gr || { score: +g }; } catch (e) { return null; } };
-  function norm(ctx) { const c = Object.assign({ far: 0.4, rnd: Math.random, taste: {}, liked: [] }, ctx); c.far = clamp(+c.far || 0, 0, 1); return c; }
+  function norm(ctx) { const c = Object.assign({ far: 0.4, rnd: Math.random, taste: {}, liked: [] }, ctx); c.far = clamp(+c.far || 0, 0, 1); if (!LEAN[c.lean]) c.lean = null; return c; }
 
   // the last step, carried on: the same numbers move the same way again
   function further(last, f) {
@@ -508,33 +615,39 @@
   async function brood(st0, ctx0, n, onKid, alive) {
     const ctx = norm(ctx0), st = st0, out = [], J = ctx.judge, tick = waiter(ctx), f = ctx.far; if (st.art) return out;
     const I = info(st), pic0 = J.pic(st), easy = ctx.easy !== false, pr0 = pic0 ? pressOf(J, pic0) : { ok: true, score: 1 }, band = target(f), seen = new Set([keyOf(st)]), used = {}; let total = 0;
-    const roles = Array.from({ length: n }, () => 'new'); if (ctx.last && ctx.last.from && ctx.last.to && n > 1) roles[1] = 'further'; if (ctx.liked && ctx.liked.length && f >= 0.35 && n > 2) roles[Math.min(n - 1, 4)] = 'toward';
+    const roles = Array.from({ length: n }, () => 'new'), names = []; if (ctx.lean) ctx.hit = {}; else { if (ctx.last && ctx.last.from && ctx.last.to && n > 1) roles[1] = 'further'; if (ctx.liked && ctx.liked.length && f >= 0.35 && n > 2) roles[Math.min(n - 1, 4)] = 'toward'; }
     ctx.g0 = graceOf(J, pic0); const pretty = ctx.g0 ? ctx.g0.score : 0, want = ctx.g0 ? lerp(pretty - 0.03, clamp(pretty, 0.62, 0.8), up(0.1, 0.5, f)) : 0, odd = i => f > 0.7 && (i === 2 || i === 6);      // one or two of a wild set may be odd
+    const gl = ctx.lean ? (LEAN[ctx.lean].m === 'line' ? 0 : gauge(ctx.lean, st, pic0)) : 0; let dud = 0;      // dud: kids in a row that could not go that way
     const bare = clamp((pr0.ink || 0) * 0.6, 0.1, 0.16);
-    const goodPress = pic => { const p = easy || pic.ink !== undefined ? pressOf(J, pic) : null; if (p && p.ink !== undefined && p.ink < bare && p.ink < (pr0.ink || 1) * 0.75) return 0.12 + (bare - p.ink); if (!easy) return 0; return p.ok || p.score >= pr0.score - 0.02 ? 0 : clamp(pr0.score - p.score, 0.05, 1); };
+    const goodPress = pic => { const p = easy || pic.ink !== undefined ? pressOf(J, pic) : null; if (p && p.ink !== undefined && p.ink < bare && p.ink < (pr0.ink || 1) * 0.75) return 0.12 + (bare - p.ink); if (!easy) return 0; return p.ok ? 0 : p.score >= pr0.score - 0.02 ? (pr0.ok ? 0 : 0.14) : clamp(pr0.score - p.score, 0.05, 1); };
     for (let i = 0; i < n; i++) {
       let best = null, how = roles[i], tries = 0; const makers = how === 'toward' ? towards(st, pick(ctx.liked, ctx.rnd), ctx, I) : null;
-      for (let t = 0; t < 14; t++) {
+      for (let t = 0; t < (!ctx.lean ? 14 : dud > 1 ? 6 : 9); t++) {
         await tick(); if (alive && !alive()) return out;
         // small steps vary round the aim, so a set is not all the same size
         const m = band.mid * lerp(0.8, 1.2, ctx.rnd()), b = { lo: band.lo, hi: band.hi, mid: clamp(m, band.lo * 1.1, band.hi * 0.9) }; let cand = null;
         if (how === 'further') { const P = t < 2 ? (further(ctx.last, f) || []).filter(p => !has(ctx, p[0])) : []; if (P.length) cand = { ops: P.map(p => p[0] + '.further'), tune: true, at: s => { let o = Object.assign({}, st); for (const p of P) o = p[1](o, s); return o; }, note: () => 'same way again', why: () => 'the last step, carried on' }; else how = 'new'; }
         else if (how === 'toward') { cand = makers.shift() || null; if (!cand) how = 'new'; }
-        if (!cand) cand = draw(st, ctx, I, f, used); if (!cand) { if (t > 3) break; continue; }
-        const k = tune(cand, st, ctx, pic0, b, t < 6 ? 4 : 3); tries += k.tries; if (!k.st) continue;
+        if (!cand) cand = draw(st, ctx, I, f, used) || (ctx.lean ? draw(st, Object.assign({}, ctx, { lean: null }), I, f, used) : null); if (!cand) { if (t > 3) break; continue; }
+        let k = tune(cand, st, ctx, pic0, b, ctx.lean ? 3 : t < 6 ? 4 : 3), off = 0; tries += k.tries; if (!k.st) continue;
+        if (ctx.lean) {      // does it go the way that was asked?
+          const test = q => { graceOf(J, q.pic); return leanMiss(ctx.lean, st, pic0, q.st, q.pic, f, gl); }; off = test(k);
+          if (off && cand.ops.every(o => FLIP.includes(o))) { const q = tune(cand, st, ctx, pic0, b, 2, -k.s); tries += q.tries; if (q.st && q.miss <= k.miss + 0.3) { const o2 = test(q); if (o2 < off) { k = q; off = o2; } } }
+          for (const o of cand.ops.slice(0, 1)) ctx.hit[o] = clamp((ctx.hit[o] || 1) * (off ? 0.45 : 1.25), 0.1, 2);
+        }
         if (seen.has(keyOf(k.st)) || !respects(st, k.st, ctx)) continue;
         const g0 = graceOf(J, k.pic), lack = g => g ? Math.max(0, (odd(i) ? 0.35 : want) - g.score) : 0, u0 = lack(g0); if (best && u0 > 0.02 && u0 * 1.9 > best.cost) { if (tries > 11 && best.cost < 2.5) break; continue; }      // plainer than what we have: no need to look closer
         let bad = goodPress(k.pic);
         // too crowded: a closer look at the same pattern is often just right
-        if (bad && f >= 0.45 && !has(ctx, 'zoom')) { const sp = parseOf(k.st); if (sp && sp.kind === 'implicit') { const d = domOf(k.st, sp), z = 0.68, nd = {}; for (const a of ['x', 'y']) { const c = (+d[a][0] + +d[a][1]) / 2, h = (d[a][1] - d[a][0]) / 2 * z; nd[a] = [rd(c - h), rd(c + h)]; }
+        if (bad && f >= 0.45 && !has(ctx, 'zoom') && !ctx.lean) { const sp = parseOf(k.st); if (sp && sp.kind === 'implicit') { const d = domOf(k.st, sp), z = 0.68, nd = {}; for (const a of ['x', 'y']) { const c = (+d[a][0] + +d[a][1]) / 2, h = (d[a][1] - d[a][0]) / 2 * z; nd[a] = [rd(c - h), rd(c + h)]; }
           const o = setDom(k.st, 'implicit', nd); let p = null; try { p = J.pic(o); tries++; } catch (e) {} if (p) { const b2 = goodPress(p), d2 = pic0 ? J.diff(pic0, p) : b.mid; if (b2 < bad && d2 <= b.hi && d2 >= b.lo) { k.st = o; k.pic = p; k.d = d2; k.miss = 0; k.closer = true; bad = b2; } } } }
         const need = Math.min(band.mid * 0.5, 0.3); let near = 1; for (const q of out) near = Math.min(near, J.diff(q.pic, k.pic)); const twin = out.length && near < need ? (need - near) / need : 0;
         const ugly = k.closer ? lack(graceOf(J, k.pic)) : u0;
-        const cost = twin * 0.5 + (ugly > 0.02 ? ugly * 1.9 : 0) + Math.min(k.miss, 3) * (how === 'further' && k.d > 0.03 ? 0.1 : 1) + bad * 3 + (k.d < 0.004 && !cand.ops.some(o => /line|outline/.test(o)) ? 2 : 0); if (!best || cost < best.cost) best = Object.assign(k, { cost, how });
-        if (cost < 1e-9 || (t >= 2 && cost < 0.15) || (t >= 4 && cost < 0.32) || (how === 'further' && cost < 0.4) || (t >= 6 && cost < 0.6)) break; if (tries > 11 && best && best.cost < 2.5) break;
+        const cost = twin * 0.5 + (ugly > 0.02 ? ugly * 1.9 : 0) + off * 2 + (off ? 2.5 : 0) + Math.min(k.miss, 3) * (ctx.lean ? 0.3 : how === 'further' && k.d > 0.03 ? 0.1 : 1) + bad * 3 + (k.d < 0.004 && !cand.ops.some(o => /line|outline/.test(o)) ? 2 : 0); if (!best || cost < best.cost) best = Object.assign(k, { cost, how, off });
+        if (cost < 1e-9 || (t >= 2 && cost < 0.15) || (t >= 4 && cost < 0.32) || (how === 'further' && cost < 0.4) || (t >= 6 && cost < 0.6)) break; if (tries > 11 && best && best.cost < 2.5) break; if (ctx.lean && best && (best.off ? tries > 15 : tries > 5 || best.cost < 0.4)) break;
       }
       total += tries; if (!best) continue;
-      tell(best); const kid = { st: best.st, note: best.note, why: best.why, ops: best.ops, how: best.how, d: rd(best.d, 3), tries }; kid.st.moves = mvs(kid.st); if (!kid.st.moves.length && st.moves === undefined) delete kid.st.moves;
+      if (ctx.lean) dud = best.off ? dud + 1 : 0; tell(best); best.note = other(best, st, names); names.push(best.note); const kid = { st: best.st, note: best.note, why: best.why, ops: best.ops, how: best.how, d: rd(best.d, 3), tries }; kid.st.moves = mvs(kid.st); if (!kid.st.moves.length && st.moves === undefined) delete kid.st.moves;
       kid.st = clone(kid.st); seen.add(keyOf(kid.st)); for (const o of kid.ops) used[o] = (used[o] || 0) + 1; out.push(Object.assign({ pic: best.pic }, kid)); if (onKid) onKid(out.length - 1, kid);
     }
     const res = out.map(k => { const o = Object.assign({}, k); delete o.pic; return o; }); res.tries = total; return res;
@@ -627,6 +740,12 @@
     return W;
   }
   const PLAIN = { 'B in the middle': 'other in the middle', 'A in the middle': 'this in the middle', 'half A, half B': 'top and bottom', 'half B, half A': 'side by side', 'A fades to B': 'fades to the other', 'B round the edge': 'other at the edge', 'A with B’s flow': 'its flow on this one', 'B with A’s flow': 'this flow on other' };
+  const MELT = { 'in between': 1, 'melted together': 1 }, INSIDE = { 'B in the middle': 'other', 'A in the middle': 'this' };
+  // the second one of a kind says how it differs from the first
+  function tellBlend(k, out) {
+    const q = out.find(o => o.name === k.name), taken = w => out.some(o => o.note === w); if (q && INSIDE[k.name]) { const big = INSIDE[k.name] === 'other' ? k.s > q.s : k.s < q.s; return INSIDE[k.name] + (big ? ' big' : ' small') + ' inside'; }
+    if (!taken(k.note)) return k.note; const p = k.s < out.find(o => o.note === k.note).s ? 'this one' : 'the other'; return MELT[k.name] ? 'more of ' + p : k.note;
+  }
   const long = n => n.replace(/\bA\b/g, 'this one').replace(/\bB\b/g, 'the other');
   const wrap = s => '(' + s + ')';
   // a kid that leans to a liked design: the ways to join, small share, only through parts that are not locked
@@ -641,21 +760,31 @@
     const p0 = easy ? Math.min(pa ? pressOf(J, pa).score : 1, pb ? pressOf(J, pb).score : 1) : 0;
     const share = p => { const x = pa ? J.diff(pa, p) : 0.5, y = pb ? J.diff(pb, p) : 0.5; return x + y > 1e-6 ? x / (x + y) : 0.5; }; let prev = 0;
     for (let i = 0; i < n; i++) {
-      const t = n > 1 ? lerp(0.16, 0.84, i / (n - 1)) : 0.5; let best = null; const pool = W.filter(w => t >= w.lo - 0.02 && t <= w.hi + 0.02);
-      for (let k = 0; k < 5; k++) {
-        await tick(); if (alive && !alive()) return out; const P = pool.length ? pool : W; if (!P.length) break;
-        const wt = w => w.w / (1 + 1.3 * (used[w.name] || 0)); let r = ctx.rnd() * P.reduce((q, w) => q + wt(w), 0), w = P[P.length - 1]; for (const q of P) if ((r -= wt(q)) <= 0) { w = q; break; }
+      const t = n > 1 ? lerp(0.16, 0.84, i / (n - 1)) : 0.5; let best = null; const pool = W.filter(w => t >= w.lo - 0.02 && t <= w.hi + 0.02), free = L => L.filter(w => (used[w.name] || 0) < (MELT[w.name] || INSIDE[w.name] ? 2 : 1)), twice = L => L.filter(w => (used[w.name] || 0) < 2);      // no way more than twice, those that come out the same each time only once
+      for (let k = 0, lost = 0; k < 5 && lost < 12; k++) {
+        await tick(); if (alive && !alive()) return out; const P = [free(pool), free(W), twice(pool), twice(W), W].find(L => L.length); if (!P) break;
+        const wt = w => w.w / (1 + (MELT[w.name] ? 0.7 : 3) * (used[w.name] || 0)); let r = ctx.rnd() * P.reduce((q, w) => q + wt(w), 0), w = P[P.length - 1]; for (const q of P) if ((r -= wt(q)) <= 0) { w = q; break; }
         let s = clamp(t + (ctx.rnd() - 0.5) * 0.12, 0.05, 0.95), o = null, pic = null, z = 0;
         for (let q = 0; q < 2; q++) { try { o = w.at(s); total++; pic = o && usable(o) ? J.pic(o) : null; } catch (e) { pic = null; } if (!pic) break; z = share(pic); if (w.hi - w.lo < 0.9 || Math.abs(z - t) < 0.14) break; s = clamp(s + (t - z) * 0.7, 0.04, 0.96); }
-        if (!pic) { W.splice(W.indexOf(w), 1); const j = pool.indexOf(w); if (j >= 0) pool.splice(j, 1); continue; }
+        if (!pic) { k--; lost++; W.splice(W.indexOf(w), 1); const j = pool.indexOf(w); if (j >= 0) pool.splice(j, 1); continue; }
         let near = 1; for (const q of out) near = Math.min(near, J.diff(q.pic, pic)); near = Math.min(near, pa ? J.diff(pa, pic) : 1, pb ? J.diff(pb, pic) : 1); const pr = easy ? pressOf(J, pic) : { ok: true, score: 1 };
-        const g = graceOf(J, pic), cost = (g ? Math.max(0, 0.5 - g.score) * 0.7 : 0) + (near < 0.1 ? (0.1 - near) * 12 : 0) + (pr.ok || pr.score >= p0 - 0.05 ? 0 : 0.6 + p0 - pr.score) + Math.max(0, prev - z - 0.03) * 4 + Math.max(0, Math.abs(z - t) - 0.2) * 1.5;
-        if (!best || cost < best.cost) best = { st: o, note: PLAIN[w.name] || (Math.abs(s - 0.5) < 0.1 ? 'half and half' : s < 0.5 ? 'mostly this one' : 'mostly the other'), why: long(w.name) + ', ' + Math.round(s * 100) + '% the other', ops: w.ops, how: 'blend', pic, cost, z, name: w.name, share: rd(z, 3) }; if (cost < 0.05 || (k > 1 && cost < 0.15)) break;
+        const g = graceOf(J, pic), cost = (g ? Math.max(0, 0.5 - g.score) * 0.7 : 0) + (near < 0.1 ? (0.1 - near) * 12 : 0) + (pr.ok || pr.score >= p0 - 0.05 ? 0 : 0.6 + p0 - pr.score) + Math.max(0, prev - z - 0.01) * 6 + Math.max(0, Math.abs(z - t) - 0.2) * 1.5;
+        if (!best || cost < best.cost) best = { st: o, s, note: PLAIN[w.name] || (Math.abs(s - 0.5) < 0.1 ? 'half and half' : s < 0.5 ? 'mostly this one' : 'mostly the other'), why: long(w.name) + ', ' + Math.round(s * 100) + '% the other', ops: w.ops, how: 'blend', pic, cost, z, name: w.name, share: rd(z, 3) }; if (cost < 0.05 || (k > 1 && cost < 0.15)) break;
       }
-      if (!best) continue; used[best.name] = (used[best.name] || 0) + 1; prev = Math.max(prev, best.z); out.push(best); const k = { st: clone(best.st), note: best.note, why: best.why, ops: best.ops, how: 'blend', share: best.share }; best.kid = k; if (onKid) onKid(out.length - 1, k);
+      if (!best) continue; best.note = tellBlend(best, out); used[best.name] = (used[best.name] || 0) + 1; prev = Math.max(prev, best.z); out.push(best); const k = { st: clone(best.st), note: best.note, why: best.why, ops: best.ops, how: 'blend', share: best.share }; best.kid = k; if (onKid) onKid(out.length - 1, k);
     }
     const res = out.map(k => k.kid); res.tries = total; return res;
   }
 
-  G.MouldEvolve = { numbers, nudge, GROUPS, target, kid, brood, learn, glide, blend, parts, OPS: Object.keys(OPS), info, keyOf, addMove, setKnob };
+  // ways to slide all the way from a to b: [{name, at(0..1)}], real melts first. Only ways that draw half way
+  function morph(a, b, J) {
+    const W = ways(a, b), seen = new Set(), O = [];
+    W.sort((p, q) => (q.hi - q.lo > 0.6 ? 1 : 0) - (p.hi - p.lo > 0.6 ? 1 : 0) || q.w - p.w);
+    for (const w of W) { const name = PLAIN[w.name] || w.name; if (seen.has(name) || O.length > 5) continue; const at = t => clone(w.at(lerp(Math.max(w.lo, 0.01), Math.min(w.hi, 0.99), t))); let ok = false; try { const o = at(0.5); ok = o && usable(o) && !!J.pic(o); } catch (e) {} if (ok) { seen.add(name); O.push({ name, at }); } }
+    return O;
+  }
+  // a plain name for one number of a formula
+  function numName(st, q) { const I = info(st), p0 = I.kind === 'polar' ? petals(st) : null; if (p0 && p0.n > 2 && p0.n < 25) { const p = petals(setKnobs(st, [[q, q.v * 1.25]])); return p && Math.abs(p.wide - p0.wide) / 0.03 >= Math.abs(p.low - p0.low) / 0.06 ? 'petal width' : 'petal depth'; } return { parametric: 'loop size', explicit: 'wave shape' }[I.kind] || 'shape number'; }
+
+  G.MouldEvolve = { morph, numName, numbers, nudge, GROUPS, LEANS, leans, gauge, target, kid, brood, learn, glide, blend, parts, OPS: Object.keys(OPS), info, keyOf, addMove, setKnob };
 })(typeof window !== 'undefined' ? window : globalThis);
