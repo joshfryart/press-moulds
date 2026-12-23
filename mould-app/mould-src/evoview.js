@@ -82,6 +82,12 @@
 
   const levels = px => px <= 100 ? { n: 900, grid: 84 } : px <= 170 ? { n: 1500, grid: 116 } : { n: 3000, grid: 240 };
 
+  // hundreds of tiny loose bits mean grain finer than the sampling can follow: it draws as speckle and grabs the clay
+  function speck(ls) {
+    if (!ls || ls.length <= 60) return false; let len = 0;
+    for (const l of ls) for (let i = 1; i < l.length; i++) len += Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]);
+    return len / ls.length < 0.75;
+  }
   // opts: { n, grid, smp (already sampled) }
   function field(st, px, opts) {
     opts = opts || {}; px = Math.round(px || 128);
@@ -116,7 +122,7 @@
     }
     // the press check wants the lines crisp and at one set scale, so it draws them once more on its own grid (about 1 ms)
     const again = opts.sharp === undefined ? () => field(st, Math.round(px * mm / PR.MM), { smp, sharp: 0 }) : null;
-    return { again, w: px, h: px, px, mm, x0: X[0], y0: Y[0], mask: g.mask, art, H, rel, dr, geo: g, ink: ink / (g.area || 1), soft: !!smp.surf, amp, line, carved, band, ear: !!ear, style: carved ? 'carved' : 'raised',
+    return { again, speck: !smp.surf && smp.kind !== 'drawing' && speck(smp.lines), w: px, h: px, px, mm, x0: X[0], y0: Y[0], mask: g.mask, art, H, rel, dr, geo: g, ink: ink / (g.area || 1), soft: !!smp.surf, amp, line, carved, band, ear: !!ear, style: carved ? 'carved' : 'raised',
       warnings: smp.warnings || [], ms: { sample: t1 - t0, draw: now() - t1 } };
   }
   const now = () => (G.performance && G.performance.now ? G.performance.now() : Date.now());
@@ -281,7 +287,8 @@
     if (thin > PR.OK) why.push('thin tall lines'); if (gap > PR.OK) why.push('narrow deep gaps');
     if (ink < PR.EMPTY) { why.push('almost empty'); score *= clamp(ink / PR.EMPTY, 0, 1) * 0.5; }
     else if (ink > PR.FULL) { why.push('too crowded'); score *= 0.5; }
-    const ok = bad <= PR.OK && ink >= PR.EMPTY && ink <= PR.FULL;
+    if (pic.speck) { why.push('very fine grain'); score *= 0.3; }
+    const ok = !pic.speck && bad <= PR.OK && ink >= PR.EMPTY && ink <= PR.FULL;
     if (!ok && !why.length) why.push(thin > gap ? 'thin tall lines' : 'narrow deep gaps');
     return { ok, score, thin, gap, ink, why: why.join(', ') };
   }

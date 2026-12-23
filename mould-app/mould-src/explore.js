@@ -120,7 +120,12 @@ function info(txt) {
 async function easier() {      // a close relative with thicker, wider spaced lines
   settle(); const from = D.cur, st = cur().st, c = ctx(0.3); c.keep = ['form', 'sym', 'flow', 'line', 'outline']; c.easy = true; c.taste = null; c.liked = []; c.last = null; const me = ++run; let best = null, bs = -1; const p0 = judge.pic(st), pr = p0 ? judge.press(p0) : { score: 0 };
   info('Looking for an easier one…'); await wait();
-  for (const far of [0.25, 0.55]) { c.far = far; await EVO.brood(st, c, 8, (i, k) => { const p = judge.pic(k.st), q = p && judge.press(p); if (q && q.score + (q.ok ? 1 : 0) > bs) { bs = q.score + (q.ok ? 1 : 0); best = k; } }, () => me === run && R); if (bs >= 1) break; }
+  const sp = !st.baked && !st.art && (() => { try { return C.parse(st.text); } catch (e) { return null; } })(), key = sp && sp.kind, dom = key === 'implicit' ? (st.domain || {})[key] || sp.domain : null;
+  if (dom) for (const z of [0.72, 0.52, 0.37, 0.27, 0.19, 0.14, 0.1]) {     // first try: the same shape, seen closer
+    const d = {}; for (const ax of Object.keys(dom)) { const m = (dom[ax][0] + dom[ax][1]) / 2, w = (dom[ax][1] - dom[ax][0]) / 2 * z; d[ax] = [m - w, m + w]; }
+    const s2 = Object.assign(copy(st), { domain: Object.assign({}, st.domain, { [key]: d }) }), p = judge.pic(s2), q = p && judge.press(p); if (q && q.score + (q.ok ? 1 : 0) > bs) { bs = q.score + (q.ok ? 1 : 0); best = { st: s2 }; } if (bs >= 1) break;
+  }
+  if (bs < 1) for (const far of [0.25, 0.55]) { c.far = far; await EVO.brood(st, c, 8, (i, k) => { const p = judge.pic(k.st), q = p && judge.press(p); if (q && q.score + (q.ok ? 1 : 0) > bs) { bs = q.score + (q.ok ? 1 : 0); best = k; } }, () => me === run && R); if (bs >= 1) break; }
   if (me !== run || !R) return; if (D.cur !== from || shown() !== cur().st) { info('Stopped looking: you moved on.'); return; } if (!best || (bs < 1 && bs <= pr.score)) { setMode(D.mode); UI().toast('Could not find an easier one close by. Try zooming or thinner lines in Tune'); return; }
   addNode(best.st, 'easier to press', D.cur); setMode(D.mode); UI().toast(bs >= 1 ? 'Easier to press now. The one before is on the trail' : 'A little easier. The one before is on the trail');
 }
@@ -205,7 +210,7 @@ async function starts(onKid, alive) {      // 8 fresh designs that have nothing 
   for (let k = 0; i < 8 && k < 90 && alive(); k++) {
     await wait(); let r; try { r = RND.randomFormula(); const sp = C.parse(r.text), st = Object.assign(take(cur().st), { text: r.text, params: r.params || {}, domain: r.domain ? { [sp.kind]: r.domain } : {}, layers: [], moves: [], baked: null, mix_zoom: 100, rotate_deg: 0 });
       const p = judge.pic(st); if (!p || (D.easy && k < 70 && !judge.press(p).ok) || (k < 50 && VIEW.grace(p).score < 0.55) || pics.some(q => judge.diff(p, q) < 0.35)) continue;
-      pics.push(p); onKid(i++, { st, note: { polar: 'a flower line', implicit: 'an all-over pattern', param: 'a looping line', surface: 'soft hills', scalar: 'soft hills' }[sp.kind] || 'new start', ops: [], how: 'new' }); } catch (e) {}
+      pics.push(p); onKid(i++, { st, note: { polar: 'a flower line', implicit: 'an all-over pattern', parametric: 'a looping line', explicit: 'one line', surface: 'soft hills', scalar: 'soft hills' }[sp.kind] || 'new start', ops: [], how: 'new' }); } catch (e) {}
   }
 }
 function press(b, tap, hold) {       // tap or press and hold
@@ -359,7 +364,8 @@ function tuneList() {
   let k = 0; const knobs = (I.crit || []).concat(I.cont || []).slice(0, 9);
   if (knobs.length) out.push(h('h3', {}, 'Shape numbers'));
   for (const q of knobs) {
-    const cr = q.crit && Number.isInteger(q.v), idx = I.knobs.indexOf(q), v = q.v, a = Math.max(Math.abs(v), 0.2), name = cr && q.ang ? (++k > 1 ? 'Repeats ' + k : 'Repeats') : cap(uniq(EVO.numName ? EVO.numName(st, q) : 'shape'));
+    const den = q.crit && q.ang ? [1, 2, 3, 4, 5, 6].find(d => Math.abs(q.v * d - Math.round(q.v * d)) < 0.002) || 0 : 0, cr = q.crit && Number.isInteger(q.v), idx = I.knobs.indexOf(q), v = q.v, a = Math.max(Math.abs(v), 0.2), name = cr && q.ang ? (++k > 1 ? 'Repeats ' + k : 'Repeats') : cap(uniq(EVO.numName ? EVO.numName(st, q) : 'shape'));
+    if (den > 1) { out.push(sl(++k > 1 ? 'Repeats ' + k : 'Repeats', Math.round(v * den), v < 0 ? -Math.max(12, 2 * den) : 1, v < 0 ? -1 : Math.max(16, Math.round(v * den * 1.6)), 1, x => reset(idx, x / den))); continue; }
     out.push(cr ? sl(name, v, v < 0 ? Math.min(-12, v * 2) : 1, v < 0 ? -1 : Math.max(12, v * 2), 1, x => reset(idx, x)) : sl(name, v, Math.round((v - a * 1.6) * 1000) / 1000, Math.round((v + a * 1.6) * 1000) / 1000, a > 4 ? 0.05 : 0.01, x => reset(idx, x)));
   }
   out.push(h('h3', {}, 'Shape moves'));
