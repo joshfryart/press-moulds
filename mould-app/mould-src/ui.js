@@ -944,7 +944,7 @@ const DESIGN = ['design', 'mix', 'shape', 'save'];
 const areaOf = p => DESIGN.includes(p) ? 'design' : p === 'mpage' ? 'library' : p;
 // bottom nav: Bench (with Print / Press / Cards), Create (with every way to make a design), Moulds, Sell
 const navOf = p => DESIGN.includes(p) || p === 'draw' || p === 'roller' || p === 'create' ? 'create' : p === 'make' || p === 'bench' ? 'bench' : p === 'mpage' ? 'library' : p;
-const TITLE = { create: 'Create', library: 'Moulds', shop: 'Sell', settings: 'Settings' };
+const TITLE = { create: 'Create', design: 'Design', draw: 'Draw', roller: 'Roller', library: 'Moulds', shop: 'Sell', settings: 'Settings' };
 let backTo = 'bench';
 function page(p) {
   const was = S.page;

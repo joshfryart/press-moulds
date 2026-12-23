@@ -86,9 +86,11 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; }
 details.set > summary { font: var(--t-title); display: grid; gap: 2px; align-content: center; min-height: 52px; list-style: none; }
 details.set > summary::-webkit-details-marker { display: none; }
 details.set > summary small { font: var(--t-small); color: var(--muted); }
-details.set > summary::after { content: '›'; position: absolute; right: 18px; font: 1.5rem/1 Bric, sans-serif; color: var(--muted); transition: transform .2s; }
+details.set > summary::after { content: ''; position: absolute; right: 20px; width: 9px; height: 9px; border: solid var(--muted); border-width: 2px 2px 0 0; transform: rotate(45deg); transition: transform .2s; }
 details.set { position: relative; }
-details.set[open] > summary::after { transform: rotate(90deg); }
+details.set[open] > summary::after { transform: rotate(135deg); }
+.shcard details > summary { color: var(--primary); list-style: none; gap: 8px; } .shcard details > summary::-webkit-details-marker { display: none; } .shcard details > summary::after { content: ''; width: 7px; height: 7px; border: solid; border-width: 0 2px 2px 0; transform: rotate(45deg); margin-top: -4px; } .shcard details[open] > summary::after { transform: rotate(225deg); margin-top: 4px; }
+#shopMarket { margin-top: 14px; } .frow > div { display: contents; } .frow > div + div::before { content: ''; flex: none; width: 1px; margin: 8px 2px; background: var(--outline); }
 details.set > div > h2:first-child { display: none; }
 .fab { position: fixed; right: 18px; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 18px); z-index: 6; width: 58px; height: 58px; border: 0; border-radius: 18px;
   background: var(--primary); color: var(--on-primary); display: grid; place-items: center; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
@@ -343,7 +345,7 @@ body[data-page=mpage] .appbar { display: none; }
 .door b { font: var(--t-title); padding: 0 4px; } .door small { color: var(--muted); font: var(--t-small); font-size: .875rem; padding: 0 4px; }
 .seg.solid { border: 0; background: var(--surface-2); border-radius: 14px; padding: 4px; gap: 4px; margin: 0; } .seg.solid button { border: 0; border-radius: 11px; min-height: 48px; } .seg.solid button .ic { display: none; }
 /* print plate */
-.tray { background: var(--stage); border-radius: 18px; padding: 10px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 4px 0 12px; } .tray i { aspect-ratio: 1.12; border-radius: 10px; min-width: 0; display: grid; place-items: center; overflow: hidden; } .tray i:empty { border: 1.5px dashed color-mix(in srgb, var(--on-stage) 34%, transparent); } .tray .pic { transform: rotate(90deg); width: auto; height: 100%; }
+.tray { background: var(--stage); border-radius: 18px; padding: 10px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 4px 0 12px; } .tray i { aspect-ratio: 1.12; border-radius: 10px; min-width: 0; display: grid; place-items: center; overflow: hidden; } .tray i:empty { border: 1.5px dashed color-mix(in srgb, var(--on-stage) 34%, transparent); } .tray i { position: relative; } .tray .pic { position: absolute; inset: 0; margin: auto; transform: rotate(90deg); width: auto; height: 100%; aspect-ratio: 1; max-width: 100%; border-radius: 0; background: none; }
 .prow { display: flex; align-items: center; gap: 10px; min-height: 60px; } .prow .t { flex: 1; min-width: 0; font: var(--t-label); font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .prow .t small { display: block; color: var(--muted); font: var(--t-small); }
 .step button { width: 48px; height: 48px; } .step { flex: none; }
 .split { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; } .split .big { margin: 8px 0; }
@@ -506,10 +508,8 @@ body:has(#market) .nav { display: none; }
   <div id="libPick"></div>
   <div class="phead"><span class="muted" id="libCount"></span></div>
   <div class="card slim"><input id="libFind" class="field" style="margin:10px 0 8px" placeholder="Find a mould">
-    <div class="chips" id="libType" style="margin-bottom:8px"></div>
     <div class="chips scroll" id="libGrp" style="margin:0 -16px 8px"></div>
-    <div class="chips" id="libFilt" style="margin-bottom:8px"></div>
-    <div class="chips" id="libView" style="margin-bottom:10px"></div></div>
+    <div class="chips scroll frow" style="margin:0 -16px 8px"><div id="libView"></div><div id="libType"></div><div id="libFilt"></div></div></div>
   <div id="libList"></div>
   <button class="fab" id="libAdd" aria-label="Keep the open design in Moulds"><svg class="ic"><use href="#i-plus"/></svg></button>
 </section>
@@ -7141,7 +7141,7 @@ const DESIGN = ['design', 'mix', 'shape', 'save'];
 const areaOf = p => DESIGN.includes(p) ? 'design' : p === 'mpage' ? 'library' : p;
 // bottom nav: Bench (with Print / Press / Cards), Create (with every way to make a design), Moulds, Sell
 const navOf = p => DESIGN.includes(p) || p === 'draw' || p === 'roller' || p === 'create' ? 'create' : p === 'make' || p === 'bench' ? 'bench' : p === 'mpage' ? 'library' : p;
-const TITLE = { create: 'Create', library: 'Moulds', shop: 'Sell', settings: 'Settings' };
+const TITLE = { create: 'Create', design: 'Design', draw: 'Draw', roller: 'Roller', library: 'Moulds', shop: 'Sell', settings: 'Settings' };
 let backTo = 'bench';
 function page(p) {
   const was = S.page;
@@ -7364,7 +7364,7 @@ window.MouldStage = { counts, isNew, toPrint, toPress, rawList, rawN, carded, no
 let S = null, was = null;
 function close() { if (!S) return false; const s = S; S = null; s.remove(); document.body.classList.remove('shopen'); if (was && was.isConnected) was.focus({ preventScroll: true }); return true; }
 function open(label, ...kids) {
-  close(); was = document.activeElement;
+  close(); was = document.activeElement; const t = document.getElementById('toast'); if (t) t.classList.remove('on');
   const grip = document.createElement('button'); grip.className = 'grip'; grip.setAttribute('aria-label', 'Close'); grip.onclick = close;
   const card = document.createElement('div'); card.className = 'shcard'; card.setAttribute('role', 'dialog'); card.setAttribute('aria-modal', 'true'); card.setAttribute('aria-label', label); card.tabIndex = -1;
   card.append(grip, ...kids.flat().filter(Boolean));
@@ -9893,8 +9893,8 @@ function some(p) {
 }
 function plateRow(p) {
   const n = count(p);
-  return h('div', { class: 'say plateout' }, h('div', {}, h('b', {}, `${n} on a plate since ${p.date === today() ? 'today' : p.date}`), h('small', {}, p.items.slice(0, 3).map(d => d.name).join(', ') + (p.items.length > 3 ? '…' : '')),
-    h('div', { class: 'btns', style: 'margin-top:8px' }, h('button', { class: 'chip on', onclick: () => log(p) }, `Log these ${n} as good`), chip('Some failed', () => some(p)), chip('Not printed', () => { settle(p); UI.toast('Plate dropped. Nothing logged.'); }))));
+  return h('div', { class: 'say plateout' }, h('div', {}, h('b', {}, `${n} on a plate, saved ${p.date === today() ? 'today' : p.date}`), h('small', {}, p.items.slice(0, 3).map(d => d.name).join(', ') + (p.items.length > 3 ? '…' : '')),
+    h('div', { class: 'btns', style: 'margin-top:8px' }, h('button', { class: 'chip on', onclick: () => log(p) }, n === 1 ? 'It came out good' : `Log these ${n} as good`), chip(n === 1 ? 'It failed' : 'Some failed', () => some(p)), chip('Not printed', () => { settle(p); UI.toast('Plate dropped. Nothing logged.'); }))));
 }
 function waiting(host) { for (const p of ST().plates()) host.append(plateRow(p)); }
 function show() { if (window.MouldNav) MouldNav.reveal('#libPlate'); render(); window.scrollTo(0, 0); }
@@ -10293,14 +10293,14 @@ function render() {
     return h('label', { class: 'item', style: 'display:flex;gap:10px;align-items:center;padding:8px 10px' }, box,
       h('span', { style: 'flex:1;min-width:0' }, h('b', {}, m.name), h('small', { style: 'display:block;opacity:.7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, cardText(m).formula || 'No formula known (traced or mixed). Set one: Edit > Card formula')));
   });
-  host.replaceChildren(h('h2', {}, 'Pendant cards'),
+  host.replaceChildren(...[h('h2', {}, 'Pendant cards'),
     h('p', { class: 'hint' }, 'Print file for the card each pendant goes on: name and formula on top, JoshFry.art on the bottom. Set the card formula under Edit.'),
     fchips, FORMATS[fmt].on57 ? h('p', { class: 'hint' }, 'Printing from the phone: paper size 5 × 7 in, scale 100% (Actual size), media type Thick. Put one 4.5 × 6.5 sheet in the manual feed slot, short edge first, printing side up, guides snug. Print the test page on plain paper cut to 4.5 × 6.5 first. Cut on the dotted lines.')
       : FORMATS[fmt].per ? h('p', { class: 'hint' }, 'Kraft sheet: set the printer to a custom 6.5 × 4.5 in paper, feed it sideways, print at 100% (Actual size). Cut on the dotted lines. Three cards per sheet.') : null,
     FORMATS[fmt].on57 ? h('button', { class: 'chip', id: 'cardTest57', onclick: async () => {
       try { const msg = UI.sendFiles([['card-test-page-5x7.pdf', 'application/pdf', await makeTest57()]], false); UI.toast(msg || 'Saved'); } catch (e) { UI.toast('Could not make the test page: ' + e.message); } } }, 'Test page (plain paper)') : null,
     cv, ...(list.length ? rows : [h('p', { class: 'hint' }, 'Save a mould first.')]), btn, all);
-  label(); allLabel(); preview(cv, chosen());
+  label(); allLabel(); preview(cv, chosen()].filter(Boolean));
 }
 function pick(id) { picked.clear(); picked.add(id); render(); const c = $('#libCards'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
 window.MouldCards = { make, format: v => { if (v && FORMATS[v]) { fmt = v; localStorage.setItem('mould.cardfmt', v); render(); } return fmt; }, render, pick, makeFile, makeTest57, drawCard, FORMATS };

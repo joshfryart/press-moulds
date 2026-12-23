@@ -86,9 +86,11 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; }
 details.set > summary { font: var(--t-title); display: grid; gap: 2px; align-content: center; min-height: 52px; list-style: none; }
 details.set > summary::-webkit-details-marker { display: none; }
 details.set > summary small { font: var(--t-small); color: var(--muted); }
-details.set > summary::after { content: '›'; position: absolute; right: 18px; font: 1.5rem/1 Bric, sans-serif; color: var(--muted); transition: transform .2s; }
+details.set > summary::after { content: ''; position: absolute; right: 20px; width: 9px; height: 9px; border: solid var(--muted); border-width: 2px 2px 0 0; transform: rotate(45deg); transition: transform .2s; }
 details.set { position: relative; }
-details.set[open] > summary::after { transform: rotate(90deg); }
+details.set[open] > summary::after { transform: rotate(135deg); }
+.shcard details > summary { color: var(--primary); list-style: none; gap: 8px; } .shcard details > summary::-webkit-details-marker { display: none; } .shcard details > summary::after { content: ''; width: 7px; height: 7px; border: solid; border-width: 0 2px 2px 0; transform: rotate(45deg); margin-top: -4px; } .shcard details[open] > summary::after { transform: rotate(225deg); margin-top: 4px; }
+#shopMarket { margin-top: 14px; } .frow > div { display: contents; } .frow > div + div::before { content: ''; flex: none; width: 1px; margin: 8px 2px; background: var(--outline); }
 details.set > div > h2:first-child { display: none; }
 .fab { position: fixed; right: 18px; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 18px); z-index: 6; width: 58px; height: 58px; border: 0; border-radius: 18px;
   background: var(--primary); color: var(--on-primary); display: grid; place-items: center; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
@@ -343,7 +345,7 @@ body[data-page=mpage] .appbar { display: none; }
 .door b { font: var(--t-title); padding: 0 4px; } .door small { color: var(--muted); font: var(--t-small); font-size: .875rem; padding: 0 4px; }
 .seg.solid { border: 0; background: var(--surface-2); border-radius: 14px; padding: 4px; gap: 4px; margin: 0; } .seg.solid button { border: 0; border-radius: 11px; min-height: 48px; } .seg.solid button .ic { display: none; }
 /* print plate */
-.tray { background: var(--stage); border-radius: 18px; padding: 10px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 4px 0 12px; } .tray i { aspect-ratio: 1.12; border-radius: 10px; min-width: 0; display: grid; place-items: center; overflow: hidden; } .tray i:empty { border: 1.5px dashed color-mix(in srgb, var(--on-stage) 34%, transparent); } .tray .pic { transform: rotate(90deg); width: auto; height: 100%; }
+.tray { background: var(--stage); border-radius: 18px; padding: 10px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 4px 0 12px; } .tray i { aspect-ratio: 1.12; border-radius: 10px; min-width: 0; display: grid; place-items: center; overflow: hidden; } .tray i:empty { border: 1.5px dashed color-mix(in srgb, var(--on-stage) 34%, transparent); } .tray i { position: relative; } .tray .pic { position: absolute; inset: 0; margin: auto; transform: rotate(90deg); width: auto; height: 100%; aspect-ratio: 1; max-width: 100%; border-radius: 0; background: none; }
 .prow { display: flex; align-items: center; gap: 10px; min-height: 60px; } .prow .t { flex: 1; min-width: 0; font: var(--t-label); font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .prow .t small { display: block; color: var(--muted); font: var(--t-small); }
 .step button { width: 48px; height: 48px; } .step { flex: none; }
 .split { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; } .split .big { margin: 8px 0; }
@@ -506,10 +508,8 @@ body:has(#market) .nav { display: none; }
   <div id="libPick"></div>
   <div class="phead"><span class="muted" id="libCount"></span></div>
   <div class="card slim"><input id="libFind" class="field" style="margin:10px 0 8px" placeholder="Find a mould">
-    <div class="chips" id="libType" style="margin-bottom:8px"></div>
     <div class="chips scroll" id="libGrp" style="margin:0 -16px 8px"></div>
-    <div class="chips" id="libFilt" style="margin-bottom:8px"></div>
-    <div class="chips" id="libView" style="margin-bottom:10px"></div></div>
+    <div class="chips scroll frow" style="margin:0 -16px 8px"><div id="libView"></div><div id="libType"></div><div id="libFilt"></div></div></div>
   <div id="libList"></div>
   <button class="fab" id="libAdd" aria-label="Keep the open design in Moulds"><svg class="ic"><use href="#i-plus"/></svg></button>
 </section>

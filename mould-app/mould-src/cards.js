@@ -254,14 +254,14 @@ function render() {
     return h('label', { class: 'item', style: 'display:flex;gap:10px;align-items:center;padding:8px 10px' }, box,
       h('span', { style: 'flex:1;min-width:0' }, h('b', {}, m.name), h('small', { style: 'display:block;opacity:.7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, cardText(m).formula || 'No formula known (traced or mixed). Set one: Edit > Card formula')));
   });
-  host.replaceChildren(h('h2', {}, 'Pendant cards'),
+  host.replaceChildren(...[h('h2', {}, 'Pendant cards'),
     h('p', { class: 'hint' }, 'Print file for the card each pendant goes on: name and formula on top, JoshFry.art on the bottom. Set the card formula under Edit.'),
     fchips, FORMATS[fmt].on57 ? h('p', { class: 'hint' }, 'Printing from the phone: paper size 5 × 7 in, scale 100% (Actual size), media type Thick. Put one 4.5 × 6.5 sheet in the manual feed slot, short edge first, printing side up, guides snug. Print the test page on plain paper cut to 4.5 × 6.5 first. Cut on the dotted lines.')
       : FORMATS[fmt].per ? h('p', { class: 'hint' }, 'Kraft sheet: set the printer to a custom 6.5 × 4.5 in paper, feed it sideways, print at 100% (Actual size). Cut on the dotted lines. Three cards per sheet.') : null,
     FORMATS[fmt].on57 ? h('button', { class: 'chip', id: 'cardTest57', onclick: async () => {
       try { const msg = UI.sendFiles([['card-test-page-5x7.pdf', 'application/pdf', await makeTest57()]], false); UI.toast(msg || 'Saved'); } catch (e) { UI.toast('Could not make the test page: ' + e.message); } } }, 'Test page (plain paper)') : null,
     cv, ...(list.length ? rows : [h('p', { class: 'hint' }, 'Save a mould first.')]), btn, all);
-  label(); allLabel(); preview(cv, chosen());
+  label(); allLabel(); preview(cv, chosen()].filter(Boolean));
 }
 function pick(id) { picked.clear(); picked.add(id); render(); const c = $('#libCards'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
 window.MouldCards = { make, format: v => { if (v && FORMATS[v]) { fmt = v; localStorage.setItem('mould.cardfmt', v); render(); } return fmt; }, render, pick, makeFile, makeTest57, drawCard, FORMATS };

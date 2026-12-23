@@ -119,8 +119,8 @@ function some(p) {
 }
 function plateRow(p) {
   const n = count(p);
-  return h('div', { class: 'say plateout' }, h('div', {}, h('b', {}, `${n} on a plate since ${p.date === today() ? 'today' : p.date}`), h('small', {}, p.items.slice(0, 3).map(d => d.name).join(', ') + (p.items.length > 3 ? '…' : '')),
-    h('div', { class: 'btns', style: 'margin-top:8px' }, h('button', { class: 'chip on', onclick: () => log(p) }, `Log these ${n} as good`), chip('Some failed', () => some(p)), chip('Not printed', () => { settle(p); UI.toast('Plate dropped. Nothing logged.'); }))));
+  return h('div', { class: 'say plateout' }, h('div', {}, h('b', {}, `${n} on a plate, saved ${p.date === today() ? 'today' : p.date}`), h('small', {}, p.items.slice(0, 3).map(d => d.name).join(', ') + (p.items.length > 3 ? '…' : '')),
+    h('div', { class: 'btns', style: 'margin-top:8px' }, h('button', { class: 'chip on', onclick: () => log(p) }, n === 1 ? 'It came out good' : `Log these ${n} as good`), chip(n === 1 ? 'It failed' : 'Some failed', () => some(p)), chip('Not printed', () => { settle(p); UI.toast('Plate dropped. Nothing logged.'); }))));
 }
 function waiting(host) { for (const p of ST().plates()) host.append(plateRow(p)); }
 function show() { if (window.MouldNav) MouldNav.reveal('#libPlate'); render(); window.scrollTo(0, 0); }

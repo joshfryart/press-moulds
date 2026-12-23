@@ -69,7 +69,7 @@ window.MouldStage = { counts, isNew, toPrint, toPress, rawList, rawN, carded, no
 let S = null, was = null;
 function close() { if (!S) return false; const s = S; S = null; s.remove(); document.body.classList.remove('shopen'); if (was && was.isConnected) was.focus({ preventScroll: true }); return true; }
 function open(label, ...kids) {
-  close(); was = document.activeElement;
+  close(); was = document.activeElement; const t = document.getElementById('toast'); if (t) t.classList.remove('on');
   const grip = document.createElement('button'); grip.className = 'grip'; grip.setAttribute('aria-label', 'Close'); grip.onclick = close;
   const card = document.createElement('div'); card.className = 'shcard'; card.setAttribute('role', 'dialog'); card.setAttribute('aria-modal', 'true'); card.setAttribute('aria-label', label); card.tabIndex = -1;
   card.append(grip, ...kids.flat().filter(Boolean));
