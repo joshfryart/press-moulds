@@ -22,7 +22,8 @@ Also in the app:
 
 - **Formula**: Evolve opens a full screen for finding new shapes. Grow offers 8 relatives of the design, from tiny to wild
   changes; Map is a field of shapes to wander; Glide changes the shape under a finger; Tune has sliders; Blend mixes two
-  designs. Every step stays on a trail, hearts keep the good ones. ↶ ↷ undo and redo any change to the design.
+  designs. Every step stays on a trail, hearts keep the good ones, and + saves a shape
+  to Moulds (Evolve group, named by itself) without leaving the screen. ↶ ↷ undo and redo any change to the design.
 - **Moulds**: library (name, group, equation, photo, stock, price, card formula) as a list or a gallery, listing text to copy,
   print plate (several inserts in one STL), pendant card PDFs (also one card per piece in stock), backup and restore.
   A backup of everything is written by itself to Downloads › Mould Maker › Backups a few seconds after each change
