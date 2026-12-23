@@ -137,12 +137,12 @@
     if (memo.has(key)) return memo.get(key);
     const sp = parseOf(st); if (!sp) return { kind: 'bad', sp: null, knobs: [], crit: [], cont: [], order: 0 };
     const was = seams(st, sp), knobs = [], by = new Map();
-    if (!/floor|ceil/.test(st.text)) for (const n of scan(st.text)) {
+    if (!/ceil|floor[^]*floor|mod\([^]*floor|floor[^]*mod\(/.test(st.text)) for (const n of scan(st.text)) {
       const k = T(n.v, n.pow ? 'p' : n.ang ? 'a' : ''); if (by.has(k)) { by.get(k).at.push(n); continue; }
       const q = { v: n.v, at: [n], pow: n.pow, ang: n.ang, neg: n.neg }; by.set(k, q); knobs.push(q);
     }
     for (const p of sp.params) knobs.push({ v: (st.params && isFinite(+st.params[p])) ? +st.params[p] : 1, p, at: [], ang: new RegExp('\\b' + p + '\\s*\\*?\\s*(theta|t\\b|atan2)').test(st.text) });
-    for (const q of knobs) { const t = setKnob(st, q, q.v + 0.137); q.crit = (q.ang && Number.isInteger(q.v)) || !holds(t, null, was); }
+    for (const q of knobs) { const t = setKnob(st, q, q.v + 0.137); q.crit = (q.ang && (Number.isInteger(q.v) || Number.isInteger(2 * q.v) && /atan2/.test(st.text))) || !holds(t, null, was); }
     let order = symOf(st);
     if (!order) {
       const w = knobs.filter(q => q.crit && q.ang && Number.isInteger(q.v)).map(q => sp.kind === 'parametric' ? (q.neg ? -q.v : q.v) - 1 : q.v).filter(Boolean);
