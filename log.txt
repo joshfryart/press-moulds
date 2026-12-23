@@ -1,0 +1,22 @@
+9.3s ok open
+10.2s Feather flower | Sparrow flower | Lunar flower | Solar flower
+10.2s ok save several
+10.9s ok take one out
+12.1s 9 9 Walnut rosette | Violet knot | Crimson knot | Tidal pattern | Fern flower | Pebble flower | Heron pattern | Linen flower | Mint hills | Feather flower | Sparrow flower | Solar flower
+12.5s ok fresh
+13.8s ok peek
+16.5s ok glide
+18.4s ok tune
+26.0s Orchard dahlias
+26.0s ok map
+28.2s ok blend
+31.5s 18 18
+32.2s ok moulds page
+32.3s [["Olive pattern",true,6.66,4.96,false],["Maple pattern",true,6.66,4.96,false],["Robin rosette",true,6.66,4.96,false],["Orchard dahlias",true,6.66,4.96,false],["Amber flower",true,6.66,4.96,false],["Finch flower",true,6.66,4.96,false],["Walnut rosette",true,6.66,4.96,false],["Violet knot",true,6.66,4.96,false],["Crimson knot",true,6.66,4.96,false],["Tidal pattern",true,6.66,4.96,false],["Fern flower",true,6.66,4.96,false],["Pebble flower",true,6.66,4.96,false],["Heron pattern",true,6.66,4.96,false],["Linen flower",true,6.66,4.96,false],["Mint hills",true,6.66,4.96,false],["Feather flower",true,6.66,4.96,false],["Sparrow flower",true,6.66,4.96,false],["Solar flower",true,6.66,4.96,false]]
+34.5s ok open a saved one
+38.1s ok reload keeps marks
+43.9s ok storage full
+54.0s ok small dark
+61.4s ear6
+61.5s ok earring
+61.5s ALL OK
