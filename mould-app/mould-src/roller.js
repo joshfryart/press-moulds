@@ -94,6 +94,7 @@ function stats(b) {
   const okay = [`Repeat is ${k.tw.toFixed(1)} mm and meets itself at the join`, `Roller ${(2 * d.Rmax).toFixed(1)} mm across, ${d.L.toFixed(0)} mm long`];
   if (o.src !== 'text' && k.off > 0.02 && k.off <= 0.15) okay.push(`${o.src === 'pat' ? 'Pattern' : 'Design'} comes out at ${k.real.toFixed(o.src === 'pat' ? 0 : 1)} ${k.unit}, so it joins`);
   if (o.src === 'art' && art && art.heightAt) okay.push(`${last.t.dug ? 'Lowered' : 'Raised'} parts of this design come out ${o.style === 'pressed' ? 'sunk into' : 'standing up on'} the clay`);
+  okay.push(...k.notes);
   if (o.src === 'art' && o.lay === 'all') okay.push(last.t.cell.rep ? 'This design repeats by itself, so there is no mirror line' : 'No repeat of its own, so every second one is mirrored. Half step has no mirror line');
   ui.chk.replaceChildren(...k.list.map(c => { const r = el('div', 'chk'); r.innerHTML = ic('alert') + '<span></span>'; r.lastChild.textContent = c.m; return r; }), ...okay.map(m => { const r = el('div', 'chk'); r.innerHTML = ic('check') + '<span></span>'; r.lastChild.textContent = m; return r; }));
   ui.save.forEach(x => { x.disabled = busy || k.list.some(c => c.lvl === 'bad'); });
@@ -103,6 +104,7 @@ function stats(b) {
 function seg(host, list, get, set) { const s = el('div', 'seg'); for (const [k, n] of list) { const b = btn('', n, () => { set(k); s.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.k === get())); }); b.dataset.k = k; b.classList.toggle('on', get() === k); s.append(b); } host.append(s); return s; }
 const sl = (host, key, label, lo, hi, step, unit) => UI.slider(host, key, label, lo, hi, step, unit, () => refresh(true), () => o[key], v => { o[key] = v; });
 function card(title) { const c = el('div', 'card'); if (title) c.append(el('div', 'lbl', title)); return c; }
+const bestFit = () => { try { const q = R.suggest(o, source()); if (q) Object.assign(o, q); } catch (e) {} };      // size, layout and line width at which this design stays open
 const thumbs = [];
 function buildPick() {
   const c = ui.pick; c.replaceChildren(el('div', 'lbl', 'Pattern')); seg(c, [['pat', 'Built in'], ['art', 'My moulds'], ['text', 'Words'], ['own', 'Draw']], () => o.src, k => { o.src = k; buildPick(); buildSize(); refresh(); });
@@ -111,10 +113,10 @@ function buildPick() {
   if (o.src === 'text') { const f = el('input'); f.type = 'text'; f.maxLength = 40; f.value = o.text; f.id = 'rollText'; f.setAttribute('aria-label', 'Words on the roller'); f.style.width = '100%'; f.oninput = () => { o.text = f.value; refresh(true); }; c.append(f, el('p', 'hint', 'They read the right way round in the clay. The roller itself is mirrored for you.')); seg(c, [['plain', 'Plain'], ['round', 'Round'], ['slant', 'Slanted']], () => o.face, k => { o.face = k; refresh(); }); return; }
   const g = el('div', 'rgrid'), list = o.src === 'pat' ? R.PATS.map(p => ({ id: p.k, n: p.n })) : moulds().map(m => ({ id: m.id, n: m.name || 'Mould', m }));
   if (!list.length) c.append(el('p', 'hint', 'No saved moulds yet. Save a design first, or use a built-in pattern.'));
-  if (o.src === 'art' && list.length && !o.id) o.id = list[0].id;
+  if (o.src === 'art' && list.length && !o.id) { o.id = list[0].id; bestFit(); }
   if (o.src === 'art' && o.mould) c.append(el('p', 'hint', `This kept roller uses its own copy of ${o.mould.name || 'the mould'}. Tap a mould to change it.`));
-  for (const x of list) { const b = btn('rt', '', () => { if (o.src === 'pat') o.pat = x.id; else { o.id = x.id; delete o.mould; } g.querySelectorAll('.rt').forEach(y => y.classList.toggle('on', y === b)); buildSize(); refresh(); }), cvs = el('canvas'); b.dataset.pat = x.id; b.append(cvs, el('span', '', x.n)); b.classList.toggle('on', x.id === (o.src === 'pat' ? o.pat : o.mould ? '' : o.id)); g.append(b);
-    thumbs.push(() => { const q = Object.assign({}, R.DEF, o.src === 'pat' ? { pat: x.id, style: o.style } : { src: 'art', motif: 13, gap: 2, lay: 'grid', line: 0.8, style: o.style }), a = x.m ? artOf(x.m, 500) : null; if (x.m && !a) return; const w = 34; paintTile(cvs, q, a, w, w * 58 / 92); }); }
+  for (const x of list) { const b = btn('rt', '', () => { if (o.src === 'pat') o.pat = x.id; else { o.id = x.id; delete o.mould; bestFit(); } g.querySelectorAll('.rt').forEach(y => y.classList.toggle('on', y === b)); buildSize(); refresh(); }), cvs = el('canvas'); b.dataset.pat = x.id; b.append(cvs, el('span', '', x.n)); b.classList.toggle('on', x.id === (o.src === 'pat' ? o.pat : o.mould ? '' : o.id)); g.append(b);
+    thumbs.push(() => { const q = Object.assign({}, R.DEF, o.src === 'pat' ? { pat: x.id, style: o.style } : { src: 'art', motif: 30, gap: 3, lay: 'grid', line: 0.9, style: o.style }), a = x.m ? artOf(x.m, 500) : null; if (x.m && !a) return; const w = 34; paintTile(cvs, q, a, w, w * 58 / 92); }); }
   c.append(g); const run = () => { const f = thumbs.shift(); if (!f || !g.isConnected) return; try { f(); } catch (e) {} setTimeout(run, 4); }; setTimeout(run, 60);
 }
 function ownPad(host) {         // draw on one tile; the eight copies round it show how it meets itself
@@ -132,8 +134,8 @@ function ownPad(host) {         // draw on one tile; the eight copies round it s
 function buildSize() {
   const c = ui.size; c.replaceChildren(el('div', 'lbl', 'Look'));
   seg(c, [['pressed', 'Pressed in'], ['raised', 'Stands up']], () => o.style, k => { o.style = k; buildPick(); refresh(); });
-  if (o.src === 'pat') sl(c, 'size', 'Pattern size', 50, 250, 5, '%'); else sl(c, 'motif', o.src === 'own' ? 'Tile size' : o.src === 'text' ? 'Letter height' : 'Design size', 6, 40, 0.5, 'mm');
-  if (o.src === 'art') { if (o.lay !== 'all') sl(c, 'gap', 'Gap', 0, 20, 0.5, 'mm'); sl(c, 'turn', 'Turn', -180, 180, 5, '°'); seg(c, [['half', 'Half step'], ['grid', 'Straight'], ['flip', 'Flipped'], ['all', 'All over']], () => o.lay, k => { o.lay = k; if (k === 'all' && o.motif < 22) o.motif = 28; buildSize(); refresh(); }); }
+  if (o.src === 'pat') sl(c, 'size', 'Pattern size', 50, 250, 5, '%'); else sl(c, 'motif', o.src === 'own' ? 'Tile size' : o.src === 'text' ? 'Letter height' : 'Design size', 6, 60, 0.5, 'mm');
+  if (o.src === 'art') { const a = source(); if (a && a.lines) c.append(btn('chip', 'Best fit', () => { bestFit(); buildSize(); refresh(); })); if (o.lay !== 'all') sl(c, 'gap', 'Gap', 0, 20, 0.5, 'mm'); sl(c, 'turn', 'Turn', -180, 180, 5, '°'); seg(c, [['half', 'Half step'], ['grid', 'Straight'], ['flip', 'Flipped'], ['all', 'All over']], () => o.lay, k => { o.lay = k; if (k === 'all' && o.motif < 22) o.motif = 28; buildSize(); refresh(); }); }
   if (o.src === 'text') { sl(c, 'gap', 'Gap', 0, 20, 0.5, 'mm'); seg(c, [['half', 'Half step'], ['grid', 'Straight'], ['flip', 'Both ways up']], () => o.lay === 'all' ? 'half' : o.lay, k => { o.lay = k; refresh(); }); sl(c, 'depth', 'Depth', 0.3, 2, 0.05, 'mm'); return; }
   const p = R.PATS.find(q => q.k === o.pat); if (!(o.src === 'pat' && p && p.soft)) { if (!(o.src === 'pat' && p && p.fixed)) sl(c, 'line', 'Line width', 0.5, 4, 0.1, 'mm'); seg(c, [['flat', 'Flat lines'], ['round', 'Round lines']], () => o.edge, k => { o.edge = k; refresh(); }); }
   sl(c, 'depth', 'Depth', 0.3, 2, 0.05, 'mm');
@@ -148,10 +150,10 @@ function buildRoller() {
   sl(c, 'rail', 'Side rails (clay thickness)', 0, 8, 0.5, 'mm');
   const d = el('details'); d.append(el('summary', '', 'Fit and strength')); sl(d, 'fit', 'Gap round the grips', 0.15, 0.6, 0.05, 'mm'); sl(d, 'wall', 'Wall', 2, 5, 0.25, 'mm'); sl(d, 'draft', 'Side slope', 10, 45, 1, '°');
   if (o.hold === 'grips') d.append(el('p', 'hint', 'New resin or new settings? Print this first: a ring, a screw and a nut. The ring must spin on both, and the screw must turn in by hand. Tight: more gap. Wobbly: less.'), btn('chip', 'Save a small fit test', fitTest));
-  c.append(d, btn('chip', 'Back to normal sizes', () => { for (const k of ['size', 'D', 'W', 'wall', 'fit', 'draft', 'rail', 'hold', 'depth', 'line']) o[k] = R.DEF[k]; buildSize(); buildRoller(); refresh(); }));
+  c.append(d, btn('chip', 'Back to normal sizes', () => { for (const k of ['size', 'D', 'W', 'wall', 'fit', 'draft', 'rail', 'hold', 'depth', 'line']) o[k] = R.DEF[k]; if (o.src === 'art') bestFit(); buildSize(); buildRoller(); refresh(); }));
 }
 const nameOf = () => (o.src === 'pat' ? (R.PATS.find(p => p.k === o.pat) || {}).n : o.src === 'own' ? 'My drawing' : o.src === 'text' ? o.text.trim() || 'Words' : (theMould() || {}).name || 'design').trim();
-const how = () => ['Print at 0.05 mm layers (0.03 for finer sides), straight on the plate, no supports. The parts already stand the right way up.', `Wash the inside of the roller${o.hold === 'grips' ? ' and the grips' : ''} well. Let it dry, then cure it standing up, turned once.`,
+const how = () => ['Print at 0.05 mm layers (0.02 works too, but takes 2.5 times the layers), straight on the plate, no supports. The parts already stand the right way up.', `Wash the inside of the roller${o.hold === 'grips' ? ' and the grips' : ''} well. Let it dry, then cure it standing up, turned once.`,
   o.hold === 'grips' ? 'Slide the roller on the long grip and screw the short grip on until it stops. The roller must still spin.' : 'Roll it under flat hands, one on each plain end.', o.rail > 0 ? 'Dust the roller and the clay with cornstarch. Lay the clay between the rails, a little thicker than them.' : 'Dust the roller and the clay with cornstarch. There are no rails, so keep the push even.',
   `Roll once, slowly, one way only${o.rail > 0 ? ', with the ends on the rails' : ''}. A second pass doubles the pattern.`];
 function save(share) {

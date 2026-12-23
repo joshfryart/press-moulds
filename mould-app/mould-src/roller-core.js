@@ -124,10 +124,10 @@ function tile(o, art, res) {
       const far = all ? R : R * 1.42, zoom = all ? hw * 0.7 / R : hw / R;      // all over: only the middle square, a disc has no corners
       for (const [cx, cy, fx, fy = 1] of spots) for (let j = Math.floor((cy - far) / py); j <= (cy + far) / py; j++) for (let i = Math.floor((cx - far) / px); i <= (cx + far) / px; i++) {
         const u = (i * px - cx) * zoom * (all ? fx : 1), v = (j * py - cy) * zoom * fy, x = (u * co + v * si) * (all ? 1 : fx), y = -u * si + v * co, h = art.heightAt(x, y) || 0, z = clamp(dug ? -h : both ? (h - lo) / (hi - lo) : h, 0, 1), k = mod(j, ny) * nx + mod(i, nx); if (both ? !hit[k] || Math.abs(z - base) > Math.abs(H[k] - base) : z > H[k]) H[k] = z; if (both) hit[k] = 1; }
-    } else { const B = box(art.lines), sc = all ? 2 * R * fillOf(art.lines, B, tr) / Math.max(1e-6, B[1] - B[0], B[3] - B[2]) : 2 * (R - lw / 2) / Math.max(1e-6, B[1] - B[0], B[3] - B[2]), mx = (B[0] + B[1]) / 2, my = (B[2] + B[3]) / 2, parts = [];
+    } else { const B = box(art.lines); for (let w = lw; ; w = Math.max(0.5, w * 0.8)) { const sc = all ? 2 * R * fillOf(art.lines, B, tr) / Math.max(1e-6, B[1] - B[0], B[3] - B[2]) : 2 * (R - w / 2) / Math.max(1e-6, B[1] - B[0], B[3] - B[2]), mx = (B[0] + B[1]) / 2, my = (B[2] + B[3]) / 2, parts = [];
       if (all && L.cell.rep) { const q = L.cell.rep, k = 2 * R / Math.max(1e-6, B[1] - B[0], B[3] - B[2]); for (const l of art.lines) { const P = l.filter(p => isFinite(p[0] + p[1])).map(p => [p[0] - mx, p[1] - my]); if (P.length) for (const c of clipBox(xf(P, k, tr, 0, 0), L.tw / 2, L.th / 2, q.x * 2 * R, q.y * 2 * R)) parts.push(S(thin(c, px))); } }
       else for (const [cx, cy, fx, fy = 1] of spots) for (const l of art.lines) { const P = l.filter(p => isFinite(p[0] + p[1])).map(p => [p[0] - mx, p[1] - my]); if (P.length && all) for (const q of clipBox(xf(P, sc, tr, 0, 0), R)) parts.push(S(thin(q.map(([a, b]) => [cx + a * fx, cy + b * fy]), px))); else if (P.length) parts.push(S(thin(xf(P.map(([a, b]) => [a * fx, b]), sc, tr, cx, cy), px))); }
-      T = hollow(rasterParts(parts, nx, ny, L.tw, L.th, lw, pad), nx, ny, px, py, lw); }
+      T = hollow(rasterParts(parts, nx, ny, L.tw, L.th, w, pad), nx, ny, px, py, w, L); L.lw = w; if (L.lost < 0.2 || w <= 0.5) break; } }      // close lines: draw them thinner before they run into one patch
   } else if (o.src === 'text') { if (!art) throw new Error('type a word first'); T = words(o, art, L, nx, ny, px, py, pad);
   } else if (o.src === 'own') {
     const parts = []; for (const q of (o.own || [])) if (q.p.length) parts.push(S(q.p.map(([a, b]) => [a * L.tw, b * L.th]), (q.w || 1) * lw)); T = rasterParts(parts, nx, ny, L.tw, L.th, lw, pad);
@@ -136,7 +136,7 @@ function tile(o, art, res) {
     if (g.parts) T = rasterParts(g.parts(lw / s).map(q => q.s ? { s: xf(q.s, s, 0, 0, 0), w: q.w ? q.w * s : 0, cut: q.cut } : { f: xf(q.f, s, 0, 0, 0) }), nx, ny, L.tw, L.th, lw, pad), p.make && noSpecks(T, nx, ny, px * py, Math.ceil(pad / Math.min(px, py)), run);
     else { const A = new Float32Array(nx * ny); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) A[j * nx + i] = g.sd ? g.sd(i * px / s, j * py / s, lw / s) * s : g.ht(i * px / s, j * py / s); if (g.sd) T = A; else { H = A; soft = true; } }
   }
-  if (T) H = profile(T, o);
+  if (T) H = profile(T, L.lw ? Object.assign({}, o, { line: L.lw }) : o);
   relax(H, nx, ny, px, py, o);
   return Object.assign(L, { H, nx, ny, px, py, soft });
 }
@@ -176,11 +176,11 @@ function repeatOf(art, turn) {
   const w = step(0), h = w && step(1); return art.rep[key] = w && h && w < span && h < span ? { w: w / N, h: h / N, x: 0, y: 0 } : null;
 }
 // where many lines meet they fill in to one solid patch that only squashes clay: open the middle, keep a rim one line wide
-function hollow(T, nx, ny, px, py, lw) {
+function hollow(T, nx, ny, px, py, lw, L) {      // L.lost: the share of the design that has to go
   const q = (px + py) / 2, P = Math.ceil(6 / q), W = nx + 2 * P, H = ny + 2 * P, gap = 0.25, at = f => { const M = new Uint8Array(W * H); for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) M[j * W + i] = f(mod(j - P, ny) * nx + mod(i - P, nx)) ? 1 : 0; return M; }, E = G.MouldCore.edt2;
   let d = E(at(k => T[k] > 0), W, H); const near = new Uint8Array(W * H); for (let k = 0; k < near.length; k++) near[k] = Math.sqrt(d[k]) * q > gap ? 1 : 0;      // gaps under 0.5 mm count as filled
-  d = E(near, W, H); const need = Math.max(1.5 * lw, lw + 0.5) + gap, deep = new Uint8Array(W * H); let any = false; for (let k = 0; k < deep.length; k++) if (Math.sqrt(d[k]) * q > need) { deep[k] = 1; any = true; } if (!any) return T;
-  const e = E(deep, W, H), reach = need - lw - gap, O = Float32Array.from(T); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = (j + P) * W + i + P, t = Math.sqrt(e[k]) * q - reach; if (t < O[j * nx + i]) O[j * nx + i] = Math.max(t, -9); } return O;
+  d = E(near, W, H); const need = Math.max(1.5 * lw, lw + 0.5) + gap, deep = new Uint8Array(W * H); let any = 0; for (let k = 0; k < deep.length; k++) if (Math.sqrt(d[k]) * q > need) { deep[k] = 1; any++; } L.lost = 0; if (!any) return T;
+  const e = E(deep, W, H), reach = need - lw - gap, O = Float32Array.from(T); let ink = 0, gone = 0; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = (j + P) * W + i + P, t = Math.sqrt(e[k]) * q - reach; if (T[j * nx + i] > 0) ink++; if (t < O[j * nx + i]) { if (T[j * nx + i] > 0 && t <= 0) gone++; O[j * nx + i] = Math.max(t, -9); } } L.lost = gone / Math.max(1, ink); return O;
 }
 function clipBox(P, R, Q = R, ox = 0, oy = 0) {         // the pieces of a line inside -R..R, -Q..Q round (ox, oy)
   if (ox || oy) P = P.map(([a, b]) => [a - ox, b - oy]);
@@ -342,6 +342,17 @@ function scene(o, b, x, col) {
   if (b.parts['rail-1']) for (const y of [-5, L - 4]) { const m = b.parts['rail-1'], p = new Float32Array(m.pos); let x0 = 1e9, y0 = 1e9; for (let i = 0; i < p.length; i += 3) { x0 = Math.min(x0, p[i]); y0 = Math.min(y0, p[i + 1]); } for (let i = 0; i < p.length; i += 3) { p[i] += -x0 - 5; p[i + 1] += y - y0; } out.push([{ pos: p, idx: m.idx }, col.rail]); }
   return out;
 }
+/* ---------- best fit: the smallest size at which a saved design keeps its lines apart ---------- */
+function suggest(o, art) {
+  if (!art || !art.lines) return null; const B = box(art.lines), w = B[1] - B[0], h = B[3] - B[2], big = Math.max(w, h); if (!(big > 0)) return null;
+  let len = 0; const hit = [0, 0, 0, 0]; for (const l of art.lines) for (let i = 0; i < l.length; i++) { const [x, y] = l[i]; if (!isFinite(x + y)) continue; if (i && isFinite(l[i - 1][0] + l[i - 1][1])) len += Math.hypot(x - l[i - 1][0], y - l[i - 1][1]); const a = (x - B[0]) / w, b = (y - B[2]) / h; if (Math.min(a, 1 - a) < 0.14 && Math.min(b, 1 - b) < 0.14) hit[(a > 0.5) + 2 * (b > 0.5)] = 1; }
+  const sheet = hit[0] + hit[1] + hit[2] + hit[3] > 2 && Math.min(w, h) > big * 0.8, lay = sheet ? 'all' : 'half', top = sheet ? Math.min(60, PI * o.D / 2) : Math.min(40, o.W * 0.7), est = 2.2 * len * big / (w * h);      // about 2.2 mm from line to line
+  let best = null, low = 1e9; const seen = new Set();
+  for (const f of [0.35, 0.5, 0.7, 1, 1.4]) { let motif = clamp(est * f, sheet ? 18 : 13, top); if (!sheet) { const C = PI * o.D, n = Math.max(1, Math.ceil(C / 2 / (top + 3)), Math.round(C / 2 / (motif + 3))); motif = Math.max(8, C / 2 / n - 3); }      // spaced ones: fill the turn, no wide bare strips
+    motif = Math.round(motif * 10) / 10; if (seen.has(motif)) continue; seen.add(motif);
+    for (const line of [1, 0.7]) { const q = Object.assign({}, o, { lay, motif, line, gap: 3, turn: 0 }), t = tile(q, art, Math.max(0.25, motif / 110)), k = checks(q, t, field(q, t)), own = sheet ? 1 : (motif / (motif + 3)) ** 2 * w * h / big / big, miss = t.lost * 2 + k.gaps + k.lines + Math.max(0, k.on / own - 0.5) * 2 + (t.lw < line ? 0.05 : 0); if (miss < low - 0.01) { low = miss; best = { lay, motif: sheet ? Math.round(motif * t.s * 10) / 10 : motif, line, gap: 3, turn: 0 }; } if (miss < 0.1) return best; } }
+  return best;
+}
 /* ---------- checks ---------- */
 function checks(o, t, f) {
   const d = f.d, out = [], add = (lvl, m) => out.push({ lvl, m }), H = t.H; let on = 0, vol = 0; for (let k = 0; k < H.length; k++) { if (H[k] > 0.5) on++; vol += H[k]; } on /= H.length; vol = vol / H.length * o.depth;
@@ -359,6 +370,8 @@ function checks(o, t, f) {
   if (!t.soft && on > 0.98) add('bad', 'The lines are so thick that they fill everything. Make them thinner or the pattern bigger.');
   else if (!t.soft && on > 0.7) add('warn', 'The lines run together into one patch. Make the design bigger or the lines thinner.');
   const lines = thinOf(false), gaps = thinOf(true);
+  if (t.lost > 0.35) add('bad', 'This design has too much fine detail for this size, so it would press as an empty frame. Make it bigger, or tap Best fit.');
+  else if (t.lw && t.lw < o.line - 0.04) add('info', `Lines come out ${t.lw.toFixed(1)} mm wide, not ${o.line.toFixed(1)}, so they stay apart`);
   if (!t.soft && lines > 0.04) add('warn', `${Math.round(lines * 100)}% of the design is under 0.5 mm wide. Fine lines fade in clay. Make lines thicker or the pattern bigger.`);
   if (!t.soft && gaps > 0.04) add('warn', `${Math.round(gaps * 100)}% of the gaps are under 0.5 mm. They may fill or clog. Use thinner lines or a bigger pattern.`);
   if (o.rail > 0 && o.style === 'pressed' && o.rail - o.depth <= 0) add('bad', 'The pattern is deeper than the rails, so it would roll on the table. Use thicker rails or less depth.');
@@ -367,11 +380,11 @@ function checks(o, t, f) {
   if (d.bore < 6) add('bad', 'Roller too thin for a hollow middle. Make it wider.');
   if (o.hold === 'grips') { const g = gripDims(o); if (g.tip + TH.L > PLATE.z) add('bad', `The grip rod is ${Math.round(g.tip + TH.L)} mm tall, over the ${PLATE.z} mm limit. Make the roller shorter or use no grips.`); if (g.jr < TH.r + TH.e + 1.8 + 1.5) add('bad', 'Roller too thin for grips. Make it wider or use no grips.'); }
   if (d.L > PLATE.z) add('bad', 'Roller is taller than the printer.'); if (2 * d.Rmax > PLATE.h) add('bad', 'Roller is wider than the plate.');
-  return { list: out, effort, push, on, real, unit, off, repeats: t.n, tw: t.tw, th: t.th, C: f.C };
+  return { list: out.filter(c => c.lvl !== 'info'), notes: out.filter(c => c.lvl === 'info').map(c => c.m), lines, gaps, effort, push, on, real, unit, off, repeats: t.n, tw: t.tw, th: t.th, C: f.C };
 }
 for (const p of PATS) if (['dots', 'basket', 'blossom', 'fern', 'stars'].includes(p.k)) p.fixed = true;      // drawn at set widths: no line width to choose
 // saved settings may be old or damaged: keep only what the screen could have made
-const LIM = { size: [50, 250], motif: [6, 40], gap: [0, 20], turn: [-180, 180], line: [0.5, 4], depth: [0.3, 2], W: [20, 100], D: [24, 80], rail: [0, 8], fit: [0.15, 0.6], wall: [2, 5], draft: [10, 45], seed: [1, 9999] };
+const LIM = { size: [50, 250], motif: [6, 60], gap: [0, 20], turn: [-180, 180], line: [0.5, 4], depth: [0.3, 2], W: [20, 100], D: [24, 80], rail: [0, 8], fit: [0.15, 0.6], wall: [2, 5], draft: [10, 45], seed: [1, 9999] };
 const ONE = { src: ['pat', 'art', 'text', 'own'], style: ['pressed', 'raised'], edge: ['flat', 'round'], lay: ['half', 'grid', 'flip', 'all'], hold: ['grips', 'bare'], pat: PATS.map(p => p.k), face: ['plain', 'round', 'slant'], cut: ['', 'V6', 'ear'] };
 function tidy(s) {
   const q = Object.assign({}, DEF, { own: [], text: '', face: 'plain', cut: '' }); if (!s || typeof s !== 'object') return q;
@@ -379,5 +392,5 @@ function tidy(s) {
   if (Array.isArray(s.own)) q.own = s.own.filter(a => a && Array.isArray(a.p)).map(a => ({ w: Number.isFinite(a.w) ? clamp(a.w, 0.2, 5) : 1, p: a.p.filter(p => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])).map(p => [clamp(p[0], -3, 4), clamp(p[1], -3, 4)]) })).filter(a => a.p.length);
   if (typeof s.id === 'string') q.id = s.id; if (s.mould && typeof s.mould === 'object' && s.mould.state) q.mould = JSON.parse(JSON.stringify(s.mould)); return q;
 }
-G.MouldRollerCore = { tidy, LIM, DEF, PATS, PLATE, BAND, TH, PLAY, layout, tile, field, dims, gripDims, rollerMesh, rollerPart, grip, rail, build, fitTest, strip, shade, scene, checks, solid, flat, joinMesh, setPlate };
+G.MouldRollerCore = { tidy, LIM, DEF, PATS, PLATE, BAND, TH, PLAY, layout, suggest, tile, field, dims, gripDims, rollerMesh, rollerPart, grip, rail, build, fitTest, strip, shade, scene, checks, solid, flat, joinMesh, setPlate };
 })(typeof window !== 'undefined' ? window : globalThis);

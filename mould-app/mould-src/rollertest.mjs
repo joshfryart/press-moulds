@@ -65,4 +65,11 @@ if (part[0] === 1) {        // faults the bug check found: each must stay fixed
   ok(at({ pat: 'wood', size: 250, D: 24 }).k.list.some(c => /comes out at/.test(c.m)), 'size change not told');
   const z = R.tidy({ D: -5, W: 1e9, own: [null, { p: [[0, 0], 'x'] }], src: 'x', pat: 'nope', depth: NaN, text: 'a'.repeat(99) }); ok(z.D === 24 && z.W === 100 && z.own.length === 1 && z.own[0].p.length === 1 && z.src === 'pat' && z.pat === R.DEF.pat && z.depth === R.DEF.depth && z.text.length === 40, 'bad saved data');
 }
+// every library design at its best fit: open lines, nothing blocked, whole repeats
+(0, eval)(fs.readFileSync(here + 'mix.js', 'utf8')); const MX = globalThis.MouldMix, libs = [...fs.readFileSync(here + 'lib.js', 'utf8').matchAll(/\{ name: "([^"]+)"[^\n]*\n\s*st: (\{.*\}) \},?\n/g)].map(m => [m[1], JSON.parse(m[2])]);
+const artOf = st => { const s = MX.sample(st, 900); return { lines: s.lines.filter(l => !MX.isCorner(l)) }; };
+ok(libs.length > 20, 'library not read');
+libs.forEach(([name, st], i) => { if (i % part[1] !== part[0] - 1) return; for (const size of [{}, { D: 28, W: 30 }]) { const o = Object.assign({}, R.DEF, { src: 'art' }, size), art = artOf(st), q = R.suggest(o, art); ok(q, 'no best fit ' + name); Object.assign(o, q); ok(JSON.stringify(R.tidy(o)) === JSON.stringify(R.tidy(R.tidy(o))) && R.tidy(o).motif === o.motif, 'best fit out of range ' + name);
+  const t = R.tile(o, art, 0.25), k = R.checks(o, t, R.field(o, t)), stop = k.list.filter(c => c.lvl === 'bad').map(c => c.m); ok(size.D || (!stop.length && t.lost < 0.3), `best fit of ${name}: lost ${(t.lost || 0).toFixed(2)} ${stop}`); if (size.D && stop.length) console.log('  told on the small roller:', name, stop[0].slice(0, 60)); } });
+if (part[0] === 1) { const n = libs.find(l => l[0] === 'Wave scales'), o = Object.assign({}, R.DEF, { src: 'art', motif: 12, line: 1.2 }), t = R.tile(o, artOf(n[1]), 0.25); ok(R.checks(o, t, R.field(o, t)).list.some(c => c.lvl === 'bad' && /fine detail/.test(c.m)), 'empty frame allowed'); }
 console.log(bad ? `ROLLERS FAILED (${bad})` : 'rollers OK'); process.exit(bad ? 1 : 0);
