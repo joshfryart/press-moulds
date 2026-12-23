@@ -4015,7 +4015,7 @@ function cellOf(o, art) {
   const p = PATS.find(q => q.k === o.pat) || PATS[0], s = o.size / 100; return { w: p.w * s, h: p.h * s, p };
 }
 function layout(o, art) {        // whole repeats round the roller; the tile is scaled the same both ways, so nothing stretches
-  const C = PI * o.D, c = cellOf(o, art); let n = Math.max(1, Math.round(C / c.w)), s = C / n / c.w;
+  const C = PI * o.D, c = cellOf(o, art); const q0 = C / c.w; let n = Math.max(1, Math.floor(q0)); if (q0 > Math.sqrt(n * (n + 1))) n++; let s = C / n / c.w;      // the count that changes the size least
   if (o.src === 'text') { const ink = c.w - o.gap; if (n > 1 && C / n - ink < o.gap * 0.6) n--; if (C / n - ink >= Math.min(o.gap, 2) * 0.6) { s = 1; c.w = C / n; } else s = C / n / c.w; }      // words keep their size: the gap takes up the slack
   else if (o.src === 'art' && c.my && o.gap > 0) { const q = c.half ? 2 : 1, room = k => C / k / q - o.motif; if (n > 1 && room(n) < o.gap * 0.6) n--; if (room(n) >= Math.min(o.gap, 2) * 0.6) { s = 1; c.m = C / n / q; c.w = C / n; } else s = C / n / c.w; }      // so do designs
   return { C, n, s, tw: C / n, th: c.h * s, cell: c };
@@ -4105,10 +4105,16 @@ function dims(o) {
   const R = o.D / 2, up = o.style === 'pressed' ? o.depth : 0, down = o.style === 'pressed' ? 0 : o.depth, bore = R - down - o.wall;
   return { R, up, down, bore, L: o.W + 2 * BAND, Rmax: R + up };
 }
+// slide the pattern along the roller so its two edges cut through as little of it as possible, and stay near the middle
+function edgeStart(o, t) {
+  const mid = (t.th - o.W) / 2, M = new Float32Array(t.ny); for (let j = 0; j < t.ny; j++) { let a = 0; for (let i = 0; i < t.nx; i++) a += t.H[j * t.nx + i]; M[j] = a / t.nx; }
+  const near = v => { let a = 0, n = 0; for (let y = -0.8; y <= 0.81; y += 0.2) { a += M[Math.floor(mod((v + y) / t.py, t.ny))]; n++; } return a / n; }, half = t.th / 2; let best = mid, low = 1e9;
+  for (let k = 0; k < 80; k++) { const d = t.th * k / 80, off = Math.min(d % half, half - d % half) / half, c = near(mid + d) + near(mid + d + o.W) + 0.12 * off; if (c < low - 1e-6) { low = c; best = mid + d; } } return best;
+}
 function field(o, t) {           // radius at column i (strip x), pattern row j (strip y)
   const d = dims(o), N = t.nx * t.n, rows = Math.round(o.W / t.py), dy = o.W / rows, sg = o.style === 'pressed' ? 1 : -1, run = Math.max(0.15, o.depth * Math.tan(o.draft * PI / 180)), A = new Float32Array(N * (rows + 1));
   // words and designs in straight rows: only whole rows, centred, so nothing is cut through at the edges
-  const whole = o.src === 'text' ? t.cell.gh * t.s : o.src === 'art' && (o.lay === 'grid' || o.lay === 'flip') ? t.th : 0, nr = whole ? Math.floor((o.W + o.gap * t.s + 0.01) / whole) : 0, v0 = nr ? (nr * whole - o.W) / 2 : (t.th - o.W) / 2;
+  const whole = o.src === 'text' ? t.cell.gh * t.s : o.src === 'art' && (o.lay === 'grid' || o.lay === 'flip') ? t.th : 0, nr = whole ? Math.floor((o.W + o.gap * t.s + 0.01) / whole) : 0, v0 = nr ? (nr * whole - o.W) / 2 : edgeStart(o, t);
   for (let j = 0; j <= rows; j++) { const y = j * dy, v = y + v0, e = nr && (v < 0 || v > nr * whole) ? 0 : clamp(Math.min(y, o.W - y) / run, 0, 1); for (let i = 0; i < t.nx; i++) { const r = d.R + sg * o.depth * Math.min(hAt(t, i, v), e); for (let k = 0; k < t.n; k++) A[j * N + k * t.nx + i] = r; } }
   return { r: A, N, rows, dy, C: PI * o.D, d, cutOff: whole > 0 && nr === 0 };
 }
