@@ -1,0 +1,8 @@
+/* The page is drawn for a phone. On a wide screen it keeps one readable column, and the bars line up with it. */
+@media (min-width: 760px) {
+  body { max-width: 720px; margin-inline: auto; }
+  .nav, .mbar { left: calc(50vw - 360px); right: auto; width: 720px; border-radius: 20px 20px 0 0; }
+  .fab { right: calc(50vw - 342px); }
+  .toast { left: calc(50vw - 348px); right: calc(50vw - 348px); }
+  .market, .xp, .shback { padding-inline: calc(50vw - 360px); }
+}
