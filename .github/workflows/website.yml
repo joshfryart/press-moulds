@@ -17,6 +17,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -34,7 +35,7 @@ jobs:
       - run: python3 website/build.py /tmp/site
       - name: Use the site in ${{ matrix.engine }}, ${{ matrix.size }} size
         run: |
-          mkdir -p /tmp/pw && cd /tmp/pw && npm init -y > /dev/null && npm i -s playwright@1.49.1
+          mkdir -p /tmp/pw && cd /tmp/pw && npm init -y > /dev/null && npm i -s playwright@1.63.0
           npx playwright install --with-deps ${{ matrix.engine }} > /dev/null
           cp "$GITHUB_WORKSPACE/website/test.mjs" . && node test.mjs /tmp/site /tmp/shots ${{ matrix.engine }} ${{ matrix.size }}
       - uses: actions/upload-artifact@v4
