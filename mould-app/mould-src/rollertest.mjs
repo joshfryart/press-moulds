@@ -21,9 +21,10 @@ function probe(mesh, D) {
       const s = [-a[0], -a[1], -a[2]], u = (s[0] * h[0] + s[1] * h[1] + s[2] * h[2]) / det; if (u < -1e-4 || u > 1.0001) continue; const q = [s[1] * e1[2] - s[2] * e1[1], s[2] * e1[0] - s[0] * e1[2], s[0] * e1[1] - s[1] * e1[0]], v = (dx * q[0] + dy * q[1]) / det; if (v < -1e-4 || u + v > 1.0001) continue; const r = (e2[0] * q[0] + e2[1] * q[1] + e2[2] * q[2]) / det; if (r > D.bore + 0.4 && !(r < best)) best = r; }
     return best; };
 }
+const wordF = (() => { const w = 90, h = 140, m = new Float32Array(w * h); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) m[j * w + i] = i < 28 || j < 28 || (j > 60 && j < 86 && i < 66) ? 1 : 0; return { m, w, h, asp: w / h }; })();      // the page paints words; here the letter F as a picture
 const jobs = [], fitted = new Set(), part = (process.argv[3] || '1/1').split('/').map(Number);      // 2/4 = second quarter of the jobs
 for (const p of R.PATS) for (const style of ['pressed', 'raised']) jobs.push([p.n + ' ' + style, { pat: p.k, style }, null]);
-jobs.push(['letter F', { src: 'art', motif: 14, gap: 3 }, F], ['letter F raised', { src: 'art', style: 'raised', lay: 'grid', edge: 'round' }, F], ['small bare', { D: 26, W: 30, hold: 'bare', rail: 0, depth: 0.6 }, null], ['big', { D: 60, W: 70, size: 160, depth: 1.4, style: 'raised' }, null], ['tall', { D: 30, W: 84, wall: 2.5 }, null]);
+jobs.push(['letter F', { src: 'art', motif: 14, gap: 3 }, F], ['letter F raised', { src: 'art', style: 'raised', lay: 'grid', edge: 'round' }, F], ['word', { src: 'text', motif: 12, gap: 4 }, wordF], ['word raised both ways', { src: 'text', motif: 12, gap: 4, lay: 'flip', style: 'raised' }, wordF], ['word straight', { src: 'text', motif: 12, gap: 4, lay: 'grid' }, wordF], ['small bare', { D: 26, W: 30, hold: 'bare', rail: 0, depth: 0.6 }, null], ['big', { D: 60, W: 70, size: 160, depth: 1.4, style: 'raised' }, null], ['tall', { D: 30, W: 84, wall: 2.5 }, null]);
 for (const [name, set, art] of jobs.filter((_, i) => i % part[1] === part[0] - 1)) {
   const o = Object.assign({}, R.DEF, set), t0 = Date.now(), b = R.build(o, art, res), k = R.checks(o, b.tile, b.field), d = b.field.d, m = b.parts.roller;
   ok(C.edgeCheck(R.rollerMesh(o, b.field)) === 0, 'raw roller open'); ok(C.meshVolume(R.rollerMesh(o, b.field)) > 0, 'inside out');

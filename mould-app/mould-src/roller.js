@@ -20,7 +20,7 @@ const css = el('style'); css.textContent = `
 #p-roller ol { margin: 6px 0 0; padding-left: 20px; } #p-roller li { margin: 6px 0; font: var(--t-small); font-size: .875rem; }`;
 document.head.append(css);
 
-let o = Object.assign({}, R.DEF, { own: [] }), view = 'clay', cv = null, viewer = null, ui = {}, timer = 0, art = null, last = null, busy = false, made = false, seenArt = '';
+let o = Object.assign({}, R.DEF, { own: [], text: 'made by hand', face: 'plain', cut: '' }), view = 'clay', cv = null, viewer = null, ui = {}, timer = 0, art = null, last = null, busy = false, made = false, seenArt = '';
 try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && typeof s === 'object') for (const k of Object.keys(o)) if (typeof s[k] === typeof o[k]) o[k] = s[k]; if (s && s.id) o.id = s.id; } catch (e) {}
 if (!Array.isArray(o.own)) o.own = [];
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) {} };
@@ -32,7 +32,17 @@ function artOf(m, n) {             // a saved mould as a motif: its lines, or it
   let a = null; try { const s = MIX.sample(st, n); if (s.heightAt) a = { heightAt: s.heightAt, half: 16 }; else { const L = s.lines.filter(l => !MIX.isCorner(l)); if (L.length) a = { lines: L }; } } catch (e) {}
   if (artCache.size > 60) artCache.clear(); artCache.set(key, a); return a;
 }
-function source() { if (o.src !== 'art') return null; const m = moulds().find(x => x.id === o.id); return m ? artOf(m, 1200) : null; }
+const FACES = { plain: '700 200px Bric, sans-serif', round: '400 200px Bagel, Bric, sans-serif', slant: 'italic 400 200px CardStix, Georgia, serif' };
+let faces = 0; try { if (document.fonts) for (const f of Object.values(FACES)) document.fonts.load(f, 'Abc').then(() => { faces++; wordKey = ''; if (made && o.src === 'text') refresh(); }, () => {}); } catch (e) {}
+let wordArt = null, wordKey = '';
+function words() {              // the words as a coverage picture, cropped to the ink; height = letter height
+  const t = o.text.trim(), key = o.face + '|' + t; if (!t) return null; if (key === wordKey) return wordArt;
+  const c = el('canvas'), x = c.getContext('2d', { willReadFrequently: true }); x.font = FACES[o.face] || FACES.plain; c.width = Math.min(6000, Math.ceil(x.measureText(t).width) + 200); c.height = 360; x.font = FACES[o.face] || FACES.plain; x.textBaseline = 'middle'; x.fillText(t, 100, 180);
+  const D = x.getImageData(0, 0, c.width, c.height).data; let x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1; for (let j = 0; j < c.height; j++) for (let i = 0; i < c.width; i++) if (D[(j * c.width + i) * 4 + 3] > 100) { x0 = Math.min(x0, i); x1 = Math.max(x1, i); y0 = Math.min(y0, j); y1 = Math.max(y1, j); }
+  wordKey = key; if (x1 < 0) return wordArt = null; const w = x1 - x0 + 1, h = y1 - y0 + 1, m = new Float32Array(w * h); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) m[j * w + i] = D[((j + y0) * c.width + i + x0) * 4 + 3] / 255;
+  return wordArt = { m, w, h, asp: w / h };
+}
+function source() { if (o.src === 'text') return words(); if (o.src !== 'art') return null; const m = moulds().find(x => x.id === o.id); return m ? artOf(m, 1200) : null; }
 
 /* ---------- pictures ---------- */
 function paintTile(c, q, a, wmm, hmm) {
@@ -43,13 +53,27 @@ function paintTile(c, q, a, wmm, hmm) {
 function drawClay() {
   const c = ui.clay, len = last.f.C * 1.06, st = R.strip(o, last.f, len, 0.16), W = 1100, H = Math.round(W * o.W / len); c.width = W; c.height = H;
   const x = c.getContext('2d'); x.putImageData(new ImageData(R.shade(st, W, H, o), W, H), 0, 0);
+  const n = cuts(x, len, W, H); ui.cap.textContent = CAP.clay + (n ? `. Room for ${n} ${o.cut === 'V6' ? 'pendant' : 'earring'}${n > 1 ? 's' : ''}` : o.cut ? '. Too narrow for that piece' : '');
+}
+const CAP = { clay: 'The clay after one full turn', use: 'Rolling. Drag to turn it', plate: 'How it prints' };
+let v6 = null;
+function cutter() {             // outline of a finished piece, mm
+  if (o.cut === 'V6') { if (!v6 && UI.ready()) try { v6 = V5.scoped(() => { const P = V5.outlineCS('V6').toPolygons(); return P.sort((a, b) => b.length - a.length)[0].map(p => [p[0], p[1]]); }, () => []); } catch (e) {} return v6; }
+  if (o.cut === 'ear') { const L = (V5.earShapes() || []).filter(e => !e.soon), e = L.find(x => x.name === UI.state().ear) || L[0]; return e && e.pts; } return null;
+}
+function cuts(x, len, W, H) {
+  const P = cutter(); if (!P) return 0; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const [a, b] of P) { x0 = Math.min(x0, a); x1 = Math.max(x1, a); y0 = Math.min(y0, b); y1 = Math.max(y1, b); }
+  const w = x1 - x0, h = y1 - y0, g = 2.5, nx = Math.floor((len + g) / (w + g)), ny = Math.floor((o.W + g) / (h + g)), k = W / len; if (nx < 1 || ny < 1) return 0;
+  const p = new Path2D(), ox = (len - nx * (w + g) + g) / 2, oy = (o.W - ny * (h + g) + g) / 2; for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { P.forEach(([a, b], q) => { const X = (ox + i * (w + g) + a - x0) * k, Y = H - (oy + j * (h + g) + b - y0) * k; q ? p.lineTo(X, Y) : p.moveTo(X, Y); }); p.closePath(); }
+  x.save(); const all = new Path2D(p); all.rect(0, 0, W, H); x.fillStyle = 'rgba(251,248,242,.62)'; x.fill(all, 'evenodd'); x.lineWidth = 3; x.strokeStyle = '#6e3c1e'; x.stroke(p); x.restore(); return nx * ny;
 }
 const COL = { roller: [0.62, 0.72, 0.66], grip: [0.42, 0.5, 0.47], clay: [0.9, 0.7, 0.56], rail: [0.55, 0.6, 0.66] };
 function refresh(slow) { clearTimeout(timer); keep(); timer = setTimeout(update, slow ? 160 : 10); }
 function update() {
   if (!made) return; art = source();
   try {
-    if (o.src === 'art' && !art) { say('Pick one of your moulds below.', true); last = null; return; }
+    if (o.src === 'art' && !art) { say('Pick one of your moulds below.', true); ui.save.forEach(b => b.disabled = true); last = null; return; }
+    if (o.src === 'text' && !art) { say('Type a word first.', true); ui.save.forEach(b => b.disabled = true); last = null; return; }
     const t = R.tile(o, art, 0.22), f = R.field(o, t), k = R.checks(o, t, f); last = { t, f, k }; stats(); if (view === 'clay') drawClay(); else show3d();
   } catch (e) { say('Could not draw this one: ' + e.message, true); }
 }
@@ -64,7 +88,7 @@ function say(t, bad) { ui.msg.textContent = t || ''; ui.msg.style.color = bad ? 
 const ic = n => `<svg class="ic"><use href="#i-${n}"/></svg>`;
 function stats(b) {
   const k = last.k, d = last.f.d; say('');
-  ui.stat.innerHTML = `<span><b>${k.repeats}</b> repeats round</span><span>one turn <b>${k.C.toFixed(0)} mm</b></span><span>push <b>${k.effort}</b></span>` + (b ? `<span>resin <b>${Object.values(b.ml).reduce((a, x) => a + x, 0).toFixed(0)} ml</b></span><span><b>${b.plates.length}</b> plate${b.plates.length > 1 ? 's' : ''}</span>` : '');
+  ui.stat.innerHTML = `<span><b>${k.repeats}</b> repeats round</span><span>one turn <b>${k.C.toFixed(0)} mm</b></span><span>push <b>${k.effort}</b></span>` + (b ? `<span>resin <b>${Object.values(b.ml).reduce((a, x) => a + x, 0).toFixed(0)} ml</b></span><span><b>${b.plates.length}</b> plate${b.plates.length > 1 ? 's' : ''}</span><span><b>${Math.round(Math.max(...b.plates.map(q => q.z)) / 0.05)}</b> layers at 0.05</span>` : '');
   const okay = [`Repeat is ${k.tw.toFixed(1)} mm and meets itself at the join`, `Roller ${(2 * d.Rmax).toFixed(1)} mm across, ${d.L.toFixed(0)} mm long`];
   ui.chk.replaceChildren(...k.list.map(c => { const r = el('div', 'chk'); r.innerHTML = ic('alert') + '<span></span>'; r.lastChild.textContent = c.m; return r; }), ...okay.map(m => { const r = el('div', 'chk'); r.innerHTML = ic('check') + '<span></span>'; r.lastChild.textContent = m; return r; }));
   ui.save.forEach(x => { x.disabled = busy || k.list.some(c => c.lvl === 'bad'); });
@@ -76,9 +100,10 @@ const sl = (host, key, label, lo, hi, step, unit) => UI.slider(host, key, label,
 function card(title) { const c = el('div', 'card'); if (title) c.append(el('div', 'lbl', title)); return c; }
 const thumbs = [];
 function buildPick() {
-  const c = ui.pick; c.replaceChildren(el('div', 'lbl', 'Pattern')); seg(c, [['pat', 'Built in'], ['art', 'My moulds'], ['own', 'Draw']], () => o.src, k => { o.src = k; buildPick(); buildSize(); refresh(); });
+  const c = ui.pick; c.replaceChildren(el('div', 'lbl', 'Pattern')); seg(c, [['pat', 'Built in'], ['art', 'My moulds'], ['text', 'Words'], ['own', 'Draw']], () => o.src, k => { o.src = k; buildPick(); buildSize(); refresh(); });
   thumbs.length = 0;
   if (o.src === 'own') { ownPad(c); return; }
+  if (o.src === 'text') { const f = el('input'); f.type = 'text'; f.maxLength = 40; f.value = o.text; f.id = 'rollText'; f.setAttribute('aria-label', 'Words on the roller'); f.style.width = '100%'; f.oninput = () => { o.text = f.value; refresh(true); }; c.append(f, el('p', 'hint', 'They read the right way round in the clay. The roller itself is mirrored for you.')); seg(c, [['plain', 'Plain'], ['round', 'Round'], ['slant', 'Slanted']], () => o.face, k => { o.face = k; refresh(); }); return; }
   const g = el('div', 'rgrid'), list = o.src === 'pat' ? R.PATS.map(p => ({ id: p.k, n: p.n })) : moulds().map(m => ({ id: m.id, n: m.name || 'Mould', m }));
   if (!list.length) c.append(el('p', 'hint', 'No saved moulds yet. Save a design first, or use a built-in pattern.'));
   if (o.src === 'art' && list.length && !list.some(x => x.id === o.id)) o.id = list[0].id;
@@ -101,8 +126,9 @@ function ownPad(host) {         // draw on one tile; the eight copies round it s
 function buildSize() {
   const c = ui.size; c.replaceChildren(el('div', 'lbl', 'Look'));
   seg(c, [['pressed', 'Pressed in'], ['raised', 'Stands up']], () => o.style, k => { o.style = k; buildPick(); refresh(); });
-  if (o.src === 'pat') sl(c, 'size', 'Pattern size', 50, 250, 5, '%'); else sl(c, 'motif', o.src === 'own' ? 'Tile size' : 'Design size', 6, 40, 0.5, 'mm');
+  if (o.src === 'pat') sl(c, 'size', 'Pattern size', 50, 250, 5, '%'); else sl(c, 'motif', o.src === 'own' ? 'Tile size' : o.src === 'text' ? 'Letter height' : 'Design size', 6, 40, 0.5, 'mm');
   if (o.src === 'art') { sl(c, 'gap', 'Gap', 0, 20, 0.5, 'mm'); sl(c, 'turn', 'Turn', -180, 180, 5, '°'); seg(c, [['half', 'Half step'], ['grid', 'Straight'], ['flip', 'Flip every 2nd']], () => o.lay, k => { o.lay = k; refresh(); }); }
+  if (o.src === 'text') { sl(c, 'gap', 'Gap', 0, 20, 0.5, 'mm'); seg(c, [['half', 'Half step'], ['grid', 'Straight'], ['flip', 'Both ways up']], () => o.lay, k => { o.lay = k; refresh(); }); sl(c, 'depth', 'Depth', 0.3, 2, 0.05, 'mm'); return; }
   const p = R.PATS.find(q => q.k === o.pat); if (!(o.src === 'pat' && p && p.soft)) { sl(c, 'line', 'Line width', 0.5, 4, 0.1, 'mm'); seg(c, [['flat', 'Flat lines'], ['round', 'Round lines']], () => o.edge, k => { o.edge = k; refresh(); }); }
   sl(c, 'depth', 'Depth', 0.3, 2, 0.05, 'mm');
   if (o.src === 'pat' && p && p.make) c.append(btn('chip', 'Another one like this', () => { o.seed = o.seed % 9999 + 1; refresh(); }));
@@ -115,7 +141,7 @@ function buildRoller() {
   const d = el('details'); d.append(el('summary', '', 'Fit and strength')); sl(d, 'fit', 'Gap round the grips', 0.15, 0.6, 0.05, 'mm'); sl(d, 'wall', 'Wall', 2, 5, 0.25, 'mm'); sl(d, 'draft', 'Side slope', 10, 45, 1, '°');
   c.append(d, btn('chip', 'Back to normal sizes', () => { for (const k of ['D', 'W', 'wall', 'fit', 'draft', 'rail', 'hold', 'depth', 'line']) o[k] = R.DEF[k]; buildSize(); buildRoller(); refresh(); }));
 }
-const nameOf = () => (o.src === 'pat' ? (R.PATS.find(p => p.k === o.pat) || {}).n : o.src === 'own' ? 'My drawing' : (moulds().find(m => m.id === o.id) || {}).name || 'design').trim();
+const nameOf = () => (o.src === 'pat' ? (R.PATS.find(p => p.k === o.pat) || {}).n : o.src === 'own' ? 'My drawing' : o.src === 'text' ? o.text.trim() || 'Words' : (moulds().find(m => m.id === o.id) || {}).name || 'design').trim();
 const HOW = ['Print at 0.05 mm layers (0.03 for finer sides), straight on the plate, no supports. The parts already stand the right way up.', 'Wash the inside of the roller and the grips well. Let it dry, then cure it standing up, turned once.',
   'Slide the roller on the long grip and screw the short grip on until it stops. The roller must still spin.', 'Dust the roller and the clay with cornstarch. Lay the clay between the rails, a little thicker than them.', 'Roll once, slowly, one way only, with the ends on the rails. A second pass doubles the pattern.'];
 function save(share) {
@@ -134,14 +160,29 @@ function make() {
   const host = document.getElementById('p-roller'); if (!host) return; made = true;
   const head = el('div', 'phead'); head.append(el('h2', '', 'Pattern roller'));
   const v = el('div', 'view rview'), tabs = el('div', 'vtabs'); ui.clay = el('canvas', 'clay'); ui.cv3 = el('canvas'); ui.cap = el('div', 'cap');
-  const setView = k => { view = k; tabs.querySelectorAll('.pill').forEach(b => b.classList.toggle('on', b.dataset.v === k)); ui.clay.style.display = k === 'clay' ? '' : 'none'; ui.cv3.style.display = k === 'clay' ? 'none' : ''; ui.cap.textContent = k === 'clay' ? 'The clay after one full turn' : k === 'use' ? 'Rolling. Drag to turn it' : 'How it prints'; };
+  const setView = k => { view = k; tabs.querySelectorAll('.pill').forEach(b => b.classList.toggle('on', b.dataset.v === k)); ui.clay.style.display = k === 'clay' ? '' : 'none'; ui.cv3.style.display = k === 'clay' ? 'none' : ''; ui.cap.textContent = CAP[k]; };
   for (const [k, n] of [['clay', 'Clay'], ['use', 'Roller'], ['plate', 'Print plate']]) { const b = btn('pill', n, () => { setView(k); update(); }); b.dataset.v = k; tabs.append(b); }
   v.append(ui.clay, ui.cv3, ui.cap, tabs); ui.stat = el('div', 'stat'); ui.msg = el('p', 'hint');
-  ui.pick = card(); ui.size = card(); ui.body = card(); const chk = card('Checks'); ui.chk = el('div'); chk.append(ui.chk);
-  const files = card('Print files for the Mars 5'), row = el('div', 'row3'); ui.save = [btn('big', 'Save', () => save(false)), btn('big alt', 'Share', () => save(true)), btn('big alt', 'GitHub', () => save('github'))]; ui.save[0].id = 'rollSave'; row.append(...ui.save); files.append(row, ui.msg);
+  ui.cut = el('div'); seg(ui.cut, [['', 'Whole strip'], ['V6', 'Pendants'], ['ear', 'Earrings']], () => o.cut, k => { o.cut = k; if (view !== 'clay') setView('clay'); refresh(); });
+  ui.kept = card('Kept rollers'); ui.pick = card(); ui.size = card(); ui.body = card(); const chk = card('Checks'); ui.chk = el('div'); chk.append(ui.chk);
+  const files = card('Print files for the Mars 5'), row = el('div', 'row3'); ui.save = [btn('big', 'Save', () => save(false)), btn('big alt', 'Share', () => save(true)), btn('big alt', 'GitHub', () => save('github'))]; ui.save[0].id = 'rollSave'; row.append(...ui.save); files.append(row, btn('chip', 'Keep this roller', keepRoller), ui.msg);
   const how = el('details'); how.append(el('summary', '', 'How to print it and roll with it')); const ol = el('ol'); HOW.forEach(t => ol.append(el('li', '', t))); how.append(ol); files.append(how);
-  host.replaceChildren(head, v, ui.stat, ui.pick, ui.size, ui.body, chk, files); setView('clay'); buildPick(); buildSize(); buildRoller();
+  host.replaceChildren(head, v, ui.stat, ui.cut, ui.kept, ui.pick, ui.size, ui.body, chk, files); setView('clay'); buildAll(); buildKept();
 }
-G.MouldRoller = { home() { const n = moulds().map(m => m.id + (m.name || '')).join(); if (!made) { make(); seenArt = n; } else if (n !== seenArt) { seenArt = n; artCache.clear(); if (o.src === 'art') buildPick(); } update(); }, state: () => o, view: () => view };
+function buildAll() { buildPick(); buildSize(); buildRoller(); }
+/* ---------- kept rollers: in the library file, so backups carry them ---------- */
+const kept = () => { try { const d = G.MouldLib.db(); return Array.isArray(d.rollers) ? d.rollers : (d.rollers = []); } catch (e) { return []; } };
+const clean = s => { const q = Object.assign({}, R.DEF, { own: [], text: '', face: 'plain', cut: '' }); for (const k of Object.keys(q)) if (s && typeof s[k] === typeof q[k]) q[k] = JSON.parse(JSON.stringify(s[k])); if (s && s.id) q.id = s.id; return q; };
+function keepRoller() {
+  if (!last) { UI.toast('Nothing to keep yet'); return; } const L = kept(), st = clean(o), t = Date.now(); let n = nameOf(), k = 2; while (L.some(x => x.name === n)) n = nameOf() + ' ' + k++;
+  L.unshift({ id: 'r' + t.toString(36) + Math.floor(Math.random() * 1e6).toString(36), name: n, state: st, created: t, updated: t }); G.MouldLib.save(); buildKept(); UI.toast('Kept: ' + n);
+}
+function buildKept() {
+  const L = kept(); ui.kept.style.display = L.length ? '' : 'none'; ui.kept.replaceChildren(el('div', 'lbl', 'Kept rollers')); const g = el('div', 'rgrid'), todo = [];
+  for (const r of L) { const b = btn('rt', '', () => { o = clean(r.state); buildAll(); refresh(); UI.toast(r.name); }), c = el('canvas'), x = btn('chip', 'Remove', () => { if (x.dataset.sure) { const D = kept(), i = D.indexOf(r); if (i >= 0) D.splice(i, 1); G.MouldLib.save(); buildKept(); } else { x.dataset.sure = 1; x.textContent = 'Sure?'; setTimeout(() => { delete x.dataset.sure; x.textContent = 'Remove'; }, 3000); } }), w = el('div'); w.style.cssText = 'display:grid;gap:4px;min-width:0'; b.append(c, el('span', '', r.name)); w.append(b, x); g.append(w);
+    todo.push(() => { const q = clean(r.state), was = o; let a = null; try { o = q; a = source(); } finally { o = was; } if ((q.src === 'art' || q.src === 'text') && !a) return; paintTile(c, q, a, 34, 34 * 58 / 92); }); }
+  ui.kept.append(g); const run = () => { const f = todo.shift(); if (!f || !g.isConnected) return; try { f(); } catch (e) {} setTimeout(run, 4); }; setTimeout(run, 80);
+}
+G.MouldRoller = { home() { const n = moulds().map(m => m.id + (m.name || '')).join(); if (!made) { make(); seenArt = n; } else if (n !== seenArt) { seenArt = n; artCache.clear(); if (o.src === 'art') buildPick(); } if (made) buildKept(); update(); }, state: () => o, view: () => view };
 if (document.body.dataset.page === 'roller') setTimeout(() => G.MouldRoller.home(), 0);      // the app opened on this page
 })(typeof window !== 'undefined' ? window : globalThis);

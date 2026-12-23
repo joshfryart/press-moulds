@@ -28,7 +28,7 @@ function load() {
   for (const k of LISTS) if (!Array.isArray(db[k])) db[k] = [];
   return db;
 }
-const LISTS = ['moulds', 'groups', 'sales', 'parts', 'presses', 'prints'];
+const LISTS = ['moulds', 'groups', 'sales', 'parts', 'presses', 'prints', 'rollers'];
 function newMould(name, group, state) {
   const t = Date.now();
   return { id: uid(), name: name || 'Mould', group: group || NOGROUP, text: (state && state.text) || '', state: state || {},

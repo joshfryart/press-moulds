@@ -99,6 +99,7 @@ function box(lines) { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const l
 // o.src: 'pat' built-in | 'art' { lines } or { heightAt } from a saved mould or drawing | 'own' strokes drawn on the tile (0..1)
 function cellOf(o, art) {
   if (o.src === 'art' && art) { const m = o.motif + o.gap, half = o.lay === 'half' || o.lay === 'flip'; return { w: half ? 2 * m : m, h: half ? m : m, half, m }; }
+  if (o.src === 'text') { const a = art ? art.asp : 3, w = a * o.motif + o.gap, h = o.motif + o.gap, half = o.lay !== 'grid'; return { w, h: half ? 2 * h : h, half, gw: w, gh: h }; }      // words read along the roll
   if (o.src === 'own') return { w: o.motif * 1.6, h: o.motif * 1.6 };
   const p = PATS.find(q => q.k === o.pat) || PATS[0], s = o.size / 100; return { w: p.w * s, h: p.h * s, p };
 }
@@ -118,6 +119,7 @@ function tile(o, art, res) {
     } else { const B = box(art.lines), sc = 2 * (R - lw / 2) / Math.max(1e-6, B[1] - B[0], B[3] - B[2]), mx = (B[0] + B[1]) / 2, my = (B[2] + B[3]) / 2, parts = [];
       for (const [cx, cy, fx] of spots) for (const l of art.lines) { const P = l.filter(p => isFinite(p[0] + p[1])).map(p => [p[0] - mx, p[1] - my]); if (P.length) parts.push(S(thin(xf(P.map(([a, b]) => [a * fx, b]), sc, tr, cx, cy), px))); }
       T = rasterParts(parts, nx, ny, L.tw, L.th, lw, pad); }
+  } else if (o.src === 'text') { if (!art) throw new Error('type a word first'); T = words(o, art, L, nx, ny, px, py, pad);
   } else if (o.src === 'own') {
     const parts = []; for (const q of (o.own || [])) if (q.p.length) parts.push(S(q.p.map(([a, b]) => [a * L.tw, b * L.th]), (q.w || 1) * lw)); T = rasterParts(parts, nx, ny, L.tw, L.th, lw, pad);
   } else {
@@ -129,6 +131,18 @@ function tile(o, art, res) {
   relax(H, nx, ny, px, py, o);
   return Object.assign(L, { H, nx, ny, px, py, soft });
 }
+// words: art = { m: coverage 0..1, w, h, asp } painted by the page; every second row steps half a word along ('flip' turns it over too)
+function words(o, art, L, nx, ny, px, py, pad) {
+  const A = new Float32Array(nx * ny), c = L.cell, wm = art.asp * o.motif * L.s, hm = o.motif * L.s, rows = c.half ? [[L.tw / 2, L.th / 4, 1], [0, L.th * 0.75, o.lay === 'flip' ? -1 : 1]] : [[L.tw / 2, L.th / 2, 1]];
+  const cov = (u, v) => { const x = u * art.w - 0.5, y = v * art.h - 0.5, i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, g = (p, q) => p < 0 || q < 0 || p >= art.w || q >= art.h ? 0 : art.m[q * art.w + p]; return (g(i, j) * (1 - a) + g(i + 1, j) * a) * (1 - b) + (g(i, j + 1) * (1 - a) + g(i + 1, j + 1) * a) * b; };
+  for (const [cx, cy, f] of rows) for (let j = Math.floor((cy - hm / 2) / py); j <= (cy + hm / 2) / py; j++) for (let i = Math.floor((cx - wm / 2) / px); i <= (cx + wm / 2) / px; i++) { const u = f * (i * px - cx) / wm + 0.5, v = 0.5 - f * (j * py - cy) / hm, z = cov(u, v), k = mod(j, ny) * nx + mod(i, nx); if (z > A[k]) A[k] = z; }
+  const P = Math.ceil(pad / Math.min(px, py)) + 2, W = nx + 2 * P, H = ny + 2 * P, q = (px + py) / 2, inn = new Uint8Array(W * H), out = new Uint8Array(W * H);
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const v = A[mod(j - P, ny) * nx + mod(i - P, nx)] > 0.5 ? 1 : 0; inn[j * W + i] = v; out[j * W + i] = 1 - v; }
+  const a = G.MouldCore.edt2(inn, W, H), b = G.MouldCore.edt2(out, W, H), D = new Float32Array(nx * ny), T = new Float32Array(nx * ny);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = (j + P) * W + i + P, z = A[j * nx + i]; D[j * nx + i] = clamp(z > 0.5 ? (Math.sqrt(b[k]) - 0.5) * q : -(Math.sqrt(a[k]) - 0.5) * q, -pad, pad); }
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { let t = 0; for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) t += D[mod(j + y, ny) * nx + mod(i + x, nx)] * (x ? 1 : 2) * (y ? 1 : 2); T[j * nx + i] = t / 16; }
+  return T;
+}
 function thin(P, tol) { const o = [P[0]]; for (let i = 1; i < P.length; i++) { const a = o[o.length - 1]; if (Math.hypot(P[i][0] - a[0], P[i][1] - a[1]) >= tol || i === P.length - 1) o.push(P[i]); } return o; }
 
 /* ---------- the roller ---------- */
@@ -139,7 +153,9 @@ function dims(o) {
 }
 function field(o, t) {           // radius at column i (strip x), pattern row j (strip y)
   const d = dims(o), N = t.nx * t.n, rows = Math.round(o.W / t.py), dy = o.W / rows, sg = o.style === 'pressed' ? 1 : -1, run = Math.max(0.15, o.depth * Math.tan(o.draft * PI / 180)), A = new Float32Array(N * (rows + 1));
-  for (let j = 0; j <= rows; j++) { const y = j * dy, e = clamp(Math.min(y, o.W - y) / run, 0, 1), v = y - o.W / 2 + t.th / 2; for (let i = 0; i < t.nx; i++) { const r = d.R + sg * o.depth * Math.min(hAt(t, i, v), e); for (let k = 0; k < t.n; k++) A[j * N + k * t.nx + i] = r; } }
+  // words and designs in straight rows: only whole rows, centred, so nothing is cut through at the edges
+  const whole = o.src === 'text' ? t.cell.gh * t.s : o.src === 'art' && (o.lay === 'grid' || o.lay === 'flip') ? t.th : 0, nr = whole ? Math.floor((o.W + o.gap * t.s + 0.01) / whole) : 0, v0 = nr ? (nr * whole - o.W) / 2 : (t.th - o.W) / 2;
+  for (let j = 0; j <= rows; j++) { const y = j * dy, v = y + v0, e = nr && (v < 0 || v > nr * whole) ? 0 : clamp(Math.min(y, o.W - y) / run, 0, 1); for (let i = 0; i < t.nx; i++) { const r = d.R + sg * o.depth * Math.min(hAt(t, i, v), e); for (let k = 0; k < t.n; k++) A[j * N + k * t.nx + i] = r; } }
   return { r: A, N, rows, dy, C: PI * o.D, d };
 }
 function rollerMesh(o, f) {      // closed by construction: rings round the profile, both directions wrap
@@ -150,19 +166,21 @@ function rollerMesh(o, f) {      // closed by construction: rings round the prof
   ring(L - CH, d.R); ring(L, d.R - CH); ring(L, b + CH); ring(L - CH, b); ring(CH, b);
   const M = Z.length, pos = new Float32Array(3 * N * M), idx = new Uint32Array(6 * N * M), cs = new Float64Array(N), sn = new Float64Array(N);
   for (let i = 0; i < N; i++) { const a = -TAU * i / N; cs[i] = Math.cos(a); sn[i] = Math.sin(a); }
+  // three drain notches in the end that stands on the plate: the foot steps up there. A closed tube on the plate would pull a vacuum on the film
+  const up = new Float32Array(N), half = 1.6 / d.R; for (let i = 0; i < N; i++) { const a = mod(TAU * i / N + PI / 3, TAU / 3) - PI / 3; if (Math.abs(a) < half) up[i] = NOTCH; }
   let p = 0, q = 0;
-  for (let m = 0; m < M; m++) for (let i = 0; i < N; i++) { const r = K[m] < 0 ? f.r[(-1 - K[m]) * N + i] : K[m]; pos[p++] = r * cs[i]; pos[p++] = r * sn[i]; pos[p++] = Z[m]; }
+  for (let m = 0; m < M; m++) for (let i = 0; i < N; i++) { const r = K[m] < 0 ? f.r[(-1 - K[m]) * N + i] : K[m]; pos[p++] = r * cs[i]; pos[p++] = r * sn[i]; pos[p++] = m < 3 || m === M - 1 ? Z[m] + up[i] : Z[m]; }
   for (let m = 0; m < M; m++) { const m2 = (m + 1) % M; for (let i = 0; i < N; i++) { const i2 = (i + 1) % N, A = m * N + i, B = m * N + i2, D = m2 * N + i, E = m2 * N + i2; idx[q++] = A; idx[q++] = D; idx[q++] = E; idx[q++] = A; idx[q++] = E; idx[q++] = B; } }
   return { pos, idx };
 }
 const flat = V => { const o = new Float32Array(V.numVert * 3), a = V.vertProperties, k = V.numProp; for (let i = 0; i < V.numVert; i++) { o[3 * i] = a[k * i]; o[3 * i + 1] = a[k * i + 1]; o[3 * i + 2] = a[k * i + 2]; } return { pos: o, idx: new Uint32Array(V.triVerts) }; };
 const solid = m => { const { Manifold, Mesh } = G.V5B.M; return new Manifold(new Mesh({ numProp: 3, vertProperties: m.pos, triVerts: m.idx })); };
 const lathe = (P, n = 128) => { const { CrossSection } = G.V5B.M; return new CrossSection([P]).revolve(n); };
-// drain notches: a tube standing on the plate would hold a vacuum against the film without them
+// vents for the hollow knobs, same reason as the roller's notches
 function notches(rIn, rOut, n = 3) { const { Manifold } = G.V5B.M, w = 3.2, L = rOut - rIn + 4; return Array.from({ length: n }, (_, i) => { const c = Manifold.cube([L, w, NOTCH + 1]).translate([rIn - 2, -w / 2, -1]); return c.rotate([0, 0, 360 * i / n]); }); }
 function rollerPart(o, f) {
-  let m = solid(rollerMesh(o, f)); const d = f.d; for (const c of notches(d.bore, d.R)) m = m.subtract(c);
-  return m.simplify ? m.simplify(0.003) : m;
+  const m = solid(rollerMesh(o, f));
+  return m.simplify ? m.simplify(0.006) : m;
 }
 /* round one-start thread: an off-centre circle, twisted. No thin crests, prints upright without supports */
 const TH = { r: 3.4, e: 0.6, p: 4, L: 11 };
@@ -206,7 +224,9 @@ function setPlate(o, parts) {   // parts: [{ name, m }], each already standing t
   return plates.map(P => P.it);
 }
 const joinMesh = L => { let v = 0, t = 0; for (const m of L) { v += m.pos.length; t += m.idx.length; } const pos = new Float32Array(v), idx = new Uint32Array(t); v = t = 0; for (const m of L) { pos.set(m.pos, v); for (let i = 0; i < m.idx.length; i++) idx[t + i] = m.idx[i] + v / 3; v += m.pos.length; t += m.idx.length; } return { pos, idx }; };
+const GRID = 3e5;               // most points on a roller, so a big one still builds on a phone
 function build(o, art, res) {
+  res = Math.max(res, Math.sqrt(PI * o.D * o.W / GRID));
   const V = G.V5B, t = tile(o, art, res), f = field(o, t);
   return V.scoped(() => {
     const parts = [{ name: 'roller', m: rollerPart(o, f) }];
