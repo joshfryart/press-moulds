@@ -5,7 +5,7 @@ import factory from './vendor/manifold.js';
 const here = new URL('.', import.meta.url).pathname;
 for (const f of ['core.js', 'v5b.js', 'roller-core.js']) (0, eval)(fs.readFileSync(here + f, 'utf8'));
 const V = globalThis.V5B, R = globalThis.MouldRollerCore, dz = +(process.argv[2] || 0.1), [k0, kn] = (process.argv[3] || '1/1').split('/').map(Number); await V.init(factory);
-let bad = 0; const jobs = [{ pat: 'vine' }, { pat: 'dots', style: 'raised' }, { pat: 'stars', depth: 2, draft: 10, size: 150 }, { D: 60, W: 40, pat: 'quilt', depth: 1.4, style: 'raised' }, { D: 80, W: 30, pat: 'honey' }, { D: 28, W: 60, pat: 'waves', depth: 0.6 }];
+let bad = 0; const jobs = [{ pat: 'vine' }, { pat: 'dots', style: 'raised' }, { pat: 'stars', depth: 2, draft: 10, size: 150 }, { D: 60, W: 40, pat: 'quilt', depth: 1.4, style: 'raised' }, { D: 80, W: 30, pat: 'honey' }, { D: 28, W: 60, pat: 'waves', depth: 0.6 }, { D: 28, W: 30, pat: 'wood' }, { D: 50, W: 80, pat: 'topo' }];
 for (const set of jobs.filter((_, i) => i % kn === k0 - 1)) V.scoped(() => {
   const b = R.build(Object.assign({}, R.DEF, set), null, 0.3);
   for (const [n, q] of Object.entries(b.parts)) { if (n === 'rail-2') continue; let m = R.solid(q), top = 0; const bb = m.boundingBox(); m = m.translate([0, 0, -bb.min[2]]); top = bb.max[2] - bb.min[2]; let prev = null, isl = 0, reach = 0, at = 0, first = 0, layers = 0, big = 0, cup = 0, vent = null; const { CrossSection } = V.M, all = CrossSection.square([400, 400], true);
