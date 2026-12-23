@@ -251,6 +251,7 @@ const evo = () => p.evaluate(() => JSON.parse(localStorage.getItem('mould.db')).
 for (const i of [1, 2, 5]) await p.locator('#explore .xcorn').nth(i).click();
 const ev3 = await evo(), on3 = await p.locator('#explore .xcorn.on').count(), at3 = await p.locator('#xTrail .xt1').count(); await p.locator('#explore .xcorn').nth(2).click(); const ev2 = await evo();
 console.log('evolve saved:', ev3, 'then', ev2.length); if (ev3.length !== 3 || new Set(ev3).size !== 3 || on3 !== 3 || ev2.length !== 2 || at3 !== 2) errs.push('evolve save to Moulds failed');
+for (const i of [1, 5]) await p.locator('#explore .xcorn').nth(i).click(); if ((await evo()).length) errs.push('evolve take out of Moulds failed'); // later steps count the moulds
 const steps0 = await p.locator('#xTrail .xt1').count(); if (steps0 !== 2) errs.push('evolve trail has ' + steps0 + ' steps, not 2');
 await p.click('.xseg [data-m="glide"]'); await p.waitForTimeout(800);
 const bx = await p.locator('#xBig').boundingBox(); await p.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2); await p.mouse.down(); await p.mouse.move(bx.x + bx.width * 0.7, bx.y + bx.height * 0.4, { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(600);
