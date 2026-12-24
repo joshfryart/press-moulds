@@ -249,18 +249,24 @@ function render() {
     allLabel();
   };
   const fchips = h('div', { class: 'chips' }, Object.entries(FORMATS).map(([k, f]) => h('button', { class: 'chip' + (k === fmt ? ' on' : ''), onclick: () => { fmt = k; localStorage.setItem('mould.cardfmt', k); render(); } }, f.label)));
-  const rows = list.map(m => {
+  const row = m => {
     const box = h('input', { type: 'checkbox', checked: picked.has(m.id), onchange: () => { box.checked ? picked.add(m.id) : picked.delete(m.id); label(); preview(cv, chosen().length ? chosen() : m); } });
-    return h('label', { class: 'item', style: 'display:flex;gap:10px;align-items:center;padding:8px 10px' }, box,
+    return h('label', { class: 'item', 'data-id': m.id, style: 'display:flex;gap:10px;align-items:center;padding:8px 10px' }, box,
       h('span', { style: 'flex:1;min-width:0' }, h('b', {}, m.name), h('small', { style: 'display:block;opacity:.7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, cardText(m).formula || 'No formula known (traced or mixed). Set one: Edit > Card formula')));
-  });
+  };
+  // the group you are looking at, with ticks from other groups kept above it
+  const rows = h('div', {}), pk = LIB.picker('cards', () => lay()), lay = () => {
+    const mine = list.filter(pk.fits), far = list.filter(m => picked.has(m.id) && !pk.fits(m));
+    rows.replaceChildren(...(far.length ? [h('div', { class: 'lbl' }, 'Ticked in other groups'), ...far.map(row), h('div', { class: 'lbl' }, 'In this group')] : []), ...(mine.length ? mine.map(row) : [h('p', { class: 'hint' }, 'No mould fits. Tap All.')]));
+  };
+  lay();
   host.replaceChildren(...[h('h2', {}, 'Pendant cards'),
     h('p', { class: 'hint' }, 'Print file for the card each pendant goes on: name and formula on top, JoshFry.art on the bottom. Set the card formula under Edit.'),
     fchips, FORMATS[fmt].on57 ? h('p', { class: 'hint' }, 'Printing from the phone: paper size 5 × 7 in, scale 100% (Actual size), media type Thick. Put one 4.5 × 6.5 sheet in the manual feed slot, short edge first, printing side up, guides snug. Print the test page on plain paper cut to 4.5 × 6.5 first. Cut on the dotted lines.')
       : FORMATS[fmt].per ? h('p', { class: 'hint' }, 'Kraft sheet: set the printer to a custom 6.5 × 4.5 in paper, feed it sideways, print at 100% (Actual size). Cut on the dotted lines. Three cards per sheet.') : null,
     FORMATS[fmt].on57 ? h('button', { class: 'chip', id: 'cardTest57', onclick: async () => {
       try { const msg = UI.sendFiles([['card-test-page-5x7.pdf', 'application/pdf', await makeTest57()]], false); UI.toast(msg || 'Saved'); } catch (e) { UI.toast('Could not make the test page: ' + e.message); } } }, 'Test page (plain paper)') : null,
-    cv, ...(list.length ? rows : [h('p', { class: 'hint' }, 'Save a mould first.')]), btn, all].filter(Boolean));
+    cv, ...(list.length ? [pk.el, rows] : [h('p', { class: 'hint' }, 'Save a mould first.')]), btn, all].filter(Boolean));
   label(); allLabel(); preview(cv, chosen());
 }
 function pick(id) { picked.clear(); picked.add(id); render(); const c = $('#libCards'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }

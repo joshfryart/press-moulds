@@ -30,9 +30,10 @@ const ml = v => (Math.round((+v || 0) * 10) / 10) + ' ml';
 const hint = t => h('p', { class: 'hint' }, t);
 const byDate = (a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id);
 
-function mouldSelect(DB, val) {
-  const sel = h('select', {}, DB.moulds.slice().sort((a, b) => a.name.localeCompare(b.name)).map(m => h('option', { value: m.id }, `${m.name} (${m.stock} in stock)`)));
-  sel.value = byId(val) ? val : (byId(DB.cur) ? DB.cur : (DB.moulds[0] || {}).id || '');
+function mouldSelect(DB, val, fits) {
+  const only = DB.moulds.filter(m => !fits || fits(m)), sel = h('select', {}, !only.length ? h('option', { value: '' }, 'No mould fits. Tap All.') : only.sort((a, b) => a.name.localeCompare(b.name)).map(m => h('option', { value: m.id }, `${m.name} (${m.stock} in stock)`)));
+  const has = id => only.some(m => m.id === id);
+  sel.value = has(val) ? val : has(DB.cur) ? DB.cur : only.length ? sel.options[0].value : '';
   return sel;
 }
 
@@ -42,10 +43,11 @@ function renderPress() {
   const DB = L.db(), host = $('#makePress'); if (!host) return;
   host.replaceChildren(h('h2', {}, 'Pressed pieces'), hint('Good pieces go into stock. Rejects are counted, so you can see which moulds give trouble.'));
   if (!DB.moulds.length) { host.append(hint('Save a mould in Moulds first.')); return; }
-  const sel = mouldSelect(DB, pr.mouldId), date = h('input', { type: 'date', value: today() }), note = h('input', { placeholder: 'Note (optional)' });
+  const pk = L.picker('press', () => { const was = sel.value; sel.replaceChildren(...mouldSelect(DB, was || pr.mouldId, pk.fits).children); if ([...sel.options].some(o => o.value === was)) sel.value = was; });
+  const sel = mouldSelect(DB, pr.mouldId, pk.fits), date = h('input', { type: 'date', value: today() }), note = h('input', { placeholder: 'Note (optional)' });
   let good = pr.good, bad = pr.bad, rel = '';
   const relRow = h('div', { class: 'chips' }, REL.map(([k, t]) => { const b = chip(t, () => { rel = rel === k ? '' : k; relRow.querySelectorAll('.chip').forEach((x, i) => x.classList.toggle('on', REL[i][0] === rel)); }); return b; }));
-  host.append(h('div', { class: 'ed' }, field('Mould', sel),
+  host.append(pk.el, h('div', { class: 'ed' }, field('Mould', sel),
     h('div', { class: 'two' }, field('Good', stepper(() => good, v => { good = v; })), field('Rejects', stepper(() => bad, v => { bad = v; }))),
     field('How it came out of the mould (optional)', relRow),
     field('Date', date), note,
