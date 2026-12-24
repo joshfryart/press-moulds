@@ -65,8 +65,8 @@
   // where a space between two lines has its middle, spread to the least a press can fill: thicker lines stop there
   function gaps(g) {
     const { V, w, h, px } = g, T = INK * 60, S = new Uint8Array(w * h), M = new Float32Array(w * h); for (let k = 0; k < S.length; k++) S[k] = Math.abs(V[k]) > T ? 1 : 0; if (!G.V5B || !G.V5B.edt || !S.includes(1)) return M;
-    const { D, I } = G.V5B.edt(S, w, h), lo = 0.45 / px; for (let j = 1; j < h - 1; j++) for (let k = j * w + 1, e = k + w - 2; k < e; k++) { const d = D[k]; if (!d || d > 16) continue; const a = I[k], x = a % w, y = (a / w) | 0; for (const q of [k + 1, k + w]) { const b = I[q], u = b % w - x, v = ((b / w) | 0) - y; if (u * u + v * v > Math.max(lo * lo, 3 * d * d)) M[k] = 1; } }
-    return blur(dil(M, w, h, 3.5), w, h, 1, 1);
+    const { D, I } = G.V5B.edt(S, w, h), lo = 0.8 / px; for (let j = 1; j < h - 1; j++) for (let k = j * w + 1, e = k + w - 2; k < e; k++) { const d = D[k]; if (!d || d > 16) continue; const a = I[k], x = a % w, y = (a / w) | 0; for (const q of [k + 1, k + w]) { const b = I[q], u = b % w - x, v = ((b / w) | 0) - y; if (u * u + v * v > Math.max(lo * lo, 3 * d * d)) M[k] = 1; } }
+    const Q = blur(dil(M, w, h, 4.5), w, h, 2, 2); for (let k = 0; k < Q.length; k++) Q[k] = 0.9 * up(0.35, 0.8, Q[k]); return Q;      // short spurs fade out, long gaps stay
   }
   const parts = V => { const p = new Float32Array(V.length), m = new Float32Array(V.length); let any = false; for (let k = 0; k < V.length; k++) if (V[k] > 0) p[k] = V[k]; else if (V[k] < 0) { m[k] = -V[k]; any = true; } return [p, any ? m : null]; };
   const both = (p, m) => { if (m) for (let k = 0; k < p.length; k++) if (m[k]) p[k] -= m[k] * Math.max(0, 1 - p[k] / 20); return p; };      // raised wins over pressed, with a soft border
@@ -87,9 +87,10 @@
     const { F, B } = of(), Q = new Float32Array(g.V.length); for (let k = 0; k < Q.length; k++) { const o = g.V[k]; if (v > 0) { const f = 32 * v * F[k]; Q[k] = o >= 0 ? Math.max(o, f) : lerp(o, f, Math.min(1, v) * F[k]); } else { const rim = Math.max(0, F[k] - B[k]); Q[k] = lerp(o, Math.max(o, 60 * rim), Math.min(1, -2 * v) * F[k]) * (1 + v * B[k]); } } return Object.assign({}, g, { V: Q });
   }
   // softer: rounded all over, as tall as before. crisper: steep sides and a flat top
+  const tops = new WeakMap();
   function edges(g, v) {
     const { V, w, h } = g, N = V.length, Q = new Float32Array(N);
-    if (v > 0) { const one = A => { if (!A) return null; const r = 1 + 3 * v, n = Math.floor(r), f = r - n, a = blur(A, w, h, n, 2), b = f > 0.01 ? blur(A, w, h, n + 1, 2) : a, S = new Float32Array(N), t = Math.min(1, 4 * v); for (let k = 0; k < N; k++) S[k] = lerp(A[k], a[k] + (b[k] - a[k]) * f, t); const T0 = blur(dil(A, w, h, 5), w, h, 2, 1), T1 = blur(dil(S, w, h, 5), w, h, 2, 1); for (let k = 0; k < N; k++) S[k] = Math.min(60, S[k] * clamp(T0[k] / (T1[k] + 1), 1, 2)); return S; }; const [p, m] = parts(V); return Object.assign({}, g, { V: both(one(p), one(m)) }); }
+    if (v > 0) { const one = (A, i) => { if (!A) return null; const r = 1 + 3 * v, n = Math.floor(r), f = r - n, a = blur(A, w, h, n, 2), b = f > 0.01 ? blur(A, w, h, n + 1, 2) : a, S = new Float32Array(N), t = Math.min(1, 4 * v); for (let k = 0; k < N; k++) S[k] = lerp(A[k], a[k] + (b[k] - a[k]) * f, t); let mem = tops.get(V); if (!mem) tops.set(V, mem = []); const T0 = mem[i] || (mem[i] = blur(dil(A, w, h, 5), w, h, 2, 1)), T1 = blur(dil(S, w, h, 5), w, h, 2, 1); for (let k = 0; k < N; k++) S[k] = Math.min(60, S[k] * clamp(T0[k] / (T1[k] + 1), 1, 2)); return S; }; const [p, m] = parts(V); return Object.assign({}, g, { V: both(one(p, 0), one(m, 1)) }); }
     const hi = dil(V, w, h, 3), lo = ero(V, w, h, 3), c = -v; for (let k = 0; k < N; k++) { const d = hi[k] - lo[k]; if (d < 1) { Q[k] = V[k]; continue; } let t = clamp((V[k] - lo[k]) / d, 0, 1); t = clamp((t - 0.5) * 2.6 + 0.5, 0, 1); t = t * t * (3 - 2 * t); Q[k] = lerp(V[k], lo[k] + d * t, c * Math.min(1, d / 12)); } return Object.assign({}, g, { V: Q });
   }
   function level(g, v) {      // faint parts come up to the height of the rest
