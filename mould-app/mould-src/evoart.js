@@ -253,17 +253,19 @@
     const m = side(-1), p = side(1); return Object.assign(g, { m, p, fair: Math.min(m.len, p.len) / aim });
   }
   const amount = (g, t, aim) => { const s = t < 0 ? g.m : g.p, L = Math.min(s.len, aim), at = Math.min(1, Math.abs(t)) * L; for (let i = 1; i < s.T.length; i++) if (at <= s.T[i][0] + 1e-9) { const a = s.T[i - 1], b = s.T[i]; return (t < 0 ? -1 : 1) * lerp(a[1], b[1], b[0] > a[0] ? (at - a[0]) / (b[0] - a[0]) : 1); } return (t < 0 ? -1 : 1) * s.T[s.T.length - 1][1]; };
-  function mirrorHome(st, J, rnd) {      // Mirror on a plain drawing starts from its best looking slices, on one it has already from another count
-    const old = mvs(st).find(m => m.k === 'sym'), ns = [2, 3, 4, 5, 6, 8].filter(n => !old || n !== old.n), pic0 = J.pic(st), i0 = inkOf(pic0); let best = null;
-    for (let i = 0; i < 9; i++) { const n = pick(ns, rnd), m = { k: 'sym', n, m: 1, a: int(-11, 12, rnd) * 15 }, d = pick([0, 0.2, 0.35, 0.5], rnd), b = m.a * RAD; let o = old ? setMv(st, L => L.map(q => q.k === 'sym' ? m : q)) : add(st, m); if (!old) o = setFx(o, { dx: rd((+st.fx.dx || 0) - d * Math.cos(b)), dy: rd((+st.fx.dy || 0) - d * Math.sin(b)) });
-      const p = J.pic(o); if (!p) continue; const ink = inkOf(p), s = (J.grace ? J.grace(p).score : 0.5) - 3 * Math.max(0, 0.75 * i0 - ink) / (i0 || 1) - 2 * Math.max(0, ink - Math.max(0.45, 1.3 * i0)); if (!best || s > best.s) best = { o, s }; }
-    return best && best.o;
+  function mirrorHome(st, J, rnd, still) {      // Mirror on a plain drawing starts from its best looking slices, on one it has already from another count
+    const old = mvs(st).find(m => m.k === 'sym'), ns = [2, 3, 4, 5, 5, 6, 6, 8].filter(n => !old || n !== old.n), pic0 = J.pic(st), i0 = inkOf(pic0); let best = null;
+    for (let i = 0; i < 9; i++) { const n = pick(ns, rnd), m = { k: 'sym', n, m: 1, a: int(-11, 12, rnd) * 15 }, d = still ? 0 : pick([0, 0.2, 0.35, 0.5], rnd), b = m.a * RAD; let o = old ? setMv(st, L => L.map(q => q.k === 'sym' ? m : q)) : add(st, m); if (!old) o = setFx(o, { dx: rd((+st.fx.dx || 0) - d * Math.cos(b)), dy: rd((+st.fx.dy || 0) - d * Math.sin(b)) });
+      const p = J.pic(o); if (!p) continue; const ink = inkOf(p), s = (J.grace ? J.grace(p).score : 0.5) - 3 * Math.max(0, 0.95 * i0 - ink) / (i0 || 1) - 2 * Math.max(0, ink - Math.max(0.45, 1.3 * i0)); if (!best || s > best.s) best = { o, s }; }
+    if (!best || still) return best && best.o; const hAt = live(best.o), F = frame(st.art); let all = 0, r = 1;      // a small one is opened up to fill the face
+    const N = []; for (let i = 20; i > 0; i--) { let c = 0; for (let a = 0; a < 72; a++) if (Math.abs(hAt(F.cx + i / 20 * F.R * Math.cos(a / 72 * 6.2832), F.cy + i / 20 * F.R * Math.sin(a / 72 * 6.2832))) > INK) c++; N.push(c * i); all += c * i; } let sum = 0; for (let i = 0; i < 20; i++) { sum += N[i]; if (sum > 0.06 * all) { r = (20 - i) / 20; break; } }
+    return r < 0.78 ? setFx(best.o, { zoom: rd(clamp(zoomOf(best.o) * Math.min(1.6, 0.86 / r), 0.55, 2.6)) }) : best.o;
   }
   function moods(st0, lock) { const st = start(st0), L = lock || []; return MOODS.filter(m => !m.g || !L.includes(m.g) && (m.k !== 'mirror' || hasMv(st, 'sym') || room4(st))); }
   // two smooth directions under a finger. ctx.mood: which pairs, ctx.recent: pairs not to offer again yet
   function glide(st0, ctx) {
     const J = ctx.judge, rnd = ctx.rnd || Math.random, f = clamp(+ctx.far || 0, 0, 1), aim = lerp(0.1, 0.72, f), lock = ctx.keep || [], taste = ctx.taste || {}, recent = ctx.recent || [], last = (recent[recent.length - 1] || '').split(' ').filter(k => k && k !== 'slice' && k !== 'width' && k !== 'share'), ok = moods(st0, lock).some(m => m.k === ctx.mood), mood = ok ? ctx.mood || '' : ''; let st = start(st0), home = null;
-    if (mood === 'mirror' && (!hasMv(st, 'sym') || ctx.other)) { home = mirrorHome(st, J, rnd); if (home) st = home; }
+    if (mood === 'mirror' && (!hasMv(st, 'sym') || ctx.other)) { home = mirrorHome(st, J, rnd, lock.has ? lock.has('zoom') : lock.includes('zoom')); if (home) st = home; }
     const G1 = {}; genes(st, rnd, (g, name, w, cap, set, key, k, need) => { if (!(lock.has ? lock.has(g) : lock.includes(g)) && mvs(st).length + need <= 4) G1[k] = { g, name, w: w * (taste[key] || 1), cap, set, key, k, need }; }, lock.has ? lock.has('zoom') : lock.includes('zoom'));
     let P0 = (PAIRS[mood] || []).slice(); if (!mood) { if (hasMv(st, 'sym')) P0 = PAIRS.sym.concat(P0.slice(0, 5)); if (st.fx.mix) P0 = PAIRS.mix.concat(P0.slice(0, 5)); }
     const good = q => q[0] && q[1] && mvs(st).length + q[0].need + q[1].need <= 4, list = L => L.map(n => ({ n, q: n.split(' ').map(k => G1[k]) })).filter(p => good(p.q)); let L = list(P0); if (!L.length) L = list([].concat(...Object.values(PAIRS))); if (!L.length) { const k = Object.values(G1); if (k.length) L = [{ n: k[0].k, q: [k[0], k[1]].filter(Boolean) }]; }
