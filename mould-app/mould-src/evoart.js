@@ -146,16 +146,16 @@
   }
   function fit(g, art, amp) {
     const B = ground0(art), { w, h } = g, N = w * h, { d, t: tol } = G.V5B.RELEASE, t = tol * 0.94, tc = tol * 0.84, r = Math.round(d / 2 / g.px - 0.3), a = Math.min(amp, B.amax || 1) / 60, v = Float32Array.from(g.V), Z = new Float32Array(N); let spots = 0, flat = false;      // flat: a last look without the rim, the way the drawing screen checks
-    for (let i = 0; i < 8; i++) { const base = k => flat ? 0 : B.base[k];
+    for (let i = 0; i < 9; i++) { const base = k => flat ? 0 : B.base[k];
       for (let k = 0; k < N; k++) Z[k] = base(k) + B.live[k] * a * (60 * B.gnd + Math.max(v[k], -60 * B.cut[k])); const O = dil(ero(Z, w, h, r, B.span), w, h, r, B.span), C = ero(dil(Z, w, h, r, B.span), w, h, r, B.span), hot = new Uint8Array(N); let n = 0;
       for (let k = 0; k < N; k++) if (B.chk[k]) { if (Z[k] - O[k] > t) { hot[k] = 1; n++; } else if (C[k] - Z[k] > t) { hot[k] = 2; n++; } }
       const big = n > 8 ? blobs(hot, w, h) : 0; if (!i || flat) spots = Math.max(spots, big); if (!big) { if (flat) break; flat = true; continue; }
       if (i < 4) {      // first the lines near a thin spot a little wider, all alike so none turns knobbly. Then those lines lower, evenly along their length
         const p = new Float32Array(N), m = new Float32Array(N), wide = i < 2 && !flat; let a1 = false, a2 = false; for (let k = 0; k < N; k++) { const o = v[k]; if (hot[k] === 1 && o > 0) { p[k] = wide ? 1 : clamp((Z[k] - O[k] - tc) / (B.live[k] * a * o + 0.01), 0, 0.8); a1 = true; } else if (hot[k] === 2 && o < 0) { m[k] = wide ? 1 : clamp((C[k] - Z[k] - tc) / (-B.live[k] * a * o + 0.01), 0, 0.8); a2 = true; } }
-        if (a1 || a2) { const [A, M] = parts(v); for (const [X, m0, s, any] of [[A, p, 1, a1], [M, m, -1, a2]]) { if (!X || !any) continue; const W = wide ? blur(dil(m0, w, h, 11, B.span), w, h, 5, 2) : blur(dil(m0, w, h, 8, B.span), w, h, 4, 2), X1 = wide ? dil(X, w, h, 1.2, B.span) : null; for (let k = 0; k < N; k++) { const f = W[k]; if (f > 0 && v[k] * s >= 0) v[k] = wide ? (X1[k] > X[k] ? s * lerp(X[k], X1[k], f) : v[k]) : v[k] * (1 - f); } } if (wide) continue; }
+        if (a1 || a2) { const [A, M] = parts(v); for (const [X, m0, any] of [[A, p, a1], [M, m, a2]]) { if (!X || !any) continue; const W = wide ? blur(dil(m0, w, h, 11, B.span), w, h, 5, 2) : blur(dil(m0, w, h, 8, B.span), w, h, 4, 2), X1 = wide ? dil(X, w, h, 1.2, B.span) : null; for (let k = 0; k < N; k++) { const f = W[k]; if (f > 0) X[k] = wide ? lerp(X[k], X1[k], f) : X[k] * (1 - f); } } both(A, M); v.set(A); if (wide) continue; }
         for (let k = 0; k < N; k++) Z[k] = base(k) + B.live[k] * a * (60 * B.gnd + Math.max(v[k], -60 * B.cut[k])); }
       const D = new Float32Array(N); for (let k = 0; k < N; k++) { const l = B.live[k]; if (l < 0.3) continue; const z = clamp(Z[k], C[k] - tc, O[k] + tc); if (z !== Z[k]) D[k] = (clamp((z - base(k)) / (l * a) - 60 * B.gnd, -60, 60) - v[k]) * up(0.3, 0.8, l); }      // what is left: cut to the limit, with soft edges at first
-      const E = i < 5 ? blur(D, w, h, 1, 1) : D; for (let k = 0; k < N; k++) if (E[k] || D[k]) v[k] += Math.abs(D[k]) > Math.abs(E[k]) ? D[k] : E[k];
+      const E = i < 5 ? blur(D, w, h, 2, 2) : i < 7 ? blur(D, w, h, 1, 1) : D, q = i < 5 ? 1.7 : i < 7 ? 1.3 : 1; for (let k = 0; k < N; k++) if (E[k]) v[k] += q * E[k];
     }
     const V = new Int8Array(N); for (let k = 0; k < N; k++) V[k] = Math.round(v[k]); return { V: spots ? V : g.V, spots };
   }
