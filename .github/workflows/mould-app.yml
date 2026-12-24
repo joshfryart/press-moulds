@@ -36,6 +36,7 @@ jobs:
           node mould-src/mixtest.mjs 0.1
           node mould-src/movestest.mjs
           node mould-src/evotest.mjs
+          node mould-src/evoarttest.mjs
           node mould-src/evoviewtest.mjs
           node mould-src/evomaptest.mjs
           node mould-src/depthtest.mjs 0.1

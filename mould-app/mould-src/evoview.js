@@ -123,7 +123,7 @@
     }
     // the press check wants the lines crisp and at one set scale, so it draws them once more on its own grid (about 1 ms)
     const again = opts.sharp === undefined ? () => field(st, Math.round(px * mm / PR.MM), { smp, sharp: 0 }) : null;
-    return { again, speck: !smp.surf && smp.kind !== 'drawing' && speck(smp.lines), w: px, h: px, px, mm, x0: X[0], y0: Y[0], mask: g.mask, art, H, rel, dr, geo: g, ink: ink / (g.area || 1), soft: !!smp.surf, amp, line, carved, band, ear: !!ear, style: carved ? 'carved' : 'raised',
+    return { again, drawing: smp.kind === 'drawing', speck: !smp.surf && smp.kind !== 'drawing' && speck(smp.lines), w: px, h: px, px, mm, x0: X[0], y0: Y[0], mask: g.mask, art, H, rel, dr, geo: g, ink: ink / (g.area || 1), soft: !!smp.surf, amp, line, carved, band, ear: !!ear, style: carved ? 'carved' : 'raised',
       warnings: smp.warnings || [], ms: { sample: t1 - t0, draw: now() - t1 } };
   }
   const now = () => (G.performance && G.performance.now ? G.performance.now() : Date.now());
@@ -272,6 +272,7 @@
   }
   function press(pic) {
     if (pic.pr) return pic.pr;
+    if (pic.drawing) return (pic.pr = { ok: true, score: 1, thin: 9, gap: 9, ink: pic.ink, why: '' });      // shading reads as thin lines here. A drawing gets its own check, and a fix, when it is kept
     const p = pic.again ? pic.again() : pic, o = judge(p, pic.ink); pic.again = null;
     return (pic.pr = o);
   }

@@ -514,8 +514,9 @@
   // ---------------------------------------------------------------- how big a step should look
   // judge.diff between parent and kid: lo..hi is fine, mid is the aim. Grows smoothly with far
   function target(far) { const f = clamp(+far || 0, 0, 1), mid = 0.07 + 0.46 * f + 0.17 * f * f; return { mid, lo: mid * 0.66, hi: f > 0.85 ? 1 : mid * 1.5 + 0.02 }; }
-  const keyOf = st => JSON.stringify([st.text, st.params, st.domain, st.layers, st.mix_zoom, st.rotate_deg, st.moves || [], st.line_mm, st.style, st.ear, st.baked ? st.baked.id || st.baked.lines.length : 0]);
-  function usable(st) { if (!st || (st.text || '').length > MAXT + 20) return false; if (!st.baked) try { C.parse(st.text); } catch (e) { return false; } return true; }
+  const ART = () => G.MouldEvoArt, isArt = st => !!(ART() && ART().drawn(st));
+  const keyOf = st => isArt(st) ? 'art' + ART().key(st) + (st.style || '') : JSON.stringify([st.text, st.params, st.domain, st.layers, st.mix_zoom, st.rotate_deg, st.moves || [], st.line_mm, st.style, st.ear, st.baked ? st.baked.id || st.baked.lines.length : 0]);
+  function usable(st) { if (!st || (st.text || '').length > MAXT + 20) return false; if (!st.baked && !isArt(st)) try { C.parse(st.text); } catch (e) { return false; } return true; }
 
   // ops with their random choices made -> {at(s) -> st, note(s), ops, tune}
   function build(st, picks) {
@@ -613,7 +614,7 @@
 
   // n kids, one at a time. onKid(i, kid); stops when alive() is false. Returns the kids made
   async function brood(st0, ctx0, n, onKid, alive) {
-    const ctx = norm(ctx0), st = st0, out = [], J = ctx.judge, tick = waiter(ctx), f = ctx.far; if (st.art) return out;
+    const ctx = norm(ctx0), st = st0, out = [], J = ctx.judge, tick = waiter(ctx), f = ctx.far; if (isArt(st)) return ART().brood(st, ctx, n, onKid, alive, { ways }); if (st.art) return out;
     const I = info(st), pic0 = J.pic(st), easy = ctx.easy !== false, pr0 = pic0 ? pressOf(J, pic0) : { ok: true, score: 1 }, band = target(f), seen = new Set([keyOf(st)]), used = {}; let total = 0;
     const roles = Array.from({ length: n }, () => 'new'), names = []; if (ctx.lean) ctx.hit = {}; else { if (ctx.last && ctx.last.from && ctx.last.to && n > 1) roles[1] = 'further'; if (ctx.liked && ctx.liked.length && f >= 0.35 && n > 2) roles[Math.min(n - 1, 4)] = 'toward'; }
     ctx.g0 = graceOf(J, pic0); const pretty = ctx.g0 ? ctx.g0.score : 0, want = ctx.g0 ? lerp(pretty - 0.03, clamp(pretty, 0.62, 0.8), up(0.1, 0.5, f)) : 0, odd = i => f > 0.7 && (i === 2 || i === 6);      // one or two of a wild set may be odd
@@ -668,7 +669,7 @@
 
   // ---------------------------------------------------------------- glide: two smooth directions under a finger
   function glide(st0, ctx0) {
-    const ctx = norm(ctx0), st = clone(st0), J = ctx.judge, I = info(st), rnd = ctx.rnd, aim = Math.min(0.75, target(ctx.far).mid * 2), genes = [], pic0 = J && !st.art ? J.pic(st) : null; ctx.g0 = graceOf(J, pic0); const ro = round(ctx), pet = petals(st, I.sp), taste = ctx.taste || {};
+    const ctx = norm(ctx0), st = clone(st0), J = ctx.judge, I = info(st), rnd = ctx.rnd, aim = Math.min(0.75, target(ctx.far).mid * 2), genes = [], pic0 = J ? J.pic(st) : null; ctx.g0 = graceOf(J, pic0); const ro = round(ctx), pet = petals(st, I.sp), taste = ctx.taste || {};
     // a number is named by what it does to the picture
     const numName = q => { if (pet && pet.n > 2 && pet.n < 25) { const p = petals(setKnobs(st, [[q, q.v * 1.25]])); if (p && Math.abs(p.wide - pet.wide) / 0.03 >= Math.abs(p.low - pet.low) / 0.06) return 'petal width'; return 'petal depth'; } return { parametric: 'loop size', explicit: 'wave shape' }[I.kind] || 'shape'; };
     const add = (g, name, w, amp, set, key) => { if (!has(ctx, g)) genes.push({ g, name, w: w * (taste[key || g + '.' + name] || 1), amp, set }); };
@@ -682,6 +683,7 @@
       add('zoom', 'turn', 0.35, 25, (o, u) => Object.assign({}, o, { rotate_deg: ((+st.rotate_deg || 0) + u + 540) % 360 - 180 }));
       add('line', 'line width', 0.02, 0.3, (o, u) => Object.assign({}, o, { line_mm: clamp((+st.line_mm || 0.8) + u, 0.6, 1.6) }));
     }
+    if (isArt(st)) ART().genes(st, rnd, add);
     const ax = [], tried = [], pics = o => { try { return J.pic(o); } catch (e) { return null; } }, d = o => { const p = pics(o); return p ? J.diff(pic0, p) : null; };
     // try some ways: each must keep changing over the whole drag, look different to each side, not jump, and stay pretty
     for (let t = 0; t < 16 && genes.length && tried.filter(g => g.cost < 0.25).length < 2 && (t < 7 || tried.length < 2); t++) {
@@ -708,7 +710,7 @@
   const baseOf = (keep, src) => { const o = Object.assign({}, keep); for (const k of BASE) if (src[k] !== undefined) o[k] = clone(src[k]); else delete o[k]; o.art = null; return o; };
   // ways to join a and b: {name, at(t) -> st, ops, lo, hi (the shares it suits)}
   function ways(a0, b0) {
-    const a = a0, b = b0, W = []; if (!a || !b || a.art || b.art) return W;
+    const a = a0, b = b0, W = []; if (!a || !b) return W; if (a.art || b.art) return ART() ? ART().ways(a, b, lerpMoves) : W;
     const sa = parseOf(a), sb = parseOf(b), one = !MIX.has(a) && !MIX.has(b), way = (name, at, ops, lo, hi, w) => W.push({ name, at, ops, lo: lo || 0, hi: hi === undefined ? 1 : hi, w: w || 1 });
     if (one && sa && sb) {
       if (sa.kind === sb.kind && skel(a.text) === skel(b.text)) {      // same formula, other numbers: slide between them
@@ -739,7 +741,7 @@
     if (mvs(a).length && JSON.stringify(mvs(a)) !== JSON.stringify(mvs(b))) way('B with A’s flow', t => Object.assign(baseOf(a, b), { rotate_deg: b.rotate_deg || 0 }), ['flow.twist'], 0.5, 1, 1.5);
     return W;
   }
-  const PLAIN = { 'B in the middle': 'other in the middle', 'A in the middle': 'this in the middle', 'half A, half B': 'top and bottom', 'half B, half A': 'side by side', 'A fades to B': 'fades to the other', 'B round the edge': 'other at the edge', 'A with B’s flow': 'its flow on this one', 'B with A’s flow': 'this flow on other' };
+  const PLAIN = { 'B low behind': 'other raised behind', 'B cut in behind': 'other cut in behind', 'A low behind': 'this raised behind', 'A cut in behind': 'this cut in behind', 'corner to corner': 'corner to corner', 'B in the middle': 'other in the middle', 'A in the middle': 'this in the middle', 'half A, half B': 'top and bottom', 'half B, half A': 'side by side', 'A fades to B': 'fades to the other', 'B round the edge': 'other at the edge', 'A with B’s flow': 'its flow on this one', 'B with A’s flow': 'this flow on other' };
   const MELT = { 'in between': 1, 'melted together': 1 }, INSIDE = { 'B in the middle': 'other', 'A in the middle': 'this' };
   // the second one of a kind says how it differs from the first
   function tellBlend(k, out) {
@@ -750,11 +752,11 @@
   const wrap = s => '(' + s + ')';
   // a kid that leans to a liked design: the ways to join, small share, only through parts that are not locked
   function towards(st, like, ctx, I) {
-    const f = ctx.far; if (!like || keyOf(like) === keyOf(st)) return []; let W = []; try { W = ways(st, like); } catch (e) {} const t0 = lerp(0.12, 0.65, f), rnd = ctx.rnd;
+    const f = ctx.far; if (!like || like.art || keyOf(like) === keyOf(st)) return []; let W = []; try { W = ways(st, like); } catch (e) {} const t0 = lerp(0.12, 0.65, f), rnd = ctx.rnd;
     return W.filter(w => w.lo <= t0 && w.hi >= Math.min(t0, 0.5)).map(w => [w, rnd() ** (1 / w.w)]).sort((p, q) => q[1] - p[1]).slice(0, 4)
       .map(([w]) => ({ ops: w.ops, tune: w.hi - w.lo > 0.4, at: s => clone(w.at(clamp(t0 * s, 0.03, 0.9))), note: () => ({ 'B in the middle': 'liked in the middle', 'A in the middle': 'inside a liked one', 'half A, half B': 'half a liked one', 'half B, half A': 'half a liked one', 'A with B’s flow': 'a liked flow' })[w.name] || 'like a liked one', why: () => long(w.name) + ', other = a liked one' }));
   }
-  // n blends, from nearest a to nearest b. Nothing for a pen drawing: it has no lines or formula to join
+  // n blends, from nearest a to nearest b. Pen drawings join as pictures, see evoart.js
   async function blend(a, b, ctx0, n, onKid, alive) {
     const ctx = norm(ctx0), J = ctx.judge, tick = waiter(ctx), W = ways(a, b), out = [], pa = J.pic(a), pb = J.pic(b), used = {}, easy = ctx.easy !== false; let total = 0;
     const p0 = easy ? Math.min(pa ? pressOf(J, pa).score : 1, pb ? pressOf(J, pb).score : 1) : 0;
@@ -799,11 +801,11 @@
   // a name for a saved shape: a word of its own and what it is, like Ember flower. The same shape always gets the same first try
   const WORDS = 'Amber Anise Ash Aspen Autumn Basil Bay Birch Bramble Breeze Briar Brook Cedar Cinder Clay Cloud Clove Cobalt Comet Copper Coral Cove Crimson Dawn Delta Dew Drift Dusk Echo Elm Ember Fable Fawn Feather Fern Finch Fjord Flint Frost Garnet Ginger Glade Golden Grove Harbour Harvest Hazel Heather Heron Hollow Honey Indigo Iris Island Ivory Ivy Jade Jasper Juniper Kelp Lagoon Lantern Lark Laurel Lilac Linen Lunar Maple Marigold Marsh Meadow Mellow Mint Misty Moss Myrtle Nectar North Nova Oak Ochre Olive Onyx Opal Orchard Otter Pebble Pepper Petrel Pine Plum Poppy Prairie Quartz Quiet Rain Raven Reed River Robin Rowan Ruby Rustic Saffron Sage Sandy Scarlet Shadow Silver Sky Slate Solar Sparrow Spruce Storm Summer Sunny Tawny Teal Thistle Thyme Tidal Topaz Umber Velvet Violet Walnut Wild Willow Winter Wren'.split(' ');
   function nameFor(st, taken, fam) {
-    const I = info(st), p = I.kind === 'polar' ? petals(st) : null, noun = (fam && fam !== 'Start' ? fam.toLowerCase() : '') || { polar: p && p.n > 2 && p.n < 25 ? 'flower' : 'loop', parametric: 'knot', explicit: 'wave', surface: 'hills', scalar: 'hills', baked: 'mix' }[I.kind] || (I.order > 2 ? 'rosette' : 'pattern');
+    const I = info(st), p = I.kind === 'polar' ? petals(st) : null, noun = I.kind === 'art' ? 'drawing' : (fam && fam !== 'Start' ? fam.toLowerCase() : '') || { polar: p && p.n > 2 && p.n < 25 ? 'flower' : 'loop', parametric: 'knot', explicit: 'wave', surface: 'hills', scalar: 'hills', baked: 'mix' }[I.kind] || (I.order > 2 ? 'rosette' : 'pattern');
     let h = 7; for (const c of keyOf(st)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
     for (let i = 0; i < WORDS.length; i++) { const n = WORDS[(h + i) % WORDS.length] + ' ' + noun; if (!taken.has(n.toLowerCase())) return n; }
     return WORDS[h % WORDS.length] + ' ' + noun;
   }
 
-  G.MouldEvolve = { morph, nameFor, numName, numbers, nudge, GROUPS, LEANS, leans, gauge, target, kid, brood, learn, glide, blend, parts, OPS: Object.keys(OPS), info, keyOf, addMove, setKnob };
+  G.MouldEvolve = { artMap: (st, seed, o) => ART().map(st, seed, o, lerpMoves), morph, nameFor, numName, numbers, nudge, GROUPS, LEANS, leans, gauge, target, kid, brood, learn, glide, blend, parts, OPS: Object.keys(OPS), info, keyOf, addMove, setKnob };
 })(typeof window !== 'undefined' ? window : globalThis);

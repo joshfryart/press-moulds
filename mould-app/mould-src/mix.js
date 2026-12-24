@@ -216,7 +216,7 @@
   function sample(st, n, opts) {
     const grid = opts && opts.grid ? Math.max(24, Math.round(opts.grid)) : undefined, mv = moved(st), E = mv && has(st) ? G.MouldMoves.reach(st.moves) : 1;
     const mz = clamp((+st.mix_zoom || 100) / 100, 0.1, 4), rot = +st.rotate_deg || 0;
-    if (drawn(st)) return G.MouldPenCore.sample(st.art);
+    if (drawn(st)) return st.fx && G.MouldEvoArt ? G.MouldEvoArt.sample(st) : G.MouldPenCore.sample(st.art);
     if (mv && !has(st)) return solo(st, n, grid, rot);
     if (baked(st) && !has(st)) {
       const B = bakedLines(st.baked), L = rot ? cut(place(B, 1, rot, 0, 0), inFrame) : B, dep = depthsOf(L);

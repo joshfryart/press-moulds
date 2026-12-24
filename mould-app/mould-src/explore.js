@@ -1,13 +1,14 @@
 // Evolve screen: a place to wander through shapes. Grow (tap the best of 8), Glide (drag, the shape flows under the finger),
 // Blend (cross two designs). Every step stays on a trail you can go back to and branch from; hearts keep the good ones.
+// A drawing works the same way: evoart.js bends the picture itself, and it becomes a plain drawing again when you keep it.
 // The engine is evolve.js, the clay pictures and the easy-to-press check are evoview.js, the design itself lives in ui.js.
 (function () {
 'use strict';
-const EVO = window.MouldEvolve, VIEW = window.MouldEvoView, MAP = window.MouldEvoMap, MOVES = window.MouldMoves, MIX = window.MouldMix, RND = window.MouldRandom, C = window.MouldCore;
+const EVO = window.MouldEvolve, VIEW = window.MouldEvoView, MAP = window.MouldEvoMap, ART = window.MouldEvoArt, MOVES = window.MouldMoves, MIX = window.MouldMix, RND = window.MouldRandom, C = window.MouldCore;
 const UI = () => window.MouldUI, KEY = 'mould.evo', KEYH = 'mould.evo.hearts', MAXN = 150, MAXB = 700000;
 const FIELDS = ['text', 'params', 'domain', 'layers', 'mix_zoom', 'rotate_deg', 'moves', 'baked', 'depth1', 'style', 'line_mm', 'amp_mm', 'fill_pct', 'mirror', 'off_x', 'off_y', 'top', 'ptype', 'ear'];
 const copy = o => JSON.parse(JSON.stringify(o));
-const take = st => { const o = {}; for (const k of FIELDS) if (st[k] !== undefined) o[k] = copy(st[k]); if (o.baked) delete o.baked.undo; if (!o.moves) o.moves = []; o.art = null; return o; };
+const take = st => { const o = {}; for (const k of FIELDS) if (st[k] !== undefined) o[k] = copy(st[k]); if (o.baked) delete o.baked.undo; if (!o.moves) o.moves = []; o.art = st.art || null; o.fx = st.art ? copy(st.fx || {}) : null; return o; };
 const h = (tag, at, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(at || {})) { if (v == null || v === false) continue; if (k.startsWith('on')) e[k] = v; else e.setAttribute(k, v === true ? '' : v); } for (const c of kids.flat()) if (c != null && c !== false) e.append(c); return e; };
 const icon = n => { const s = document.createElement('span'); s.className = 'xi'; s.innerHTML = `<svg class="ic"><use href="#i-${n}"/></svg>`; return s; };
 const wait = () => new Promise(r => setTimeout(r, 0));
@@ -17,11 +18,13 @@ let D = { nodes: {}, cur: null, liked: [], far: 35, keep: [], easy: true, steer:
 try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && s.nodes) { D = Object.assign(D, s); unpack(s.blobs || {}, Object.values(D.nodes)); } } catch (e) {}
 try { const s = JSON.parse(localStorage.getItem(KEYH) || 'null'); if (s && s.liked) { D.liked = s.liked; unpack(s.blobs || {}, D.liked); } } catch (e) {}
 if (!D.nodes[D.cur]) D.cur = null;
-function unpack(blobs, list) { for (const o of list) if (o.st) { if (typeof o.st.baked === 'string') o.st.baked = blobs[o.st.baked] || null; if (Array.isArray(o.st.layers)) o.st.layers = o.st.layers.map(l => l && typeof l.lines === 'string' ? (blobs[l.lines] ? Object.assign({}, l, { lines: blobs[l.lines] }) : null) : l).filter(Boolean); } delete D.blobs; }
+function artIn(st) { const m = (st.fx || {}).mix; return m ? [st, m.a, m.b] : [st]; }      // everywhere a state may hold a drawing
+function unpack(blobs, list) { for (const o of list) if (o.st) { for (const q of artIn(o.st)) if (typeof q.art === 'string') q.art = blobs[q.art] || null; if (typeof o.st.baked === 'string') o.st.baked = blobs[o.st.baked] || null; if (Array.isArray(o.st.layers)) o.st.layers = o.st.layers.map(l => l && typeof l.lines === 'string' ? (blobs[l.lines] ? Object.assign({}, l, { lines: blobs[l.lines] }) : null) : l).filter(Boolean); } delete D.blobs; }
 const blobId = L => { let a = 0, b = 0; for (const l of L) for (const q of l) { a = (a * 31 + Math.round(q[0] * 1e5)) % 1e9; b = (b * 37 + Math.round(q[1] * 1e5)) % 1e9; } return 'l' + L.length + '_' + a + '_' + b; };
 let saveT = 0, warned = false;
 function lift(list, blobs) {      // big fixed line sets (baked, traced) are stored once
   return list.map(o => {
+    if (o.st.art) { const put = q => { if (!q.art) return q; const id = ART.artId(q.art); blobs[id] = q.art; return Object.assign({}, q, { art: id }); }, m = (o.st.fx || {}).mix, st = put(o.st); if (m) st.fx = Object.assign({}, st.fx, { mix: Object.assign({}, m, { a: put(m.a), b: put(m.b) }) }); return Object.assign({}, o, { st }); }
     const b = o.st.baked, ly = o.st.layers || [], big = l => l && Array.isArray(l.lines) && l.lines.length && Array.isArray(l.lines[0]); if (!b && !ly.some(big)) return o; const st = Object.assign({}, o.st);
     if (b) { st.baked = b.id || 'b' + b.lines.length; blobs[st.baked] = b; } if (ly.some(big)) st.layers = ly.map(l => { if (!big(l)) return l; const id = blobId(l.lines); blobs[id] = l.lines; return Object.assign({}, l, { lines: id }); });
     return Object.assign({}, o, { st });
@@ -79,9 +82,9 @@ const FARSAY = { Tiny: 'polish the same shape', Small: 'close relatives', Medium
 let R = null, el = {}, run = 0, kids = [], mate = null, glide = null;
 function open() {
   const st = UI().state();
-  if (st.art) { UI().toast('Drawings can\'t evolve yet. Start from a formula, a mix or a photo trace'); return; }
-  if (!st.baked) try { C.parse(st.text); } catch (e) { UI().toast('Fix the formula first'); return; }
-  const now = take(st), same = Object.values(D.nodes).find(n => keyOf(n.st) === keyOf(now));
+  if (ART.portrait(st)) { UI().toast('Portraits can\'t evolve, faces would bend. Drawings, formulas and traces can'); return; }
+  if (!st.baked && !st.art) try { C.parse(st.text); } catch (e) { UI().toast('Fix the formula first'); return; }
+  const now = take(ART.start(st)), same = Object.values(D.nodes).find(n => keyOf(n.st) === keyOf(now));
   if (D.src === keyOf(now) && cur()) {} else if (same) D.cur = same.id; else addNode(now, 'start', null);      // left without Use: carry on where you were
   D.src = keyOf(now); store();
   build(); setMode(D.mode === 'blend' || !el ? 'grow' : D.mode);
@@ -144,12 +147,16 @@ function heart(st, note) {
 // ---------- save to Moulds from here: named by itself, in the Evolve group. Tap again to take it back out
 const LIB = () => window.MouldLib, GROUP = 'Evolve', kept = new WeakMap(); let fresh1 = false, news = [];
 function inMoulds(st) {
-  const k = keyOf(st); return LIB().db().moulds.find(m => { if (!m.evo || !m.state) return false; let q = kept.get(m); if (!q || q.at !== m.updated) kept.set(m, q = { at: m.updated, k: keyOf(m.state) }); return q.k === k; });
+  if (st.art) { const id = ART.bakeId(st, true); return LIB().db().moulds.find(m => m.evo && m.state && m.state.art && m.state.art.id === id); }
+  const k = keyOf(st); return LIB().db().moulds.find(m => { if (!m.evo || !m.state || m.state.art) return false; let q = kept.get(m); if (!q || q.at !== m.updated) kept.set(m, q = { at: m.updated, k: keyOf(m.state) }); return q.k === k; });
 }
-function saveIt(st, fam) {
+const plain = st => { if (!st.art) return st; const o = ART.bake(st, true); delete o.mended; return o; };      // a changed drawing as a drawing of its own, thin spots fixed
+let busy = false;
+async function saveIt(st, fam) {
+  while (busy) await wait(); if (st.art && !inMoulds(st)) { busy = true; UI().toast('Fixing thin spots…'); await wait(); await wait(); busy = false; }
   if (!judge.pic(st)) { UI().toast('Nothing to save here yet'); return; } const m = inMoulds(st);
   if (m) UI().toast(LIB().dropNew(m) ? 'Took ' + m.name + ' out of Moulds' : m.name + ' is already in Moulds');
-  else { const n = LIB().keepNew(take(st), EVO.nameFor(st, new Set(LIB().db().moulds.map(q => q.name.toLowerCase())), fam), GROUP); if (n) UI().toast('Saved ' + n.name + ' to Moulds, Evolve group'); }
+  else { const n = LIB().keepNew(plain(take(st)), EVO.nameFor(st, new Set(LIB().db().moulds.map(q => q.name.toLowerCase())), fam), GROUP); if (n) UI().toast('Saved ' + n.name + ' to Moulds, Evolve group'); }
   if (m) news = news.filter(id => id !== m.id); else { const n = inMoulds(st); if (n) news.push(n.id); }
   fresh1 = true; marks(); savedBar();
 }
@@ -167,7 +174,7 @@ function saveBtn(cls, get, fam, words) {      // a corner button, or a chip with
 const famNow = () => mp && mp.sel ? mp.sel.name : '';
 function leanUI() {      // which way the next 8 go: any way, or all a little calmer, bolder...
   if (D.mode !== 'grow' || !EVO.LEANS) { el.lean.replaceChildren(); return; } const x = el.lean.scrollLeft;
-  el.lean.replaceChildren(...[{ k: '', name: 'Any way' }].concat(EVO.LEANS).map(q => h('button', { class: 'chip' + ((D.lean || '') === q.k ? ' on' : ''), 'data-lean': q.k, 'aria-pressed': (D.lean || '') === q.k, onclick: () => { D.lean = q.k === D.lean ? '' : q.k; store(); leanUI(); grow(); } }, q.name))); el.lean.scrollLeft = x;
+  el.lean.replaceChildren(...[{ k: '', name: 'Any way' }].concat(EVO.LEANS.filter(q => !cur().st.art || ART.LEANS.includes(q.k))).map(q => h('button', { class: 'chip' + ((D.lean || '') === q.k ? ' on' : ''), 'data-lean': q.k, 'aria-pressed': (D.lean || '') === q.k, onclick: () => { D.lean = q.k === D.lean ? '' : q.k; store(); leanUI(); grow(); } }, q.name))); el.lean.scrollLeft = x;
 }
 function farUI() {
   const glideM = D.mode !== 'grow', TT = { grow: 'How far to go', glide: 'How much a drag changes', map: 'How fast shapes change' }[D.mode];
@@ -239,7 +246,7 @@ async function grow(fresh) {
 async function starts(onKid, alive) {      // 8 fresh designs that have nothing to do with this one
   const pics = [], n = {}; let i = 0;
   for (let k = 0; i < 8 && k < 90 && alive(); k++) {
-    await wait(); let r; try { r = RND.randomFormula(); const sp = C.parse(r.text), st = Object.assign(take(cur().st), { text: r.text, params: r.params || {}, domain: r.domain ? { [sp.kind]: r.domain } : {}, layers: [], moves: [], baked: null, mix_zoom: 100, rotate_deg: 0 });
+    await wait(); let r; try { r = RND.randomFormula(); const sp = C.parse(r.text), st = Object.assign(take(cur().st), { text: r.text, params: r.params || {}, domain: r.domain ? { [sp.kind]: r.domain } : {}, layers: [], moves: [], baked: null, art: null, fx: null, mix_zoom: 100, rotate_deg: 0 });
       const p = judge.pic(st); if (!p || (D.easy && k < 70 && !judge.press(p).ok) || (k < 50 && VIEW.grace(p).score < 0.55) || pics.some(q => judge.diff(p, q) < 0.35) || (k < 70 && (n[sp.kind] || 0) >= (sp.kind === 'implicit' ? 3 : /surf|scal/.test(sp.kind) ? 1 : 2))) continue; n[sp.kind] = (n[sp.kind] || 0) + 1;
       pics.push(p); onKid(i++, { st, note: { polar: 'a flower line', implicit: 'an all-over pattern', parametric: 'a looping line', explicit: 'one line', surface: 'soft hills', scalar: 'soft hills' }[sp.kind] || 'new start', ops: [], how: 'new' }); } catch (e) {}
   }
@@ -310,7 +317,7 @@ function mapUI() {      // the map you last had on this branch stays, with your 
   if (!m || D.newMap) { m = { key: 'm' + (++D.n).toString(36), root: c.id, seed: Math.floor(Math.random() * 1e6), step: D.far / 100, x: 0, y: 0, z: 80 }; D.maps.push(m); if (D.maps.length > 8) D.maps.shift(); D.newMap = false; }
   if (c.map === m.key && c.at && !(Math.abs(m.x - c.at[0]) < 3 && Math.abs(m.y - c.at[1]) < 3)) { m.x = c.at[0]; m.y = c.at[1]; } store();
   const cv = h('canvas', { class: 'xmapcv', id: 'xMapCv' }); el.stage.replaceChildren(h('div', { class: 'xmapw' }, cv));
-  mp = { m, cv, map: MAP.make(D.nodes[m.root].st, m.seed, { step: 0.3 + 0.7 * m.step }), cells: new Map(), sel: null, dirty: true, vx: 0, vy: 0, far: 0 }; mapActs();
+  mp = { m, cv, map: (D.nodes[m.root].st.art ? EVO.artMap : MAP.make)(D.nodes[m.root].st, m.seed, { step: 0.3 + 0.7 * m.step }), cells: new Map(), sel: null, dirty: true, vx: 0, vy: 0, far: 0 }; mapActs();
   if (c.map === m.key && c.at) mp.ring = c.at; info('Drag to wander. Tap a shape to stop there.');
   const pts = new Map(); let mv = 0, t0 = 0, last = 0, pinch = 0, hold = 0;
   cv.onpointerdown = e => { try { cv.setPointerCapture(e.pointerId); } catch (er) {} pts.set(e.pointerId, [e.clientX, e.clientY]); mp.vx = mp.vy = 0; if (pts.size === 1) { mv = 0; t0 = performance.now(); clearTimeout(hold); hold = setTimeout(() => { if (mv < 8 && pts.size === 1 && mp) { mv = 99; const q = cellAt(e); selCell(q); peek(mp.sel.st, mp.sel.name, () => { mapKeep(); setMode('grow'); }); } }, 450); } else { pinch = span(pts); mv = 99; } };
@@ -358,7 +365,7 @@ function mapLoop() {
 }
 function landSheet() {
   sheet('Go to a land', b => { b.append(h('p', { class: 'hint' }, 'Each land is one family of shapes. Tap one and the map flies there.')); const row = h('div', { class: 'xlands' }); b.append(row);
-    row.className = 'xpick'; const me = mp, L = [...new Set(MAP.KINDS)].map(n => [n, me.map.find(n)]).filter(q => q[1]).sort((a, b) => a[0] < b[0] ? -1 : 1);
+    row.className = 'xpick'; const me = mp, L = [...new Set(me.map.KINDS || MAP.KINDS)].map(n => [n, me.map.find(n)]).filter(q => q[1]).sort((a, b) => a[0] < b[0] ? -1 : 1);
     for (const [n, f] of L) { const cv = h('canvas', {}); row.append(h('button', { onclick: () => { shut(); fly(f.x, f.y, true); } }, cv, h('small', {}, n))); let c = null; Object.defineProperty(cv, '_st', { configurable: true, get: () => (c = c || me.map.fix(Math.round(f.x), Math.round(f.y), judge).st), set() {} }); lazyIn(cv, null, 130); } });
 }
 
@@ -407,6 +414,11 @@ function tuneList() {
   else out.push(h('p', { class: 'hint' }, 'Four moves is the most. Take one off to add another.'));
   out.push(h('h3', {}, 'Whole shape'));
   const kind = I.sp && I.sp.kind, setK = key => x => Object.assign({}, tn.st, { [key]: x });
+  if (st.art) {
+    const f = st.fx || {}, fx = key => x => ART.setFx(tn.st, { [key]: x }); out.push(sl('Size', ART.zoomOf(st), 0.5, 2.8, 0.01, fx('zoom'), pct), sl('Turn', +st.rotate_deg || 0, -180, 180, 1, setK('rotate_deg'), deg), sl('Thickness', ART.thickOf(st), -0.24, 0.72, 0.08, fx('thick'), v => (v > 0 ? '+' : '') + (Math.round(v * 100) / 100) + ' mm'),
+      sl('Slide across', f.dx || 0, -0.8, 0.8, 0.01, fx('dx'), pct), sl('Slide up', f.dy || 0, -0.8, 0.8, 0.01, fx('dy'), pct)); if (f.mix && f.mix.k !== 'cut') out.push(sl('How much of the other', f.mix.t, 0.02, 0.98, 0.02, x => ART.setFx(tn.st, { mix: Object.assign({}, tn.st.fx.mix, { t: x }) }), pct));
+    out.push(tog('Pressed in', 'swap what is raised and what is cut', !!f.flip, v => { tuneSet(ART.setFx(tn.st, { flip: v ? 1 : 0 }), true); }, 'xFlip')); L.replaceChildren(...out); L.scrollTop = top; return;
+  }
   if (I.sp && (kind === 'implicit' || kind === 'surface')) { const d0 = copy(C.domainOf ? C.domainOf(I.sp, (st.domain || {})[kind]) : Object.assign({}, I.sp.domain || {}, (st.domain || {})[kind] || {})); if (d0.x && d0.y) out.push(sl('Zoom', 100, 40, 250, 1, x => { const z = 100 / x, q = r => { const m = (+r[0] + +r[1]) / 2, w = (+r[1] - +r[0]) / 2 * z; return [m - w, m + w]; }; return Object.assign({}, tn.st, { domain: Object.assign({}, tn.st.domain, { [kind]: Object.assign({}, d0, { x: q(d0.x), y: q(d0.y) }) }) }); }, v => Math.round(v) + '%')); }
   if (st.fill_pct) out.push(sl('Size', +st.fill_pct, 50, 130, 1, setK('fill_pct'), v => Math.round(v) + '%'));
   out.push(sl('Turn', +st.rotate_deg || 0, -180, 180, 1, setK('rotate_deg'), deg), sl('Line width', +st.line_mm || 0.8, 0.5, 1.6, 0.05, setK('line_mm'), v => (Math.round(v * 100) / 100) + ' mm'));
@@ -448,10 +460,10 @@ async function blendGo(way) {      // 1: new mixes (or the next set after going 
 }
 const mine = (st, me) => { const o = Object.assign({}, st); for (const k of ['ptype', 'ear', 'top', 'amp_mm', 'fill_pct', 'off_x', 'off_y', 'mirror', 'style']) if (me[k] !== undefined) o[k] = me[k]; return o; };      // a partner lends its picture, never its kind of piece
 function mateSheet() {
-  const L = [], c = cur(); D.liked.forEach(l => L.push(['Hearts', l.st, l.note || 'heart']));
-  Object.values(D.nodes).filter(n => n.id !== D.cur).sort((a, b) => b.t - a.t).slice(0, 12).forEach(n => L.push(['From the trail', n.st, n.note || 'step']));
+  const L = [], c = cur(), okArt = st => !st.art || (ART.fits(st.art, c.st) && !ART.portrait(st)); D.liked.filter(l => okArt(l.st)).forEach(l => L.push(['Hearts', l.st, l.note || 'heart']));
+  Object.values(D.nodes).filter(n => n.id !== D.cur && okArt(n.st)).sort((a, b) => b.t - a.t).slice(0, 12).forEach(n => L.push(['From the trail', n.st, n.note || 'step']));
   const db = window.MouldLib && window.MouldLib.db();
-  if (db) for (const m of db.moulds) { const st = Object.assign({}, UI().DEF || {}, m.state || {}, { text: m.text || (m.state || {}).text }); if (!st.text && !st.baked || st.art) continue; if (!st.baked) try { C.parse(st.text); } catch (e) { continue; } for (const k of ['top', 'ptype', 'ear']) st[k] = c.st[k]; L.push(['Your moulds', take(st), m.name]); }
+  if (db) for (const m of db.moulds) { const st = Object.assign({}, UI().DEF || {}, m.state || {}, { text: m.text || (m.state || {}).text }); if (!st.text && !st.baked && !st.art || !okArt(st)) continue; if (!st.baked && !st.art) try { C.parse(st.text); } catch (e) { continue; } for (const k of ['top', 'ptype', 'ear']) st[k] = c.st[k]; L.push(['Your moulds', take(ART.start(st)), m.name]); }
   sheet('Blend with', b => {
     b.append(h('button', { class: 'big alt', id: 'xSurprise', onclick: async () => { shut(); info('Finding a surprise…'); await starts1(); } }, icon('dice'), 'Surprise me'));
     let grp = '', grid; for (const [g, st, name] of L) { if (g !== grp) { grp = g; b.append(h('h3', {}, g)); b.append(grid = h('div', { class: 'xpick' })); }
@@ -490,7 +502,7 @@ function keepSheet() {
   sheet('Lock parts of the shape', b => {
     b.append(h('p', { class: 'hint' }, 'What you turn on stays as it is. Everything else may change.'));
     const ear = cur().st.ptype === 'ear6';
-    for (const g of EVO.GROUPS) if (g.k !== 'outline' || ear) b.append(tog(g.name, g.hint, D.keep.includes(g.k), v => { D.keep = D.keep.filter(k => k !== g.k); if (v) D.keep.push(g.k); }, 'xk-' + g.k));
+    for (const g of EVO.GROUPS) if (cur().st.art ? ART.GROUPS.includes(g.k) : g.k !== 'outline' || ear) b.append(tog(g.name, g.hint, D.keep.includes(g.k), v => { D.keep = D.keep.filter(k => k !== g.k); if (v) D.keep.push(g.k); }, 'xk-' + g.k));
     b.append(h('h3', {}, 'New shapes'), tog('Easy to press', 'skip thin lines and tight gaps', D.easy, v => { D.easy = v; }, 'xEasy'), tog('Follow my taste', 'lean toward what you pick and heart', D.steer, v => { D.steer = v; }, 'xSteer'));
     if (D.taste) b.append(h('button', { class: 'chip', onclick: e => { D.taste = null; store(); e.target.remove(); UI().toast('Starting fresh on your taste'); } }, 'Forget my taste'));
   });
@@ -511,7 +523,11 @@ function treeSheet() {           // every step as a tree: down = later, side = a
     b.append(h('button', { class: 'chip', id: 'xClear', onclick: e => { const b = e.currentTarget; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Tap again to clear it all'; return; } const st = cur().st; D.nodes = {}; addNode(st, 'start', null); shut(); setMode(D.mode); UI().toast('Trail cleared. Hearts stay'); } }, 'Clear the trail'));
   });
 }
-function use() { settle(); const st = cur().st; D.src = keyOf(st); close(); UI().useDesign(copy(st)); UI().toast('This is your design now. Save it on Finish. Undo brings the old one back'); }
+async function use() {
+  settle(); const st = cur().st;
+  if (st.art) { if (busy) return; busy = true; info('Fixing thin spots…'); await wait(); await wait(); try { const o = ART.bake(st, true); if (R) close(); UI().useArt(o.art, { amp: o.amp_mm }); D.src = keyOf(take(ART.start(UI().state()))); storeNow(); UI().toast((o.mended ? 'Thin spots fixed. ' : '') + 'This is your design now. Undo brings the old one back'); } finally { busy = false; } return; }
+  D.src = keyOf(st); close(); UI().useDesign(copy(st)); UI().toast('This is your design now. Save it on Finish. Undo brings the old one back');
+}
 
 const go1 = document.querySelector('#fromEvolve'); if (go1) go1.onclick = open;
 window.MouldExplore = { open, close, back: () => { if (!R) return false; if (SH) done(); else close(); return true; }, data: () => D, peekState: () => cur() && cur().st };
