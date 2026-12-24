@@ -220,7 +220,7 @@
   function rng(...a) { let h = 2166136261; for (const v of a) { h ^= v | 0; h = Math.imul(h, 16777619); h ^= h >>> 13; h = Math.imul(h, 1540483477); } h ^= h >>> 15; return (h >>> 0) / 4294967296; }
   function noise(seed, x, y) { const i = Math.floor(x), j = Math.floor(y), s = v => v * v * (3 - 2 * v), u = s(x - i), v = s(y - j), g = (a, b) => rng(seed, i + a, j + b) * 2 - 1; return clamp(1.5 * lerp(lerp(g(0, 0), g(1, 0), u), lerp(g(0, 1), g(1, 1), u), v), -1, 1); }
   function mapOf(st0, seed, opts, lerpMoves) {
-    const st = start(st0), S = lerp(11, 5.5, clamp(((opts || {}).step || 0.6), 0, 1)), lands = new Map(), made = new Map(), free = 4 - mvs(st).length;
+    const st = start(st0), S = lerp(10, 4.6, clamp(((opts || {}).step || 0.6), 0, 1)), lands = new Map(), made = new Map(), free = 4 - mvs(st).length;
     function land(a, b) { const k = a + ',' + b; let L = lands.get(k); if (L) return L; if (!a && !b) L = { home: true, name: 'Start', x: 0, y: 0, n: 0 }; else { const o = Math.floor(rng(seed, 9) * LANDS.length), i = ((a * 5 + b * 7 + o + (rng(seed, a, b, 1) < 0.3 ? 1 : 0)) % LANDS.length + LANDS.length) % LANDS.length; L = { f: LANDS[i], name: LANDS[i][0], n: Math.floor(rng(seed, a, b, 2) * 60), x: a * S + (rng(seed, a, b, 3) - 0.5) * S * 0.5, y: b * S + (rng(seed, a, b, 4) - 0.5) * S * 0.5 }; } lands.set(k, L); return L; }
     function look(L, i, j, cut) {      // the drawing as this land wears it
       if (L.home) { const d = Math.hypot(i, j) / S; return d < 0.01 ? st : Object.assign({}, st, { rotate_deg: rd(wrap((+st.rotate_deg || 0) + noise(seed + 1, i / 5, j / 5) * 30 * Math.min(1, d * 1.5)), 1), fx: Object.assign({}, st.fx, { zoom: rd(zoomOf(st) * Math.exp(noise(seed + 2, i / 5, j / 5) * 0.18)) }) }); }
@@ -229,7 +229,7 @@
       if (L.f[2]) { const x = L.f[2](v, w, L, st); if (x.mix) o = Object.assign({}, mixed(st, x.mix.a, x.mix.b, x.mix.k, x.mix.t), { moves: MV().clean(L.f[1](v, w, L)) }); else { const e = {}; for (const k of Object.keys(x)) e[k] = k === 'zoom' ? rd(clamp(zoomOf(st) * x.zoom, 0.5, 3)) : k === 'flip' ? (st.fx.flip ? 0 : 1) : rd(x[k]); o = setFx(o, e); } }
       return o;
     }
-    function where(i, j) { const a = Math.round(i / S), b = Math.round(j / S); let p = null, q = null, dp = 1e9, dq = 1e9; for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) { const L = land(a + x, b + y), d = Math.hypot(i - L.x, j - L.y); if (d < dp) { q = p; dq = dp; p = L; dp = d; } else if (d < dq) { q = L; dq = d; } } return { p, q, t: 0.5 * (1 - up(0, 1.6, dq - dp)) }; }
+    function where(i, j) { const a = Math.round(i / S), b = Math.round(j / S); let p = null, q = null, dp = 1e9, dq = 1e9; for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) { const L = land(a + x, b + y), d = Math.hypot(i - L.x, j - L.y) * (L.home ? 1.8 : 1); if (d < dp) { q = p; dq = dp; p = L; dp = d; } else if (d < dq) { q = L; dq = d; } } return { p, q, t: 0.5 * (1 - up(0, 1.6, dq - dp)) }; }
     function at(i, j) { i = Math.round(+i || 0); j = Math.round(+j || 0); const k = i + ',' + j; let c = made.get(k); if (c) return c; const { p, q, t } = where(i, j); let s = !i && !j ? st : look(p, i, j); if ((i || j) && t > 0.05) { const o = look(q, i, j); if (!(s.fx.mix || o.fx.mix)) s = lerpFx(s, o, t, lerpMoves); } c = { st: s, name: !i && !j ? 'Start' : p.name, land: p.name, home: !i && !j }; if (made.size > 3000) made.clear(); made.set(k, c); return c; }
     const good = new Map(); let ink0 = null;
     function fix(i, j, J) {      // a spot that came out nearly empty is pulled back toward the drawing
