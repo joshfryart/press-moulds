@@ -117,10 +117,10 @@ function setMode(m) {
 }
 function head() { const c = cur(); el.where.textContent = `step ${pathTo(D.cur).length}, ${Object.keys(D.nodes).length} saved on the trail`; el.hn.textContent = D.liked.length; }
 // what is on screen right now: may be a drag, a slider or a spot on the map that is not a step yet
-const shown = () => (gs && gs.now && (gs.u || gs.v) && !gs.kept ? gs.now : tn && tn.dirty ? tn.st : mp && mp.sel ? mp.sel.st : cur().st);
+const shown = () => (gs && gs.now && (gs.u || gs.v || glide.home) && !gs.kept ? gs.now : tn && tn.dirty ? tn.st : mp && mp.sel ? mp.sel.st : cur().st);
 function settle() {      // makes it a step, so nothing you saw and used is lost
   if (!R) return; stopDrift();
-  if (gs) rest(true); else if (tn && tn.dirty) tuneKeep(); else if (mp && mp.sel) { mapKeep(); }
+  if (gs) { if (glide && glide.home && !gs.moved && !gs.kept) { gs.kept = true; addNode(gs.st, 'mirror slices', D.cur); } else rest(true); } else if (tn && tn.dirty) tuneKeep(); else if (mp && mp.sel) { mapKeep(); }
 }
 function info(txt) {
   const st = shown(), on = liked(st), h0 = !(mp && !mp.sel) && !(D.mode === 'grow' && sets[atSet] && sets[atSet].fresh) && hard(st);
@@ -173,6 +173,7 @@ function saveBtn(cls, get, fam, words) {      // a corner button, or a chip with
 }
 const famNow = () => mp && mp.sel ? mp.sel.name : '';
 function leanUI() {      // which way the next 8 go: any way, or all a little calmer, bolder...
+  if (D.mode === 'glide' && cur().st.art) { moodUI(); return; }
   if (D.mode !== 'grow' || !EVO.LEANS) { el.lean.replaceChildren(); return; } const x = el.lean.scrollLeft;
   el.lean.replaceChildren(...[{ k: '', name: 'Any way' }].concat(EVO.LEANS.filter(q => !cur().st.art || ART.LEANS.includes(q.k))).map(q => h('button', { class: 'chip' + ((D.lean || '') === q.k ? ' on' : ''), 'data-lean': q.k, 'aria-pressed': (D.lean || '') === q.k, onclick: () => { D.lean = q.k === D.lean ? '' : q.k; store(); leanUI(); grow(); } }, q.name))); el.lean.scrollLeft = x;
 }
@@ -261,25 +262,30 @@ function pick(k, fresh) {
 }
 
 // ---------- Glide: one big picture, a drag flows it in two directions. Letting go keeps the place as a step
-let gs = null;
+let gs = null, pairs = [];
+function moodUI() {      // what a drag changes on a drawing: anything, or one kind of thing
+  const L = ART.moods(cur().st, D.keep), now = L.some(m => m.k === D.mood) ? D.mood : '', x = el.lean.scrollLeft;
+  el.lean.replaceChildren(...L.map(m => h('button', { class: 'chip' + (now === m.k ? ' on' : ''), 'data-mood': m.k || 'any', 'aria-pressed': now === m.k, onclick: () => { if (now === m.k) return; rest(true); D.mood = m.k; store(); newGlide(); moodUI(); trail(); } }, m.name))); el.lean.scrollLeft = x;
+}
 function glideUI() {
   const cv = h('canvas', { class: 'xbig', id: 'xBig' }), lab = h('div', { class: 'xlab' }), dot = h('i', { class: 'xdot' });
   el.stage.replaceChildren(h('div', { class: 'xgl' }, h('div', { class: 'xpad' }, cv, dot), lab));
-  el.acts.replaceChildren(act('xDrift', 'play', 'Drift', drift), act('xTurn', 'spark', 'New ways', () => { rest(true); newGlide(); UI().toast('Dragging now changes other things'); }), keepAct());
+  el.acts.replaceChildren(act('xDrift', 'play', 'Drift', drift), act('xTurn', 'spark', 'New ways', () => { rest(true); newGlide(true); UI().toast('Dragging now changes other things'); }), keepAct());
   gs = { cv, lab, dot, u: 0, v: 0, px: 240, raf: 0, node: null }; newGlide();
   let last = null;
   cv.onpointerdown = e => { if (driftT) { stopDrift(); rest(); } try { cv.setPointerCapture(e.pointerId); } catch (er) {} last = [e.clientX, e.clientY]; };
   cv.onpointermove = e => { if (!last) return; const w = cv.clientWidth * 0.62; move((e.clientX - last[0]) / w, -(e.clientY - last[1]) / w); last = [e.clientX, e.clientY]; };
   cv.onpointerup = cv.onpointercancel = () => { if (!last) return; last = null; rest(); };
 }
-function newGlide() {
+function newGlide(other) {      // other: asked for new ways, so not the ones you just had
   if (!gs) return; const c = cur(); gs.u = gs.v = 0; gs.node = null; gs.from = c.id;
-  glide = EVO.glide(c.st, ctx(Math.max(0.04, D.far / 100))); gs.st = c.st;
+  const old = glide && glide.mood; glide = EVO.glide(c.st, Object.assign(ctx(Math.max(0.04, D.far / 100)), { mood: D.mood || '', recent: pairs, other: !!other && old === 'mirror' })); gs.st = gs.now = glide.home || c.st; gs.moved = false;
+  if (glide.pair) { pairs = pairs.filter(p => p !== glide.pair).concat(glide.pair).slice(-4); }
   gs.kept = false; gs.lab.replaceChildren(...[['↔', 0], ['↕', 1]].filter(q => glide.labels[q[1]]).map(q => h('span', {}, h('b', {}, q[0]), ' ' + glide.labels[q[1]])));
-  info('Drag slowly. The shape flows under your finger.'); drawGlide(true);
+  info(glide.stop && !glide.pair ? 'Everything is locked. Tap Lock to free something.' : 'Drag slowly. The shape flows under your finger.' + (glide.stop ? ' The middle is where you started.' : '')); drawGlide(true);
 }
 function move(du, dv) {
-  gs.u = Math.max(-1.4, Math.min(1.4, gs.u + du)); gs.v = Math.max(-1.4, Math.min(1.4, gs.v + dv));
+  if (glide.stop && !glide.pair) return; const far = glide.stop ? 1 : 1.4; gs.u = Math.max(-far, Math.min(far, gs.u + du)); gs.v = Math.max(-far, Math.min(far, gs.v + dv)); gs.moved = true;
   if (!gs.raf) gs.raf = requestAnimationFrame(() => { gs.raf = 0; if (R && D.mode === 'glide') drawGlide(false); });
 }
 function drawGlide(fine) {
@@ -290,12 +296,15 @@ function drawGlide(fine) {
   if (!fine) { const ms = performance.now() - t0; gs.px = Math.max(130, Math.min(420, Math.round(gs.px * (ms > 34 ? 0.85 : ms < 16 ? 1.08 : 1)))); }
   gs.dot.style.left = 50 + gs.u * 32 + '%'; gs.dot.style.top = 50 - gs.v * 32 + '%';
 }
-const EDGE = 1.12;
+const EDGE = 1.12, HOME = 0.09;
 function rest(quiet) {        // finger up: this place becomes one step on the trail
-  if (!gs || !gs.now || gs.kept || !(gs.u || gs.v)) return; gs.kept = true; const w = [Math.abs(gs.u) > 0.08 && glide.labels[0], Math.abs(gs.v) > 0.08 && glide.labels[1]].filter(Boolean).join(' and '), note = 'glide' + (w ? ': ' + w : '');
+  if (!gs || !gs.now || gs.kept) return;
+  if (glide.stop && gs.moved && Math.hypot(gs.u, gs.v) < HOME && !driftT) {      // let go near the middle: back at the start, and no step for it
+    gs.u = gs.v = 0; gs.moved = false; if (gs.node && D.cur === gs.node && D.nodes[gs.from]) { if (!kidsOf(gs.node).length && !liked(cur().st)) delete D.nodes[gs.node]; gs.node = null; D.cur = gs.from; store(); trail(); } drawGlide(true); gs.kept = !glide.home; if (!quiet) info('Back at the start.'); return; }
+  if (!(gs.u || gs.v)) return; gs.kept = true; const w = [Math.abs(gs.u) > 0.08 && glide.labels[0], Math.abs(gs.v) > 0.08 && glide.labels[1]].filter(Boolean).join(' and '), note = 'glide' + (w ? ': ' + w : '');
   const own = gs.node && D.cur === gs.node && !kidsOf(gs.node).length && !liked(cur().st);      // one drag after another from the same start stays one step
   if (own) { Object.assign(D.nodes[gs.node], { st: take(gs.now), note }); store(); } else gs.node = addNode(gs.now, note, D.cur).id;
-  if (quiet) return; if (Math.hypot(gs.u, gs.v) > EDGE) newGlide(); else drawGlide(true);
+  if (quiet) return; if (glide.stop ? driftT && Math.max(Math.abs(gs.u), Math.abs(gs.v)) >= 0.999 : Math.hypot(gs.u, gs.v) > EDGE) newGlide(); else drawGlide(true);
   trail(); info(cap(note));
 }
 let driftT = 0, dv = null;
@@ -304,7 +313,7 @@ function drift() {        // moves on its own, slowly turning; tap again to stop
   const b = R.querySelector('#xDrift'); if (b) { b.classList.add('on'); b.replaceChildren(icon('pause'), 'Stop'); }
   let a = Math.random() * 6.28, t0 = performance.now();
   const step = () => { if (!R || D.mode !== 'glide') { driftT = 0; return; } const t = performance.now(), dt = Math.min(0.12, (t - t0) / 1000); t0 = t; a += (Math.random() - 0.5) * 0.7 * dt;
-    move(Math.cos(a) * 0.3 * dt, Math.sin(a) * 0.3 * dt); if (Math.hypot(gs.u, gs.v) > EDGE) { rest(); } driftT = setTimeout(step, 40); };
+    move(Math.cos(a) * 0.3 * dt, Math.sin(a) * 0.3 * dt); if (glide.stop ? Math.max(Math.abs(gs.u), Math.abs(gs.v)) >= 0.999 : Math.hypot(gs.u, gs.v) > EDGE) { rest(); } driftT = setTimeout(step, 40); };
   driftT = setTimeout(step, 10);
 }
 function stopDrift() { if (!driftT) return; clearTimeout(driftT); driftT = 0; const b = R && R.querySelector('#xDrift'); if (b) { b.classList.remove('on'); b.replaceChildren(icon('play'), 'Drift'); } }
