@@ -379,6 +379,7 @@ function tuneDraw(fine) {
   if (!tn) return; const W = Math.round(tn.cv.clientWidth * Math.min(2.4, devicePixelRatio || 1)) || 500, px = fine ? Math.min(700, W) : tn.px, t0 = performance.now(), c = document.createElement('canvas'); c.width = c.height = px;
   let ok = null; try { ok = VIEW.draw(c, tn.st, { look: 'clay' }); } catch (e) {} if (!ok) { info('That setting draws nothing. Slide back a little.'); return; }
   tn.cv.width = tn.cv.height = W; const g = tn.cv.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, W, W);
+  clearTimeout(tn.later); if (fine && tn.st.art && !tn.st.baked && !(tn.slow > 450)) { const me = tn, s = tn.st; tn.later = setTimeout(() => { if (tn !== me || tn.st !== s || busy) return; const t1 = performance.now(); try { const o = ART.bake(s, true); if (o.mended && VIEW.draw(c, o, { look: 'clay' })) { g.clearRect(0, 0, W, W); g.drawImage(c, 0, 0, W, W); } } catch (e) {} tn.slow = performance.now() - t1; }, 450); }      // at rest: the shape as it will be kept, thin spots fixed
   if (!fine) { const ms = performance.now() - t0; tn.px = Math.max(130, Math.min(420, Math.round(tn.px * (ms > 34 ? 0.85 : ms < 16 ? 1.08 : 1)))); }
 }
 function tuneBack() {      // one slide back at a time
@@ -396,6 +397,21 @@ function sl(name, v, lo, hi, step, set, say) {
   return h('div', { class: 'xsl' }, h('span', {}, name, o), h('div', {}, h('button', { 'aria-label': name + ' down', onclick: () => nud(-1) }, '−'), rg, h('button', { 'aria-label': name + ' up', onclick: () => nud(1) }, '+')));
 }
 const fmt = v => String(Math.round(v * 100) / 100), pct = v => Math.round(v * 100) + '%', deg = v => Math.round(v) + '°';
+// Tune for a drawing: where it sits, its lines, flips and mirrors, then the shape moves. Every group can go back to how it was drawn
+function artTune(st, setK, moves) {
+  const f = st.fx || {}, near = (v, z, d) => Math.abs(v - z) < d ? z : v, fx = (key, snap) => x => ART.setFx(tn.st, { [key]: snap ? near(x, 0, snap) : x }), sgn = v => (v > 0 ? '+' : '') + Math.round(v * 100) + '%', off = say => v => Math.abs(v) < 0.005 ? 'as drawn' : say(v), two = (lo, hi) => off(v => Math.round(Math.abs(v) * 100) + '% ' + (v < 0 ? lo : hi)), R = ART.slideRoom(st), lr = f.lr ? -1 : 1, ud = f.ud ? -1 : 1, slide = (key, way) => x => ART.slideIn(ART.setFx(tn.st, { [key]: near(x, 0, 0.015) * way }));
+  const head = (name, gone) => h('div', { class: 'xmv' }, h('b', {}, name), h('button', { class: 'chip', 'aria-label': 'Reset ' + name.toLowerCase(), onclick: () => { tuneSet(gone(tn.st), true); tuneList(); } }, 'Reset')), wipe = (...ks) => q => { const o = {}; for (const k of ks) o[k] = k === 'zoom' ? 1 : 0; return ART.setFx(q, o); };
+  const out = [head('Size and place', q => Object.assign(wipe('zoom', 'dx', 'dy', 'wide')(q), { rotate_deg: 0 })),
+    sl('Size', ART.zoomOf(st), 0.5, 2.5, 0.01, x => ART.slideIn(ART.setFx(tn.st, { zoom: near(x, 1, 0.025), dx: tn.good.fx.dx || 0, dy: tn.good.fx.dy || 0 })), pct), sl('Wide or tall', +f.wide || 0, -0.3, 0.3, 0.01, fx('wide', 0.015), two('taller', 'wider')), sl('Turn', +st.rotate_deg || 0, -180, 180, 1, x => setK('rotate_deg')(near(x, 0, 2.5)), deg),
+    sl('Slide across', (f.dx || 0) * lr, -R, R, 0.01, slide('dx', lr), pct), sl('Slide up', (f.dy || 0) * ud, -R, R, 0.01, slide('dy', ud), pct),
+    head('Lines', wipe('thick', 'edge', 'tall', 'even', 'inside')), sl('Line thickness', ART.thickOf(st), Math.min(-0.16, ART.thickOf(st)), Math.max(0.4, ART.thickOf(st)), 0.01, fx('thick', 0.015), off(v => (v > 0 ? '+' : '') + (Math.round(v * 200) / 100) + ' mm')), sl('Line edges', +f.edge || 0, -1, 1, 0.02, fx('edge', 0.03), two('crisper', 'softer')),
+    sl('Height', +f.tall || 0, -0.6, 1, 0.02, fx('tall', 0.03), two('lower', 'bolder')), sl('Even out heights', +f.even || 0, 0, 1, 0.02, fx('even'), off(pct)), sl('Inside of shapes', +f.inside || 0, -1, 1, 0.02, fx('inside', 0.03), two('emptied', 'filled'))];
+  if (f.mix && f.mix.k !== 'cut') out.push(sl('How much of the other', f.mix.t, 0.02, 0.98, 0.02, x => ART.setFx(tn.st, { mix: Object.assign({}, tn.st.fx.mix, { t: x }) }), pct));
+  const pickOne = (key, v) => { tuneSet(ART.setFx(tn.st, { [key]: v }), true); tuneList(); };
+  out.push(head('Flip and mirror', wipe('lr', 'ud', 'half', 'flip')), h('div', { class: 'xlands' }, [['lr', 'Flip left and right'], ['ud', 'Flip upside down'], ['flip', 'Pressed in']].map(([k, n]) => h('button', { class: 'chip' + (f[k] ? ' on' : ''), id: k === 'flip' ? 'xFlip' : null, 'aria-pressed': !!f[k], onclick: () => pickOne(k, f[k] ? 0 : 1) }, n))),
+    h('p', { class: 'hint' }, 'Copy one half onto the other'), h('div', { class: 'xlands' }, ['Off', 'Left half', 'Right half', 'Top half', 'Bottom half'].map((n, i) => h('button', { class: 'chip' + ((+f.half || 0) === i ? ' on' : ''), 'aria-pressed': (+f.half || 0) === i, onclick: () => pickOne('half', i) }, n))));
+  return out.concat(moves);
+}
 const MV_NAME = { a: 'strength', n: 'how many', f: 'how many waves', d: 'direction', p: 'shift', s: 'size', r: 'size', g: 'gap', m: 'mirror' };
 function tuneList() {
   const L = tn.list, st = tn.st, I = EVO.info(st), out = []; const top = L.scrollTop, used = {}, uniq = n => (used[n] = (used[n] || 0) + 1) > 1 ? n + ' ' + used[n] : n;
@@ -414,11 +430,7 @@ function tuneList() {
   else out.push(h('p', { class: 'hint' }, 'Four moves is the most. Take one off to add another.'));
   out.push(h('h3', {}, 'Whole shape'));
   const kind = I.sp && I.sp.kind, setK = key => x => Object.assign({}, tn.st, { [key]: x });
-  if (st.art) {
-    const f = st.fx || {}, fx = key => x => ART.setFx(tn.st, { [key]: x }); out.push(sl('Size', ART.zoomOf(st), 0.5, 2.8, 0.01, fx('zoom'), pct), sl('Turn', +st.rotate_deg || 0, -180, 180, 1, setK('rotate_deg'), deg), sl('Thickness', ART.thickOf(st), -0.24, 0.72, 0.08, fx('thick'), v => (v > 0 ? '+' : '') + (Math.round(v * 100) / 100) + ' mm'),
-      sl('Slide across', f.dx || 0, -0.8, 0.8, 0.01, fx('dx'), pct), sl('Slide up', f.dy || 0, -0.8, 0.8, 0.01, fx('dy'), pct)); if (f.mix && f.mix.k !== 'cut') out.push(sl('How much of the other', f.mix.t, 0.02, 0.98, 0.02, x => ART.setFx(tn.st, { mix: Object.assign({}, tn.st.fx.mix, { t: x }) }), pct));
-    out.push(tog('Pressed in', 'swap what is raised and what is cut', !!f.flip, v => { tuneSet(ART.setFx(tn.st, { flip: v ? 1 : 0 }), true); }, 'xFlip')); L.replaceChildren(...out); L.scrollTop = top; return;
-  }
+  if (st.art) { L.replaceChildren(...artTune(st, setK, out.slice(0, -1))); L.scrollTop = top; return; }
   if (I.sp && (kind === 'implicit' || kind === 'surface')) { const d0 = copy(C.domainOf ? C.domainOf(I.sp, (st.domain || {})[kind]) : Object.assign({}, I.sp.domain || {}, (st.domain || {})[kind] || {})); if (d0.x && d0.y) out.push(sl('Zoom', 100, 40, 250, 1, x => { const z = 100 / x, q = r => { const m = (+r[0] + +r[1]) / 2, w = (+r[1] - +r[0]) / 2 * z; return [m - w, m + w]; }; return Object.assign({}, tn.st, { domain: Object.assign({}, tn.st.domain, { [kind]: Object.assign({}, d0, { x: q(d0.x), y: q(d0.y) }) }) }); }, v => Math.round(v) + '%')); }
   if (st.fill_pct) out.push(sl('Size', +st.fill_pct, 50, 130, 1, setK('fill_pct'), v => Math.round(v) + '%'));
   out.push(sl('Turn', +st.rotate_deg || 0, -180, 180, 1, setK('rotate_deg'), deg), sl('Line width', +st.line_mm || 0.8, 0.5, 1.6, 0.05, setK('line_mm'), v => (Math.round(v * 100) / 100) + ' mm'));

@@ -42,8 +42,9 @@
   function fillGrid(like, f) { const { w, h, px, x0, y1 } = like, V = new Int8Array(w * h); for (let j = 0, k = 0; j < h; j++) { const y = y1 - (j + 0.5) * px; for (let i = 0; i < w; i++, k++) V[k] = Math.round(60 * clamp(f(x0 + (i + 0.5) * px, y), -1, 1)); } return { V, w, h, px, x0, y1 }; }
   // the same with each cell averaged over its middle and corners, so bends, seams and shrunk lines keep soft edges
   function fillSoft(like, f) {
-    const { w, h, px, x0, y1 } = like, V = new Int8Array(w * h); let P0 = new Float32Array(w + 1), P1 = new Float32Array(w + 1); for (let i = 0; i <= w; i++) P0[i] = f(x0 + i * px, y1);
-    for (let j = 0, k = 0; j < h; j++) { const y = y1 - (j + 0.5) * px; for (let i = 0; i <= w; i++) P1[i] = f(x0 + i * px, y - px / 2); for (let i = 0; i < w; i++, k++) V[k] = Math.round(60 * clamp(0.5 * f(x0 + (i + 0.5) * px, y) + 0.125 * (P0[i] + P0[i + 1] + P1[i] + P1[i + 1]), -1, 1)); const t = P0; P0 = P1; P1 = t; }
+    const { w, h, px, x0, y1 } = like, N = w * h, V = new Int8Array(N), A = new Float32Array(N), C = new Float32Array((w + 1) * (h + 1)).fill(9), at = (i, j) => { const k = j * (w + 1) + i; return C[k] < 9 ? C[k] : C[k] = f(x0 + i * px, y1 - j * px); };
+    for (let j = 0, k = 0; j < h; j++) { const y = y1 - (j + 0.5) * px; for (let i = 0; i < w; i++, k++) A[k] = f(x0 + (i + 0.5) * px, y); }
+    for (let j = 0, k = 0; j < h; j++) for (let i = 0; i < w; i++, k++) { let v = A[k]; if ((i && Math.abs(A[k - 1] - v) > 0.03) || (i < w - 1 && Math.abs(A[k + 1] - v) > 0.03) || (j && Math.abs(A[k - w] - v) > 0.03) || (j < h - 1 && Math.abs(A[k + w] - v) > 0.03)) v = 0.5 * v + 0.125 * (at(i, j) + at(i + 1, j) + at(i, j + 1) + at(i + 1, j + 1)); V[k] = Math.round(60 * clamp(v, -1, 1)); }
     return { V, w, h, px, x0, y1 };
   }
   // one cell more: every cell takes the highest of its neighbours (4 or 8). Taking turns makes a round brush
@@ -64,7 +65,7 @@
   // where a space between two lines has its middle, spread to the least a press can fill: thicker lines stop there
   function gaps(g) {
     const { V, w, h, px } = g, T = INK * 60, S = new Uint8Array(w * h), M = new Float32Array(w * h); for (let k = 0; k < S.length; k++) S[k] = Math.abs(V[k]) > T ? 1 : 0; if (!G.V5B || !G.V5B.edt || !S.includes(1)) return M;
-    const { D, I } = G.V5B.edt(S, w, h), lo = 0.45 / px; for (let j = 1; j < h - 1; j++) for (let k = j * w + 1, e = k + w - 2; k < e; k++) { const d = D[k]; if (!d || d > 16) continue; const a = I[k], x = a % w, y = (a / w) | 0; for (const q of [k + 1, k + w]) { const b = I[q], u = b % w - x, v = ((b / w) | 0) - y; if (u * u + v * v > Math.max(lo * lo, 2 * d * d)) M[k] = 1; } }
+    const { D, I } = G.V5B.edt(S, w, h), lo = 0.45 / px; for (let j = 1; j < h - 1; j++) for (let k = j * w + 1, e = k + w - 2; k < e; k++) { const d = D[k]; if (!d || d > 16) continue; const a = I[k], x = a % w, y = (a / w) | 0; for (const q of [k + 1, k + w]) { const b = I[q], u = b % w - x, v = ((b / w) | 0) - y; if (u * u + v * v > Math.max(lo * lo, 3 * d * d)) M[k] = 1; } }
     return blur(dil(M, w, h, 3.5), w, h, 1, 1);
   }
   const parts = V => { const p = new Float32Array(V.length), m = new Float32Array(V.length); let any = false; for (let k = 0; k < V.length; k++) if (V[k] > 0) p[k] = V[k]; else if (V[k] < 0) { m[k] = -V[k]; any = true; } return [p, any ? m : null]; };
@@ -83,7 +84,7 @@
     const F = new Float32Array(N); for (let k = 0; k < N; k++) F[k] = out[k] ? 0 : 1; const e = 0.8 / px, B = ero(F, w, h, e); return { F: blur(F, w, h, 1, 1), B: blur(B, w, h, 1, 2) };      // F: everything inside the outline, B: the same without the outline itself
   }
   function inside(g, v, of) {
-    const { F, B } = of(), Q = new Float32Array(g.V.length); for (let k = 0; k < Q.length; k++) { const o = g.V[k]; if (v > 0) { const f = 27 * v * F[k]; Q[k] = o >= 0 ? Math.max(o, f) : lerp(o, f, Math.min(1, v) * F[k]); } else { const rim = Math.max(0, F[k] - B[k]); Q[k] = lerp(o, Math.max(o, 60 * rim), Math.min(1, -2 * v) * F[k]) * (1 + v * B[k]); } } return Object.assign({}, g, { V: Q });
+    const { F, B } = of(), Q = new Float32Array(g.V.length); for (let k = 0; k < Q.length; k++) { const o = g.V[k]; if (v > 0) { const f = 32 * v * F[k]; Q[k] = o >= 0 ? Math.max(o, f) : lerp(o, f, Math.min(1, v) * F[k]); } else { const rim = Math.max(0, F[k] - B[k]); Q[k] = lerp(o, Math.max(o, 60 * rim), Math.min(1, -2 * v) * F[k]) * (1 + v * B[k]); } } return Object.assign({}, g, { V: Q });
   }
   // softer: rounded all over, as tall as before. crisper: steep sides and a flat top
   function edges(g, v) {
@@ -124,10 +125,13 @@
     then('e', rd(+f.edge || 0, 2), edges); then('l', rd(+f.even || 0, 2), level); then('h', rd(+f.tall || 0, 2), tallness); return g();
   }
   function live(st) {      // height at (x, y) mm with every change on
-    const src = read(base(st)), f = st.fx || {}, L = mvs(st), F = frame(st.art), back = L.length ? MV().back(L) : null, a = (+st.rotate_deg || 0) * RAD, c = Math.cos(a), s = Math.sin(a), z = F.R / clamp(+f.zoom || 1, 0.2, 6), g = f.flip ? -1 : 1, dx = (+f.dx || 0) * F.R, dy = (+f.dy || 0) * F.R, wd = Math.exp(clamp(+f.wide || 0, -0.5, 0.5)), hf = +f.half || 0, lr = f.lr ? -1 : 1, ud = f.ud ? -1 : 1;
-    return (x, y) => { let u = (x - F.cx) / F.R, v = (y - F.cy) / F.R, q = 0; if (hf) { if (hf === 1) u = -Math.abs(u); else if (hf === 2) u = Math.abs(u); else if (hf === 3) v = Math.abs(v); else v = -Math.abs(v); } u *= lr / wd; v *= ud * wd; const u1 = c * u + s * v; v = c * v - s * u; u = u1; if (back) { const p = back(u, v); u = p[0]; v = p[1]; q = p[2] || 0; }
+    const src = read(base(st)), f = st.fx || {}, L = mvs(st), F = frame(st.art), back = L.length ? MV().back(L) : null, a = (+st.rotate_deg || 0) * RAD, c = Math.cos(a), s = Math.sin(a), z = F.R / clamp(+f.zoom || 1, 0.2, 6), g = f.flip ? -1 : 1, dx = (+f.dx || 0) * F.R, dy = (+f.dy || 0) * F.R, w0 = clamp(+f.wide || 0, -0.5, 0.5), wx = Math.exp(0.5 * Math.abs(w0) - w0), wy = Math.exp(0.5 * Math.abs(w0) + w0), hf = +f.half || 0, lr = f.lr ? -1 : 1, ud = f.ud ? -1 : 1;
+    return (x, y) => { let u = (x - F.cx) / F.R, v = (y - F.cy) / F.R, q = 0; if (hf) { if (hf === 1) u = -Math.abs(u); else if (hf === 2) u = Math.abs(u); else if (hf === 3) v = Math.abs(v); else v = -Math.abs(v); } u *= lr * wx; v *= ud * wy; const u1 = c * u + s * v; v = c * v - s * u; u = u1; if (back) { const p = back(u, v); u = p[0]; v = p[1]; q = p[2] || 0; }
       const h = g * src(u * z - dx + F.cx, v * z - dy + F.cy); return q > Math.abs(h) ? q : h; };
   }
+  // how far it can slide with part of it still on the face, and the slides brought back inside that
+  const slideRoom = st => rd(hasMv(st, 'sym') || (st.fx || {}).half ? 0.8 : Math.min(0.8, 0.75 / zoomOf(st)), 2);
+  const slideIn = st => { const R = slideRoom(st), f = st.fx || {}, dx = clamp(+f.dx || 0, -R, R), dy = clamp(+f.dy || 0, -R, R); return dx === (f.dx || 0) && dy === (f.dy || 0) ? st : setFx(st, { dx, dy }); };
   const sample = st => ({ kind: 'drawing', lines: [], closed: [], surf: null, art: st.art, heightAt: live(st), warnings: [] });
   const untouched = st => { const f = st.fx || {}; return !mvs(st).length && !(+st.rotate_deg) && !f.mix && !rd((+f.thick || 0) / 0.08, 1) && !f.flip && Math.abs((f.zoom || 1) - 1) < 1e-3 && !f.dx && !f.dy && !tuneKey(f); };
   const bakeId = (st, mend) => untouched(st) ? st.art.id : 'e' + hash(key(st) + (mend ? 'm' : ''));      // the same shape always gets the same name
@@ -139,25 +143,27 @@
     lands0.set(k, o); return o;
   }
   function fit(g, art, amp) {
-    const B = ground0(art), { w, h } = g, N = w * h, { d, t: tol } = G.V5B.RELEASE, t = tol * 0.86, r = d / 2 / g.px, a = Math.min(amp, B.amax || 1) / 60, v = Float32Array.from(g.V), Z = new Float32Array(N); let spots = 0;
-    for (let i = 0; i < 7; i++) {
-      for (let k = 0; k < N; k++) Z[k] = B.base[k] + B.live[k] * a * (60 * B.gnd + Math.max(v[k], -60 * B.cut[k])); const O = dil(ero(Z, w, h, r), w, h, r), C = ero(dil(Z, w, h, r), w, h, r), hot = new Uint8Array(N); let n = 0;
-      for (let k = 0; k < N; k++) if (B.chk[k]) { if (Z[k] - O[k] > t + 0.01) { hot[k] = 1; n++; } else if (C[k] - Z[k] > t + 0.01) { hot[k] = 2; n++; } }
-      if (!n) break; if (!i) spots = blobs(hot, w, h); if (!spots) break;
-      if (i < 3) {      // first a little wider, only where it is thin and there is room
-        const p = new Float32Array(N), m = new Float32Array(N), no = new Float32Array(N); let any = false; for (let k = 0; k < N; k++) { if (hot[k] === 1 && v[k] > 0) p[k] = any = 1; else if (hot[k] === 2 && v[k] < 0) m[k] = any = 1; if (hot[k] === 2 && v[k] >= 0 || hot[k] === 1 && v[k] <= 0) no[k] = 1; }
-        if (any) { const [A, M] = parts(v), room = blur(dil(no, w, h, 3), w, h, 1, 1); for (const [X, m0, s] of [[A, p, 1], [M, m, -1]]) { if (!X) continue; const X1 = dil(X, w, h, 1), W = blur(dil(m0, w, h, 4), w, h, 2, 1); for (let k = 0; k < N; k++) { const f = W[k] * (1 - room[k]); if (f > 0 && X1[k] > X[k] && v[k] * s >= 0) v[k] = s * Math.max(Math.abs(v[k]), lerp(X[k], X1[k], f)); } } continue; } }
-      for (let k = 0; k < N; k++) { const l = B.live[k]; if (l < 0.3) continue; const z = clamp(Z[k], C[k] - t, O[k] + t); if (z !== Z[k]) v[k] = clamp((z - B.base[k]) / (l * a) - 60 * B.gnd, -60, 60); }      // then lower, or shallower
+    const B = ground0(art), { w, h } = g, N = w * h, { d, t: tol } = G.V5B.RELEASE, t = tol * 0.94, tc = tol * 0.84, r = d / 2 / g.px - 0.3, a = Math.min(amp, B.amax || 1) / 60, v = Float32Array.from(g.V), Z = new Float32Array(N); let spots = 0, flat = false;      // flat: a last look without the rim, the way the drawing screen checks
+    for (let i = 0; i < 8; i++) { const base = k => flat ? 0 : B.base[k];
+      for (let k = 0; k < N; k++) Z[k] = base(k) + B.live[k] * a * (60 * B.gnd + Math.max(v[k], -60 * B.cut[k])); const O = dil(ero(Z, w, h, r), w, h, r), C = ero(dil(Z, w, h, r), w, h, r), hot = new Uint8Array(N); let n = 0;
+      for (let k = 0; k < N; k++) if (B.chk[k]) { if (Z[k] - O[k] > t) { hot[k] = 1; n++; } else if (C[k] - Z[k] > t) { hot[k] = 2; n++; } }
+      const big = n > 8 ? blobs(hot, w, h) : 0; if (!i || flat) spots = Math.max(spots, big); if (!big) { if (flat) break; flat = true; continue; }
+      if (i < 4) {      // first the lines near a thin spot a little wider, all alike so none turns knobbly. Then those lines lower, evenly along their length
+        const p = new Float32Array(N), m = new Float32Array(N), wide = i < 2 && !flat; let a1 = false, a2 = false; for (let k = 0; k < N; k++) { const o = v[k]; if (hot[k] === 1 && o > 0) { p[k] = wide ? 1 : clamp((Z[k] - O[k] - tc) / (B.live[k] * a * o + 0.01), 0, 0.8); a1 = true; } else if (hot[k] === 2 && o < 0) { m[k] = wide ? 1 : clamp((C[k] - Z[k] - tc) / (-B.live[k] * a * o + 0.01), 0, 0.8); a2 = true; } }
+        if (a1 || a2) { const [A, M] = parts(v); for (const [X, m0, s, any] of [[A, p, 1, a1], [M, m, -1, a2]]) { if (!X || !any) continue; const W = wide ? blur(dil(m0, w, h, 11), w, h, 5, 2) : blur(dil(m0, w, h, 8), w, h, 4, 2), X1 = wide ? dil(X, w, h, 1.2) : null; for (let k = 0; k < N; k++) { const f = W[k]; if (f > 0 && v[k] * s >= 0) v[k] = wide ? (X1[k] > X[k] ? s * lerp(X[k], X1[k], f) : v[k]) : v[k] * (1 - f); } } if (wide) continue; }
+        for (let k = 0; k < N; k++) Z[k] = base(k) + B.live[k] * a * (60 * B.gnd + Math.max(v[k], -60 * B.cut[k])); }
+      for (let k = 0; k < N; k++) { const l = B.live[k]; if (l < 0.3) continue; const z = clamp(Z[k], C[k] - tc, O[k] + tc); if (z !== Z[k]) v[k] = clamp((z - base(k)) / (l * a) - 60 * B.gnd, -60, 60); }      // what is left: cut to the limit
     }
     const V = new Int8Array(N); for (let k = 0; k < N; k++) V[k] = Math.round(v[k]); return { V: spots ? V : g.V, spots };
   }
   function blobs(M, w, h) { const seen = new Uint8Array(M.length); let n = 0; for (let k0 = 0; k0 < M.length; k0++) { if (!M[k0] || seen[k0]) continue; const L = [k0]; seen[k0] = 1; for (let i = 0; i < L.length; i++) for (const q of [L[i] - 1, L[i] + 1, L[i] - w, L[i] + w]) if (M[q] === M[k0] && !seen[q]) { seen[q] = 1; L.push(q); } if (L.length > 8) n++; } return n; }
   // changes -> a plain drawing. mend: thin spots made fit to press (the same check the drawing screen has)
+  const baked = new Map();
   function bake(st, mend) {
     const done = art => { const o = Object.assign({}, st, { art, moves: [], rotate_deg: 0 }); delete o.fx; return o; }; if (untouched(st)) return done(st.art);
-    const g = fillSoft(st.art, live(st)), id = bakeId(st, mend); let spots = 0; if (mend && G.V5B && G.V5B.RELEASE) { const q = fit(g, st.art, +st.amp_mm || 0.6); g.V = q.V; spots = q.spots; }
+    const id = bakeId(st, mend), memo = id + '|' + (mend ? +st.amp_mm || 0.6 : 0), had = baked.get(memo); if (had) { const o = done(had.art); o.mended = had.spots; return o; } const g = fillSoft(st.art, live(st)); let spots = 0; if (mend && G.V5B && G.V5B.RELEASE) { const q = fit(g, st.art, +st.amp_mm || 0.6); g.V = q.V; spots = q.spots; }
     const art = { v: 1, id, w: g.w, h: g.h, px: g.px, x0: g.x0, y1: g.y1, on: st.art.on, data: P().encode(g.V, g.w, g.h) };
-    const o = done(art); o.mended = spots; return o;
+    if (baked.size > 7) baked.delete(baked.keys().next().value); baked.set(memo, { art, spots }); const o = done(art); o.mended = spots; return o;
   }
   // a state inside a mix: only what draws it. One that is a mix itself is made into a plain drawing first, so mixes never nest
   function part(s) { s = start(s); if (drawn(s)) { const q = s.fx.mix ? start(bake(s)) : s; return { art: q.art, moves: mvs(q), rotate_deg: +q.rotate_deg || 0, fx: q.fx }; } const o = {}; for (const k of PIC) if (s[k] !== undefined) o[k] = s[k]; return o; }
@@ -313,5 +319,5 @@
     return { at, fix, size: S, KINDS: LANDS.map(l => l[0]).sort(), lands: (x0, y0, x1, y1) => all(Math.floor(x0 / S) - 1, Math.floor(y0 / S) - 1, Math.ceil(x1 / S) + 1, Math.ceil(y1 / S) + 1).filter(L => L.x >= x0 - 0.5 && L.x <= x1 + 0.5 && L.y >= y0 - 0.5 && L.y <= y1 + 0.5).map(L => ({ x: L.x, y: L.y, name: L.name })),
       find: name => { let r = null, d = 1e9; for (const L of all(-9, -9, 9, 9)) if (!L.home && L.name === name && Math.hypot(L.x, L.y) < d) { d = Math.hypot(L.x, L.y); r = L; } return r && { x: Math.round(r.x), y: Math.round(r.y), name }; } };
   }
-  G.MouldEvoArt = { on, drawn, portrait, start, key, artId, sample, live, bake, bakeId, fits, zoomOf, thickOf, brood, genes, ways, part, mixed, map: mapOf, untouched, LEANS: Object.keys(LEAN), GROUPS: ['sym', 'flow', 'zoom', 'extras', 'line'], setFx, OPS: Object.keys(OPS) };
+  G.MouldEvoArt = { on, drawn, portrait, start, key, artId, sample, live, bake, bakeId, fits, zoomOf, thickOf, brood, genes, ways, part, mixed, map: mapOf, untouched, LEANS: Object.keys(LEAN), GROUPS: ['sym', 'flow', 'zoom', 'extras', 'line'], setFx, OPS: Object.keys(OPS), slideRoom, slideIn };
 })(typeof window !== 'undefined' ? window : globalThis);
