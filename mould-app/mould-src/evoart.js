@@ -431,13 +431,93 @@
     return out.map(k => { const o = Object.assign({}, k); delete o.pic; return o; });
   }
 
-  // ---------------------------------------------------------------- Glide: things a finger can drag. add(group, name, weight, amount, set(st, u), key)
-  function genes(st, rnd, add1) {
-    const names = { twist: 'twist', swirl: 'swirl', bulge: 'middle size', wave: 'wave', ripple: 'ripple', petal: 'lobes', stretch: 'stretch' }, raw = (m, a) => amt(m, a);
-    for (const k of Object.keys(AMP)) { const m0 = mvs(st).find(m => m.k === k); if (!m0 && mvs(st).length > 2) continue; const m = m0 || fresh(k, rnd), v = m0 ? +m0.a : 0; add1('flow', names[k], W0[k] * (m0 ? 1.4 : 1), lerp(AMP[k][0], AMP[k][1], 0.5), (o, u) => m0 ? setMv(o, L => L.map(q => q.k === k ? raw(m0, v + u) : q)) : Math.abs(u) < 1e-9 ? o : add(o, raw(m, u)), 'flow.' + k); }
-    const z = zoomOf(st), t = thickOf(st), f = st.fx; add1('zoom', 'size', 1, 0.3, (o, u) => setFx(o, { zoom: clamp(z * Math.exp(u), 0.5, 2.8) }), 'zoom.zoom'); add1('zoom', 'turn', 0.4, 25, (o, u) => Object.assign({}, o, { rotate_deg: wrap((+st.rotate_deg || 0) + u) }), 'zoom.turn');
-    if (hasMv(st, 'sym')) { add1('sym', 'mirror slice', 1.8, 20, (o, u) => setMv(o, L => L.map(m => m.k === 'sym' ? Object.assign({}, m, { a: wrap(+m.a + u) }) : m)), 'sym.wedge'); add1('zoom', 'slide', 1.6, 0.2, (o, u) => setFx(o, { dx: clamp((f.dx || 0) + u, -0.8, 0.8) }), 'zoom.shift'); }
-    if (f.mix && f.mix.k !== 'cut') add1('extras', 'how much of each', 1.5, 0.2, (o, u) => setFx(o, { mix: Object.assign({}, f.mix, { t: clamp(rd(f.mix.t + u, 2), 0.02, 0.98) }) }), 'extras.middle');
+  // ---------------------------------------------------------------- Glide: things a finger can drag, in pairs that go well together
+  // a mood is a set of pairs. '' takes from all over. Each thing: { g group, k key, name, cap [minus, plus], set(st, u), need free places for moves }
+  const PAIRS = {
+    bend: ['bow twist', 'swirl middle', 'lobes twist', 'sway stretch', 'bloom swirl', 'whirl bow', 'ripple twist', 'bow stretch', 'waves middle', 'swirl bow'],
+    place: ['size turn', 'across updown', 'size across'], mirror: ['slice deep', 'slice size', 'slice swirl', 'slice bloom', 'slice twist'],
+    lines: ['width turn', 'width sway', 'width middle', 'width bow', 'width twist'],
+    '': ['twist size', 'swirl size', 'bow turn', 'bloom turn', 'lobes swirl', 'sway size', 'bow twist', 'whirl size', 'stretch turn', 'middle twist', 'width swirl'], sym: ['slice deep', 'slice swirl', 'slice size', 'slice bloom', 'deep twist'], mix: ['share size', 'share twist', 'share bow', 'share turn'] };
+  const MOODS = [{ k: '', name: 'Any way' }, { k: 'bend', name: 'Bend', g: 'flow' }, { k: 'mirror', name: 'Mirror', g: 'sym' }, { k: 'place', name: 'Size and place', g: 'zoom' }, { k: 'lines', name: 'Lines', g: 'line' }];
+  function genes(st, rnd, add1, still) {
+    const f = st.fx, a = (+st.rotate_deg || 0) * RAD, c = Math.cos(a), s = Math.sin(a), z0 = zoomOf(st), has = k => mvs(st).find(m => m.k === k), of = o => o.fx || {};
+    // a bend with some of its choices set. One that is there already goes on from where it is
+    const bend = (o, k, m, u) => { if (Math.abs(u) < 1e-9) return o; const q = mvs(o).find(w => w.k === k); return q ? setMv(o, L => L.map(w => w.k === k ? amt(w, (+w.a || 0) + u) : w)) : add(o, amt(m, u)); };
+    const one = (key, name, k, m, cap, w, wt) => { const m0 = has(k), v = m0 ? +m0.a || 0 : 0; add1('flow', name, w * (m0 ? 1.4 : 1), [Math.min(cap, LIM[k] + v), Math.min(cap, LIM[k] - v)], (o, u) => wt ? firm(bend(o, k, m, u), wt * (Math.abs(v + u) - Math.abs(v))) : bend(o, k, m, u), 'flow.' + k, key, m0 ? 0 : 1); };
+    // lines keep their weight when the picture gets smaller or is squeezed
+    const firm = (o, q) => q > 0.02 ? setFx(o, { thick: rd(clamp((+of(o).thick || 0) + q, -0.24, 0.72), 3) }) : o, way = pick([0, 90], rnd), n = pick([3, 4, 5, 5, 6, 6], rnd), half = pick([0, 180], rnd);
+    one('twist', 'twist', 'twist', { k: 'twist', a: 0 }, 62, 1.2); one('swirl', 'swirl', 'swirl', { k: 'swirl', a: 0 }, 115, 1.2, 0.0011); one('middle', 'middle size', 'bulge', { k: 'bulge', a: 0 }, 0.62, 1);
+    if (!has('wave')) { one('bow', 'bow', 'wave', { k: 'wave', a: 0, f: 1, d: way, p: 90 }, 0.17, 1.2); one('sway', 'sway', 'wave', { k: 'wave', a: 0, f: 1, d: way, p: 0 }, 0.17, 1); } else { one('bow', 'waves', 'wave', null, 0.12, 1); one('sway', 'waves', 'wave', null, 0.12, 1); }
+    one('waves', 'waves', 'wave', { k: 'wave', a: 0, f: pick([2, 2.5, 3], rnd), d: pick([0, 90], rnd), p: 0 }, 0.075, 0.8); one('ripple', 'ripple', 'ripple', { k: 'ripple', a: 0, f: pick([2, 2.5], rnd), p: 0 }, 0.06, 0.6); one('lobes', 'lobes', 'petal', { k: 'petal', a: 0, n, p: half }, 0.2, 0.8);
+    { const m0 = has('stretch'), v = m0 ? +m0.a : 0; add1('flow', 'stretch', 1, [Math.min(0.32, LIM.stretch + v), Math.min(0.32, LIM.stretch - v)], (o, u) => firm(bend(o, 'stretch', { k: 'stretch', a: 0, d: way }, u), (Math.abs(v + u) - Math.abs(v)) * 0.45), 'flow.stretch', 'stretch', m0 ? 0 : 1); }
+    if (!has('petal') && !has('bulge')) add1('flow', 'bloom', 1.1, [1, 1], (o, u) => bend(bend(o, 'petal', { k: 'petal', a: 0, n, p: 0 }, u * 0.16), 'bulge', { k: 'bulge', a: 0 }, u * 0.4), 'flow.petal', 'bloom', 2);
+    if (!has('twist') && !has('swirl')) add1('flow', 'whirl', 1.1, [1, 1], (o, u) => bend(bend(o, 'twist', { k: 'twist', a: 0 }, u * 50), 'swirl', { k: 'swirl', a: 0 }, -u * 105), 'flow.swirl', 'whirl', 2);
+    add1('zoom', 'size', 1.2, [Math.max(0.01, Math.log(z0 / 0.55)), Math.max(0.01, Math.log(2.6 / z0))], (o, u) => { const z = clamp(zoomOf(o) * Math.exp(u), 0.5, 2.8); return firm(setFx(o, { zoom: rd(z, 4) }), 0.62 * (Math.max(1, 1 / z) - Math.max(1, 1 / z0))); }, 'zoom.zoom', 'size', 0);
+    add1('zoom', 'turn', 0.8, [90, 90], (o, u) => Object.assign({}, o, { rotate_deg: rd(wrap((+o.rotate_deg || 0) + u), 2) }), 'zoom.turn', 'turn', 0);
+    // the picture goes with the finger, also when it is turned or closer
+    const go = (o, x, y) => setFx(o, { dx: rd(clamp((+of(o).dx || 0) + (c * x + s * y) / z0, -0.9, 0.9), 4), dy: rd(clamp((+of(o).dy || 0) + (c * y - s * x) / z0, -0.9, 0.9), 4) });
+    add1('zoom', 'move sideways', 0.7, [0.4, 0.4], (o, u) => go(o, u, 0), 'zoom.shift', 'across', 0); add1('zoom', 'move up and down', 0.7, [0.4, 0.4], (o, u) => go(o, 0, u), 'zoom.shift', 'updown', 0);
+    const S = has('sym'); if (S) { const b = (+S.a || 0) * RAD; add1('sym', 'mirror slice', 1.8, [300 / S.n, 300 / S.n], (o, u) => setMv(o, L => L.map(m => m.k === 'sym' ? Object.assign({}, m, { a: rd(wrap(+m.a + u), 2) }) : m)), 'sym.wedge', 'slice', 0);
+      add1('zoom', 'out from the middle', 1.4, [0.5, 0.5], (o, u) => setFx(o, { dx: rd(clamp((+of(o).dx || 0) + u * Math.cos(b), -0.9, 0.9), 4), dy: rd(clamp((+of(o).dy || 0) + u * Math.sin(b), -0.9, 0.9), 4) }), 'zoom.shift', 'deep', 0); }
+    // finer: the picture opens up while its lines stay as wide as a press needs
+    add1('line', 'finer or bolder', 1, [still ? clamp(thickOf(st) + 0.24, 0.01, 0.6) : 0.4, clamp(0.6 - thickOf(st), 0.01, 0.6)], (o, u) => u < 0 && !still ? setFx(o, { zoom: rd(clamp(zoomOf(o) * Math.exp(-u), 0.5, 2.8), 4), thick: rd(Math.max(-0.24, (+of(o).thick || 0) + 0.35 * u), 3) }) : setFx(o, { thick: rd(clamp((+of(o).thick || 0) + u, -0.24, 0.72), 3) }), 'line.width', 'width', 0);
+    if (f.mix) add1('extras', 'how much of each', 1.5, [f.mix.t - 0.02, 0.98 - f.mix.t], (o, u) => setFx(o, { mix: Object.assign({}, f.mix, { t: clamp(rd(f.mix.t + u, 2), 0.02, 0.98) }) }), 'extras.middle', 'share', 0);
+  }
+  // how a changed drawing would press and read, without drawing it: how much of it is still on the face (kept), and how much of
+  // what shows is thin, blown up or squeezed. Read from where a net of points on the face comes from
+  const NET = 34, CO = 18;
+  function lay(st) {      // widths of the lines before any bend, and where the drawing is
+    const n = cellsOf((st.fx || {}).thick); return keep('l' + n + artId(st.art) + JSON.stringify(fxKey({ mix: (st.fx || {}).mix })), () => { const g = base(st), { V, w, h, px } = g, F = frame(st.art), C = new Float32Array(CO * CO); let A = 0, E = 0, T = INK * 60;
+      for (let j = 1; j < h - 1; j++) for (let i = 1, k = j * w + 1; i < w - 1; i++, k++) { if (Math.abs(V[k]) <= T) continue; A++; if (Math.abs(V[k - 1]) <= T) E++; if (Math.abs(V[k + 1]) <= T) E++; if (Math.abs(V[k - w]) <= T) E++; if (Math.abs(V[k + w]) <= T) E++; const x = Math.floor(((g.x0 + (i + 0.5) * px - F.cx) / F.R + 1) / 2 * CO), y = Math.floor(((g.y1 - (j + 0.5) * px - F.cy) / F.R + 1) / 2 * CO); if (x >= 0 && y >= 0 && x < CO && y < CO) C[y * CO + x]++; }
+      let sum = 0; for (const v of C) sum += v; return { C, sum: sum || 1, wide: E ? clamp(2.55 * A / E * px, 0.3, 1.4) : 1, edge: E }; });
+  }
+  function fitness(st) {
+    const L0 = lay(st), near = Math.max(1, zoomOf(st)), src = read(base(st)), f = st.fx || {}, L = mvs(st), F = frame(st.art), back = L.length ? MV().back(L) : null, a = (+st.rotate_deg || 0) * RAD, c = Math.cos(a), s = Math.sin(a), z = 1 / clamp(+f.zoom || 1, 0.2, 6), dx = +f.dx || 0, dy = +f.dy || 0, U = new Float32Array(NET * NET), W = new Float32Array(NET * NET).fill(9), I = new Uint8Array(NET * NET), seen = new Uint8Array(CO * CO), step = 2 / (NET - 1);
+    for (let j = 0, k = 0; j < NET; j++) for (let i = 0; i < NET; i++, k++) { const x = -1 + i * step, y = -1 + j * step; if (x * x + y * y > 1.02) continue; let u = c * x + s * y, v = c * y - s * x; if (back) { const p = back(u, v); if (p.length > 2) continue; u = p[0]; v = p[1]; } u = u * z - dx; v = v * z - dy; U[k] = u; W[k] = v; I[k] = Math.abs(src(u * F.R + F.cx, v * F.R + F.cy)) > INK ? 1 : 0;
+      const q = Math.floor((v + 1) / 2 * CO), p = Math.floor((u + 1) / 2 * CO); if (q >= 0 && p >= 0 && q < CO && p < CO) seen[q * CO + p] = 1; }
+    let n = 0, thin = 0, big = 0, tight = 0, kept = 0; for (let k = 0; k < CO * CO; k++) if (seen[k]) kept += L0.C[k];
+    for (let j = 0; j < NET - 1; j++) for (let i = 0; i < NET - 1; i++) { const k = j * NET + i; if (!I[k] || W[k] === 9 || W[k + 1] === 9 || W[k + NET] === 9) continue; const p = (U[k + 1] - U[k]) / step, q = (W[k + 1] - W[k]) / step, r = (U[k + NET] - U[k]) / step, t = (W[k + NET] - W[k]) / step, e = p * p + q * q + r * r + t * t, d = Math.abs(p * t - q * r); if (e > 60) continue;
+      const hi = Math.sqrt((e + Math.sqrt(Math.max(0, e * e - 4 * d * d))) / 2), lo = d / (hi || 1); n++; if (L0.wide / hi < 0.58) thin++; if (hi > 2.1) tight++; if (hi < 0.52 || (lo < 0.36 && hi < 0.9)) big++; }
+    n = n || 1; return { kept: hasMv(st, 'sym') ? n / NET / NET : kept / L0.sum, edge: L0.edge, wide: L0.wide * near, thin: thin / n, big: big / n, tight: tight / n };
+  }
+  // is it still the drawing, clean enough to press? h0: how it was at the start of the drag
+  const reads = (h, h0, f) => h.kept >= h0.kept * lerp(0.93, 0.74, f) && h.thin <= h0.thin + 0.1 + 0.05 * f && h.big <= h0.big + 0.12 + 0.12 * f && h.tight <= h0.tight + 0.1 && h.edge >= h0.edge * 0.8 && h.wide >= Math.min(h0.wide, 0.66);      // filled in holes lose their edge
+  const STEPS = 6;
+  // one thing measured: how far it may go each way, and which amount belongs to each part of the drag, so that the same finger travel changes the picture the same
+  function gaugeOf(g, st, J, pic0, h0, f, aim) {
+    const side = d => { const cap = g.cap[d < 0 ? 0 : 1], T = [[0, 0]]; let len = 0, prev = pic0, u0 = 0, step = cap * lerp(0.07, 0.17, f);
+      for (let i = 0; i < STEPS + 3 && len < aim && u0 < cap; i++) { let u = Math.min(cap, u0 + step), o = g.set(st, d * u); if (!reads(fitness(o), h0, f)) { u = u0 + (u - u0) / 2; o = g.set(st, d * u); if (u - u0 < cap * 0.015 || !reads(fitness(o), h0, f)) break; } const p = J.pic(o); if (!p) break; const ink = inkOf(p), i0 = inkOf(pic0); if (ink < 0.5 * i0 || ink > Math.max(0.55, i0 * 1.6)) break;
+        const q = J.diff(prev, p); if (q > 0.3) { if (i > STEPS) return { len: 0, T }; step = (u - u0) * 0.45; continue; }       // too much at once: look closer. It still jumps: not for dragging
+        len += q; u0 = u; prev = p; T.push([len, u]); step = clamp(step * clamp(aim / 5 / Math.max(q, 0.004), 0.5, 2.2), cap * 0.03, cap * 0.4); }
+      return { len, T, pic: prev }; };
+    const m = side(-1), p = side(1); return Object.assign(g, { m, p, fair: Math.min(m.len, p.len) / aim });
+  }
+  const amount = (g, t, aim) => { const s = t < 0 ? g.m : g.p, L = Math.min(s.len, aim), at = Math.min(1, Math.abs(t)) * L; for (let i = 1; i < s.T.length; i++) if (at <= s.T[i][0] + 1e-9) { const a = s.T[i - 1], b = s.T[i]; return (t < 0 ? -1 : 1) * lerp(a[1], b[1], b[0] > a[0] ? (at - a[0]) / (b[0] - a[0]) : 1); } return (t < 0 ? -1 : 1) * s.T[s.T.length - 1][1]; };
+  function mirrorHome(st, J, rnd, still) {      // Mirror on a plain drawing starts from its best looking slices, on one it has already from another count
+    const old = mvs(st).find(m => m.k === 'sym'), ns = [2, 3, 4, 5, 5, 6, 6, 8].filter(n => !old || n !== old.n), pic0 = J.pic(st), i0 = inkOf(pic0); let best = null;
+    for (let i = 0; i < 9; i++) { const n = pick(ns, rnd), m = { k: 'sym', n, m: 1, a: int(-11, 12, rnd) * 15 }, d = still ? 0 : pick([0, 0.2, 0.35, 0.5], rnd), b = m.a * RAD; let o = old ? setMv(st, L => L.map(q => q.k === 'sym' ? m : q)) : add(st, m); if (!old) o = setFx(o, { dx: rd((+st.fx.dx || 0) - d * Math.cos(b)), dy: rd((+st.fx.dy || 0) - d * Math.sin(b)) });
+      const p = J.pic(o); if (!p) continue; const ink = inkOf(p), s = (J.grace ? J.grace(p).score : 0.5) - 3 * Math.max(0, 0.95 * i0 - ink) / (i0 || 1) - 2 * Math.max(0, ink - Math.max(0.45, 1.3 * i0)); if (!best || s > best.s) best = { o, s }; }
+    if (!best || still) return best && best.o; const hAt = live(best.o), F = frame(st.art); let all = 0, r = 1;      // a small one is opened up to fill the face
+    const N = []; for (let i = 20; i > 0; i--) { let c = 0; for (let a = 0; a < 72; a++) if (Math.abs(hAt(F.cx + i / 20 * F.R * Math.cos(a / 72 * 6.2832), F.cy + i / 20 * F.R * Math.sin(a / 72 * 6.2832))) > INK) c++; N.push(c * i); all += c * i; } let sum = 0; for (let i = 0; i < 20; i++) { sum += N[i]; if (sum > 0.06 * all) { r = (20 - i) / 20; break; } }
+    return r < 0.78 ? setFx(best.o, { zoom: rd(clamp(zoomOf(best.o) * Math.min(1.6, 0.86 / r), 0.55, 2.6)) }) : best.o;
+  }
+  function moods(st0, lock) { const st = start(st0), L = lock || []; return MOODS.filter(m => !m.g || !L.includes(m.g) && (m.k !== 'mirror' || hasMv(st, 'sym') || room4(st))); }
+  // two smooth directions under a finger. ctx.mood: which pairs, ctx.recent: pairs not to offer again yet
+  function glide(st0, ctx) {
+    const J = ctx.judge, rnd = ctx.rnd || Math.random, f = clamp(+ctx.far || 0, 0, 1), aim = lerp(0.1, 0.72, f), lock = ctx.keep || [], taste = ctx.taste || {}, recent = ctx.recent || [], last = (recent[recent.length - 1] || '').split(' ').filter(k => k && k !== 'slice' && k !== 'width' && k !== 'share'), ok = moods(st0, lock).some(m => m.k === ctx.mood), mood = ok ? ctx.mood || '' : ''; let st = start(st0), home = null;
+    if (mood === 'mirror' && (!hasMv(st, 'sym') || ctx.other)) { home = mirrorHome(st, J, rnd, lock.has ? lock.has('zoom') : lock.includes('zoom')); if (home) st = home; }
+    const G1 = {}; genes(st, rnd, (g, name, w, cap, set, key, k, need) => { if (!(lock.has ? lock.has(g) : lock.includes(g)) && mvs(st).length + need <= 4) G1[k] = { g, name, w: w * (taste[key] || 1), cap, set, key, k, need }; }, lock.has ? lock.has('zoom') : lock.includes('zoom'));
+    let P0 = (PAIRS[mood] || []).slice(); if (!mood) { if (hasMv(st, 'sym')) P0 = PAIRS.sym.concat(P0.slice(0, 5)); if (st.fx.mix) P0 = PAIRS.mix.concat(P0.slice(0, 5)); }
+    const good = q => q[0] && q[1] && mvs(st).length + q[0].need + q[1].need <= 4, list = L => L.map(n => ({ n, q: n.split(' ').map(k => G1[k]) })).filter(p => good(p.q)); let L = list(P0); if (!L.length) L = list([].concat(...Object.values(PAIRS))); if (!L.length) { const k = Object.values(G1); if (k.length) L = [{ n: k[0].k, q: [k[0], k[1]].filter(Boolean) }]; }
+    const pic0 = J.pic(st), h0 = fitness(st), done = {}, meas = g => done[g.k] || (done[g.k] = gaugeOf(g, st, J, pic0, h0, f, g.aim = g.k === 'width' ? Math.max(aim, 0.3) : aim)); let best = null;
+    for (let t = 0; t < 4 && L.length && pic0; t++) {
+      const W = L.map(p => p.q.reduce((a, g) => a * g.w, 1) * (recent.includes(p.n) ? 0.02 : 1) * (last.some(k => p.n.split(' ').includes(k)) ? 0.3 : 1)); let r = rnd() * W.reduce((a, b) => a + b, 0), i = 0; for (; i < L.length - 1; i++) if ((r -= W[i]) <= 0) break; const p = L.splice(i, 1)[0], q = p.q.map(meas), s = Math.min(...q.map(g => g.fair)) - (recent.includes(p.n) ? 0.3 : 0); if (!best || s > best.s) best = { s, n: p.n, q }; if (s > 0.6) break; }
+    const ax = best ? best.q.filter(g => g.m.len + g.p.len > 0.02) : [], set = (u, v, k) => { let o = st; [u, v].forEach((t, i) => { if (ax[i] && t) o = ax[i].set(o, amount(ax[i], t * k, ax[i].aim)); }); return o; };
+    // both at once can be too much where each alone is fine: corners are pulled in until they read
+    const cor = {}; for (const a of [-1, 1]) for (const b of [-1, 1]) { let k = 1; if (ax[1]) while (k > 0.5 && !reads(fitness(set(a, b, k)), h0, Math.min(1, f + 0.15))) k -= 0.1; cor[a + ',' + b] = k; }
+    const REST = 0.045, soft = t => { t = clamp(+t || 0, -1, 1); return Math.sign(t) * Math.max(0, Math.abs(t) - REST) / (1 - REST); };      // near the start line nothing moves, so the start is easy to find again
+    const at = (u, v) => { u = soft(u); v = soft(v); if (!u && !v) return st; const k = 1 - (1 - cor[(u < 0 ? -1 : 1) + ',' + (v < 0 ? -1 : 1)]) * Math.min(1, 1.6 * Math.min(Math.abs(u), Math.abs(v))); return set(u, v, k); };
+    return { at, labels: [ax[0] ? ax[0].name : '', ax[1] ? ax[1].name : ''], pair: best ? best.n : '', home, mood, stop: 1 };
   }
 
   // ---------------------------------------------------------------- Blend: ways to join a and b, at least one of them a drawing
@@ -558,5 +638,5 @@
     return { at, fix, size: S, KINDS: LANDS.map(l => l.name).sort(), lands: (x0, y0, x1, y1) => all(Math.floor(x0 / S) - 1, Math.floor(y0 / S) - 1, Math.ceil(x1 / S) + 1, Math.ceil(y1 / S) + 1).filter(L => L.x >= x0 - 0.5 && L.x <= x1 + 0.5 && L.y >= y0 - 0.5 && L.y <= y1 + 0.5).map(L => ({ x: L.x, y: L.y, name: L.name })),
       find: name => { let r = null, d = 1e9; for (const L of all(-9, -9, 9, 9)) if (!L.home && L.name === name && Math.hypot(L.x, L.y) < d) { d = Math.hypot(L.x, L.y); r = L; } return r && { x: Math.round(r.x), y: Math.round(r.y), name }; } };
   }
-  G.MouldEvoArt = { on, drawn, portrait, start, key, artId, sample, live, bake, bakeId, fits, zoomOf, thickOf, brood, genes, ways, part, mixed, map: mapOf, untouched, LEANS: Object.keys(LEAN), GROUPS: ['sym', 'flow', 'zoom', 'extras', 'line'], setFx, OPS: Object.keys(OPS), bent, slideRoom, slideIn };
+  G.MouldEvoArt = { on, drawn, portrait, start, key, artId, sample, live, bake, bakeId, fits, zoomOf, thickOf, brood, genes, glide, moods, ways, part, mixed, map: mapOf, untouched, LEANS: Object.keys(LEAN), GROUPS: ['sym', 'flow', 'zoom', 'extras', 'line'], setFx, OPS: Object.keys(OPS), bent, slideRoom, slideIn };
 })(typeof window !== 'undefined' ? window : globalThis);
