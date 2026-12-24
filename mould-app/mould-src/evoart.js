@@ -20,7 +20,7 @@
   const ids = new Map();
   function artId(art) { const k = art.id + '|' + art.data.length + '|' + art.data.slice(-24); let v = ids.get(k); if (!v) { v = 'd' + hash(art.data + art.w + 'x' + art.h + JSON.stringify(art.on || 0)); if (ids.size > 400) ids.clear(); ids.set(k, v); } return v; }
   const lean1 = s => s ? (drawn(s) ? key(s) : JSON.stringify(PIC.map(k => s[k]))) : 0;
-  const fxKey = f => f ? [rd(f.zoom || 1), rd(f.dx || 0), rd(f.dy || 0), f.flip ? 1 : 0, cellsOf(f.thick), f.mix ? [f.mix.k, rd(f.mix.t), lean1(f.mix.a), lean1(f.mix.b)] : 0] : 0;
+  const fxKey = f => f ? [rd(f.zoom || 1), rd(f.dx || 0), rd(f.dy || 0), f.flip ? 1 : 0, cellsOf(f.thick), f.mix ? [f.mix.k, rd(f.mix.t), lean1(f.mix.a), lean1(f.mix.b)] : 0].concat(f.land ? [['land', landKey(f.land)]] : []) : 0;
   function key(st) { return JSON.stringify([artId(st.art), mvs(st), rd(+st.rotate_deg || 0, 1), fxKey(st.fx)]); }
   const cellsOf = t => Math.round((+t || 0) / 0.08);              // thickness goes in steps of one cell
 
@@ -72,12 +72,12 @@
     return n ? keep('t' + n + artId(st.art) + JSON.stringify(fxKey({ mix: m })), () => swell(mk(), n)) : mk();
   }
   function live(st) {      // height at (x, y) mm with every change on
-    const src = read(base(st)), f = st.fx || {}, L = mvs(st), F = frame(st.art), back = L.length ? MV().back(L) : null, a = (+st.rotate_deg || 0) * RAD, c = Math.cos(a), s = Math.sin(a), z = F.R / clamp(+f.zoom || 1, 0.2, 6), g = f.flip ? -1 : 1, dx = (+f.dx || 0) * F.R, dy = (+f.dy || 0) * F.R;
-    return (x, y) => { let u = (x - F.cx) / F.R, v = (y - F.cy) / F.R, q = 0; const u1 = c * u + s * v; v = c * v - s * u; u = u1; if (back) { const p = back(u, v); u = p[0]; v = p[1]; q = p[2] || 0; }
+    const src = read(base(st)), f = st.fx || {}, L = mvs(st), F = frame(st.art), back = L.length ? MV().back(L) : null, a = (+st.rotate_deg || 0) * RAD, c = Math.cos(a), s = Math.sin(a), z = F.R / clamp(+f.zoom || 1, 0.2, 6), g = f.flip ? -1 : 1, dx = (+f.dx || 0) * F.R, dy = (+f.dy || 0) * F.R, land = f.land ? landAt(f.land) : null;
+    return (x, y) => { let u = (x - F.cx) / F.R, v = (y - F.cy) / F.R, q = 0; const u1 = c * u + s * v; v = c * v - s * u; u = u1; if (land) { const p = land(u, v); if (!p) return 0; if (p.length > 2) return p[2]; u = p[0]; v = p[1]; } if (back) { const p = back(u, v); u = p[0]; v = p[1]; q = p[2] || 0; }
       const h = g * src(u * z - dx + F.cx, v * z - dy + F.cy); return q > Math.abs(h) ? q : h; };
   }
   const sample = st => ({ kind: 'drawing', lines: [], closed: [], surf: null, art: st.art, heightAt: live(st), warnings: [] });
-  const untouched = st => { const f = st.fx || {}; return !mvs(st).length && !(+st.rotate_deg) && !f.mix && !cellsOf(f.thick) && !f.flip && Math.abs((f.zoom || 1) - 1) < 1e-3 && !f.dx && !f.dy; };
+  const untouched = st => { const f = st.fx || {}; return !mvs(st).length && !(+st.rotate_deg) && !f.mix && !cellsOf(f.thick) && !f.flip && Math.abs((f.zoom || 1) - 1) < 1e-3 && !f.dx && !f.dy && !f.land; };
   const bakeId = (st, mend) => untouched(st) ? st.art.id : 'e' + hash(key(st) + (mend ? 'm' : ''));      // the same shape always gets the same name
   // changes -> a plain drawing. mend: thin spots made fit to press (the same check the drawing screen has)
   function bake(st, mend) {
@@ -155,7 +155,7 @@
     if (!picks.length) return null; const L = picks.slice().sort((a, b) => (b.o.first ? 1 : 0) - (a.o.first ? 1 : 0));
     return { ops: picks.map(p => p.key), tune: picks.some(p => !p.o.fix), at: s => L.reduce((o, p) => p.o.set(o, s), st), say: s => { const w = picks.slice().sort((a, b) => seen(b.key) - seen(a.key)).map(p => p.o.note(s)).filter((x, i, a) => a.indexOf(x) === i); return [w.length > 1 && (w[0] + ', ' + w[1]).length <= 20 ? w[0] + ', ' + w[1] : w[0], w.join(', ')]; } };
   }
-  const lerpFx = (A, B, t, lerpMoves) => { const a = A.fx || {}, b = B.fx || {}, d = wrap((+B.rotate_deg || 0) - (+A.rotate_deg || 0)); return Object.assign({}, A, { rotate_deg: rd(wrap((+A.rotate_deg || 0) + d * t), 1), moves: MV().clean(lerpMoves(mvs(A), mvs(B), t)), fx: Object.assign({}, a, { zoom: rd(Math.exp(lerp(Math.log(a.zoom || 1), Math.log(b.zoom || 1), t))), dx: rd(lerp(a.dx || 0, b.dx || 0, t)), dy: rd(lerp(a.dy || 0, b.dy || 0, t)), thick: rd(lerp(a.thick || 0, b.thick || 0, t), 2), flip: (t < 0.5 ? a : b).flip ? 1 : 0, mix: (t < 0.5 ? a : b).mix }) }); };
+  const lerpFx = (A, B, t, lerpMoves) => { const a = A.fx || {}, b = B.fx || {}, d = wrap((+B.rotate_deg || 0) - (+A.rotate_deg || 0)); return Object.assign({}, A, { rotate_deg: rd(wrap((+A.rotate_deg || 0) + d * t), 1), moves: MV().clean(lerpMoves(mvs(A), mvs(B), t)), fx: Object.assign({}, a, { zoom: rd(Math.exp(lerp(Math.log(a.zoom || 1), Math.log(b.zoom || 1), t))), dx: rd(lerp(a.dx || 0, b.dx || 0, t)), dy: rd(lerp(a.dy || 0, b.dy || 0, t)), thick: rd(lerp(a.thick || 0, b.thick || 0, t), 2), flip: (t < 0.5 ? a : b).flip ? 1 : 0, mix: (t < 0.5 ? a : b).mix }, a.land || b.land ? { land: (t < 0.5 ? a : b).land } : {}) }); };
   // the last step carried on: what grew keeps growing
   function further(last, st) {
     if (!last || !drawn(last.from) || !drawn(last.to) || artId(last.from.art) !== artId(last.to.art)) return null; const { from, to } = last, P1 = [];
@@ -211,33 +211,111 @@
     return W;
   }
 
+  // ---------------------------------------------------------------- Layouts for the Map: the whole drawing set out in a new way (fx.land)
+  // Works in face units (1 = edge of the round face). c: [x, y, r] is the circle that holds the drawing.
+  // { k: 'set', c, n, a, h } n copies in a circle, each turned a, h: whole set turned
+  // { k: 'pair', c, a, w } two copies side by side; { k: 'big', c, a, w, h } one big and two small; { k: 'four', c, a, w, h } four upright copies
+  // { k: 'half', a, x, y, s } one side of a line through (x, y) and its mirror; { k: 'edge', e, n, c, a, r } the drawing small, with a border round it
+  const LINE = 0.041;                                              // half a line, 0.52 mm
+  const landKey = L => Object.keys(L).sort().map(k => [k, Array.isArray(L[k]) ? L[k].map(v => rd(v)) : typeof L[k] === 'number' ? rd(L[k]) : L[k]]);
+  function discs(L) {      // where the copies go: [x, y, radius, turn, mirrored]
+    const O = [], a = (+L.a || 0) * RAD, h = (+L.h || 0) * RAD, n = L.n | 0, E = 0.97;
+    if (L.k === 'set') { const s = Math.sin(Math.PI / n), r = E * s / (1 + s), d = E - r; for (let i = 0; i < n; i++) { const t = Math.PI / 2 + h - i * 2 * Math.PI / n; O.push([d * Math.cos(t), d * Math.sin(t), r * 0.97, t - Math.PI / 2 + a, 0]); } }
+    if (L.k === 'pair') for (const s of [-1, 1]) O.push([s * E / 2 * Math.cos(h), s * E / 2 * Math.sin(h), E * 0.5, s < 0 ? a : L.w ? -a : a + Math.PI, L.w && s > 0]);
+    if (L.k === 'big') { const g = L.w ? -1 : 1; O.push([0, 0.4 * g, 0.55, a, 0], [-0.377, -0.458 * g, 0.365, a, 0], [0.377, -0.458 * g, 0.365, -a, 1]); for (const o of O) { const x = o[0]; o[0] = x * Math.cos(h) - o[1] * Math.sin(h); o[1] = x * Math.sin(h) + o[1] * Math.cos(h); } }
+    if (L.k === 'four') { const r = E / (1 + Math.SQRT2); for (let i = 0; i < 4; i++) { const t = h + Math.PI / 4 + i * Math.PI / 2, m = i & 1; O.push([Math.SQRT2 * r * Math.cos(t), Math.SQRT2 * r * Math.sin(t), r * 0.97, L.w && m ? -a : a, L.w && m]); } }
+    return O;
+  }
+  const FIT = 1 / 0.94;      // a little room between a layout and the rim
+  function landAt(L) {      // a point of the finished face -> a point of the drawing, [x, y, height] on a border, or null for bare ground
+    const c = L.c || [0, 0, 1], a = (+L.a || 0) * RAD, ca = Math.cos(a), sa = Math.sin(a);
+    if (L.k === 'half') { const z = 1 / (+L.s || 1); return (u, v) => { u = Math.abs(u) * z; v *= z; return [L.x + ca * u - sa * v, L.y + sa * u + ca * v]; }; }
+    if (L.k === 'edge') {
+      const n = L.n, r0 = L.r, dome = d => Math.sqrt(Math.max(0, 1 - (d / LINE) * (d / LINE))), W = 2 * Math.PI / n, z = c[2] / r0, TA = Math.PI / 2;
+      const line = (r, t, lo, hi, g, dg) => { const p = lo + (hi - lo) * g(t), q = (hi - lo) * dg(t) / Math.max(0.3, r); return dome(Math.abs(r - p) / Math.sqrt(1 + q * q)); };
+      const pet = t => Math.abs(Math.cos(n * t / 2)), dpet = t => n / 2 * Math.abs(Math.sin(n * t / 2)), tri = t => Math.abs(((t / W) % 1 + 1) % 1 * 2 - 1), dtri = () => 2 / W, sn = t => 0.5 + 0.5 * Math.sin(n * t / 2), dsn = t => n / 4 * Math.cos(n * t / 2);
+      return (u, v) => { u *= FIT; v *= FIT; const r = Math.hypot(u, v); if (r < r0) { const x = u * z, y = v * z; return [c[0] + ca * x + sa * y, c[1] + ca * y - sa * x]; } if (r > 1.02) return null; const t = Math.atan2(v, u) - TA; let q = 0;
+        if (L.e === 'petal') q = line(r, t, r0 + 0.05, 0.92, pet, dpet); else if (L.e === 'star') q = line(r, t, r0 + 0.05, 0.93, tri, dtri); else if (L.e === 'braid') q = Math.max(line(r, t, r0 + 0.07, 0.92, sn, dsn), line(r, t + W, r0 + 0.07, 0.92, sn, dsn));
+        else { const i = Math.round(t / W), d = Math.abs(Math.sin(t - i * W)) * r, e = i & 1 ? 0.86 : 0.92; q = Math.max(dome(Math.hypot(d, Math.max(0, r - e, r0 + 0.12 - r))), dome(Math.abs(r - r0 - 0.045))); }
+        return q > 0 ? [0, 0, q] : null; };
+    }
+    const D = discs(L).map(d => [d[0], d[1], d[2] * d[2], c[2] / d[2], Math.cos(d[3]), Math.sin(d[3]), d[4] ? -1 : 1]);
+    return (u, v) => { u *= FIT; v *= FIT; for (const d of D) { const x = u - d[0], y = v - d[1]; if (x * x + y * y > d[2]) continue; const p = (x * d[4] + y * d[5]) * d[3] * d[6], q = (y * d[4] - x * d[5]) * d[3]; return [c[0] + p, c[1] + q]; } return null; };
+  }
+  function circle(st) {      // the circle that holds the drawing, small loose specks left out
+    return keepOn('c' + key(st), () => {
+      const f = live(st), F = frame(st.art), n = 64, M = new Uint8Array(n * n), at = i => ((i + 0.5) / n * 2 - 1) * 1.02; let all = 0; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = at(i), y = at(j); if (x * x + y * y < 1.02 && Math.abs(f(F.cx + x * F.R, F.cy + y * F.R)) > 0.2) { M[j * n + i] = 1; all++; } }
+      const big = []; for (let k = 0; k < n * n; k++) if (M[k] === 1) { const Q = [k]; M[k] = 2; for (let h = 0; h < Q.length; h++) { const p = Q[h], i = p % n, j = (p - i) / n; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const I = i + a, J = j + b; if (I >= 0 && J >= 0 && I < n && J < n && M[J * n + I] === 1) { M[J * n + I] = 2; Q.push(J * n + I); } } } if (Q.length > 0.05 * all) for (const p of Q) big.push([at(p % n), at(Math.floor(p / n))]); }
+      if (big.length < 12) return [0, 0, 1]; let x = 0, y = 0, r = 0; for (let i = 1; i < 160; i++) { let b = null, d = -1; for (const p of big) { const q = (p[0] - x) ** 2 + (p[1] - y) ** 2; if (q > d) { d = q; b = p; } } r = Math.sqrt(d); x += (b[0] - x) / (i + 1); y += (b[1] - y) / (i + 1); }
+      r = 0; for (const p of big) r = Math.max(r, Math.hypot(p[0] - x, p[1] - y)); return [rd(x), rd(y), rd(clamp(r + 0.04, 0.3, 1.1))];
+    });
+  }
+
   // ---------------------------------------------------------------- Map: lands of one kind of change each, home in the middle
-  const LANDS = [['Twist', (v, w) => [{ k: 'twist', a: v * 75 }]], ['Swirl', (v, w) => [{ k: 'swirl', a: v * 115 }]], ['Waves', (v, w) => [{ k: 'wave', a: Math.abs(v) * 0.12, f: 1.5 + w, d: v > 0 ? 0 : 90, p: 0 }]], ['Ripples', (v, w) => [{ k: 'ripple', a: Math.abs(v) * 0.075, f: 2.5 + w, p: v > 0 ? 0 : 180 }]],
-    ['Big middle', v => [{ k: 'bulge', a: Math.abs(v) * 0.6 }]], ['Lobes', (v, w, L) => [{ k: 'petal', a: Math.abs(v) * 0.24, n: 3 + L.n % 5, p: v > 0 ? 0 : 180 }]], ['Stretched', v => [{ k: 'stretch', a: Math.abs(v) * 0.36, d: v > 0 ? 45 : -45 }]],
-    ['Mirrors', (v, w, L) => [{ k: 'sym', n: 2 + L.n % 4, m: 1, a: rd(v * 120, 1) }], (v, w) => ({ dx: v * 0.35, dy: w * 0.35 })], ['Rosettes', (v, w, L) => [{ k: 'sym', n: 6 + L.n % 5, m: 1, a: rd(v * 90, 1) }], (v, w) => ({ dx: v * 0.45, dy: w * 0.45 })], ['Pinwheels', (v, w, L) => [{ k: 'sym', n: 3 + L.n % 4, m: 0, a: rd(v * 120, 1) }, { k: 'swirl', a: w * 80 }], (v, w) => ({ dx: v * 0.3, dy: 0 })],
-    ['Copies inside', (v, w) => [{ k: 'echo', n: 2, s: 0.55, a: rd(v * 90, 1) }]], ['Ringed', (v, w) => [{ k: 'twist', a: v * 40 }, { k: 'ring', n: 1, r: 0.95, g: 0.14 }]], ['Close up', () => [], (v, w) => ({ zoom: 1.35 + 0.5 * Math.abs(v), dx: v * 0.3, dy: w * 0.3 })], ['Thick', () => [], v => ({ thick: 0.16 + 0.4 * Math.abs(v), zoom: 1 + 0.15 * v })], ['Pressed in', (v, w) => [{ k: 'twist', a: v * 35 }], () => ({ flip: 1 })],
-    ['On a pattern', (v, w) => [{ k: 'twist', a: v * 25 }], (v, w, L, st) => ({ mix: L.mix || (L.mix = { a: part(st), b: { text: GROUND[L.n % GROUND.length], params: {}, domain: { implicit: UX }, layers: [], moves: [], line_mm: 0.9, style: 'raised', fill_pct: 92 }, k: L.n % 3 ? 'cut' : 'low', t: 0.45 }) })]];
+  // A bending land gives moves. A laid out one tries a few settings on this drawing, keeps the best, and wanders a little round them
+  const some = (n, f) => Array.from({ length: n }, (_, i) => { let k = 0; return f(i, (a, b) => a + (b - a) * rng(4711, i, ++k)); }), near = (v, a, b) => rd(clamp(v, a, b));
+  const fatter = (st, scale) => rd(clamp((0.7 / scale - 0.85) / 2, 0, 0.48) + thickOf(st), 2);      // small copies get thicker lines so they still press
+  const upright = (n, a) => rd(wrap(90 - a - 90 / n), 1);       // turns a mirrored round so that it stands straight
+  const slices = n => u => ({ n: n[Math.min(n.length - 1, Math.floor(u(0, n.length)))], a: Math.round(u(-180, 180)), dx: rd(u(-0.5, 0.5)), dy: rd(u(-0.5, 0.5)), zoom: rd(u(0.85, 1.35)) });
+  const sliced = (st, p, v, w, z) => { const a = p.a + v * 14, M = [{ k: 'sym', n: p.n, m: 1, a: rd(wrap(a), 1) }]; if (p.s) M.push({ k: 'twist', a: rd(p.s + z * 14, 1) }); return { moves: M, turn: upright(p.n, a), fx: { dx: rd(p.dx + w * 0.09), dy: rd(p.dy + z * 0.09), zoom: rd(zoomOf(st) * p.zoom * (1 + 0.08 * w)) } }; };
+  const laid = f => (st, p, v, w, z) => { const L = Object.assign({ c: circle(st) }, f(p, v, w, z)), t = L.turn || 0; delete L.turn; return { land: L, turn: t, fx: { thick: fatter(st, (L.k === 'edge' ? L.r : (L.k === 'big' ? 0.44 : discs(L)[0][2])) / L.c[2]) } }; };
+  const edged = (e, ns, r) => ({ name: '', tries: () => ns.map(n => ({ n })), look: laid((p, v, w, z) => ({ k: 'edge', e, n: p.n, r: rd(r + 0.02 * w), a: rd(v * 16, 1), turn: 0 })) });
+  const BACKS = ['cos(18 atan2(y, x)) = 0', 'sin(9 x) sin(9 y) = 0', 'cos(10 atan2(y, x) + 9 sqrt(x^2 + y^2)) = 0'];      // backgrounds that press well
+  const LANDS = [
+    { name: 'Twist', bend: (v, w) => [{ k: 'twist', a: v * 60 }, { k: 'bulge', a: 0.14 + 0.14 * w }] }, { name: 'Swirl', bend: (v, w) => [{ k: 'swirl', a: v * 85 }, { k: 'stretch', a: 0.1 * w, d: 45 }] },
+    { name: 'Waves', bend: (v, w, z, L) => [{ k: 'wave', a: Math.abs(v) * 0.16, f: 1.6 + 0.5 * w, d: L.n & 2 ? 90 : 0, p: z * 50 }] }, { name: 'Big middle', bend: (v, w) => [{ k: 'bulge', a: 0.1 + Math.abs(v) * 0.5 }, { k: 'twist', a: w * 14 }] },
+    { name: 'Lobes', bend: (v, w, z, L) => [{ k: 'petal', a: Math.abs(v) * 0.26, n: 3 + L.n % 4, p: z * 70 + 90 }] }, { name: 'Leaning', bend: (v, w) => [{ k: 'stretch', a: Math.abs(v) * 0.42, d: v > 0 ? 45 : -45 }, { k: 'bulge', a: 0.12 * w }] },
+    { name: 'Half mirror', tries: () => some(24, (i, u) => ({ a: Math.round((i & 1 ? 180 : 0) + (i % 4 > 1 ? u(-30, 30) : u(-90, 90))), x: rd(u(-0.45, 0.45)), y: rd(u(-0.45, 0.45)), s: rd(u(0.85, 1.25)) })), look: (st, p, v, w, z) => ({ land: { k: 'half', a: rd(p.a + v * 10, 1), x: rd(p.x + w * 0.07), y: rd(p.y + z * 0.07), s: p.s }, turn: 0, fx: {} }) },
+    { name: 'Mirrors', tries: () => some(24, (i, u) => slices([2, 3, 3, 4])(u)), look: sliced }, { name: 'Rosettes', tries: () => some(24, (i, u) => slices([5, 6, 6, 7, 8])(u)), look: sliced },
+    { name: 'Pinwheels', tries: () => some(24, (i, u) => Object.assign(slices([3, 4, 5, 6, 7])(u), { s: Math.round((i & 1 ? 1 : -1) * u(45, 80)) })), look: sliced },
+    { name: 'Kaleidoscope', bare: true, tries: () => some(24, (i, u) => Object.assign(slices([4, 5, 6, 6, 8])(u), { e: i % 3 })), look: (st, p, v, w, z) => { const o = sliced(st, p, v, w, z); return Object.assign(o, { land: { k: 'edge', e: ['petal', 'braid', 'star'][p.e], n: p.e === 1 ? 4 * p.n > 20 ? 2 * p.n : 4 * p.n : p.n > 6 ? 2 * p.n : p.n < 6 ? 3 * p.n : 12, c: [0, 0, 0.95], a: 0, r: 0.77 } }); } },
+    { name: 'Wreath', tries: () => [3, 4, 5].flatMap(n => [0, 90, 180].map(a => ({ n, a }))), look: laid((p, v, w, z) => ({ k: 'set', n: p.n, a: rd(p.a + v * 25, 1), h: rd(z * 20, 1) })) },
+    { name: 'Pair', tries: () => [[0, 1, 0], [25, 1, 0], [-25, 1, 0], [0, 0, 0]].map(([a, w, h]) => ({ a, w, h })), look: laid((p, v, w, z) => ({ k: 'pair', a: rd(p.a + v * 18, 1), w: p.w, h: rd(p.h + z * 12, 1) })) },
+    { name: 'Big and small', tries: () => [0, 1].flatMap(w => [0, 20, -20].map(a => ({ w, a }))), look: laid((p, v, w, z) => ({ k: 'big', a: rd(p.a + v * 20, 1), h: rd(z * 16, 1), w: p.w })) },
+    { name: 'Four of them', tries: () => [0, 45].flatMap(h => [0, 1].map(w => ({ h, w }))), look: laid((p, v, w, z) => ({ k: 'four', a: rd(v * 26, 1), h: rd(p.h + z * 12, 1), w: p.w })) },
+    Object.assign(edged('petal', [10, 12, 14], 0.77), { name: 'Petal edge' }), Object.assign(edged('star', [12, 14, 16], 0.77), { name: 'Star edge' }), Object.assign(edged('rays', [24, 28, 32], 0.72), { name: 'Sun rays' }), Object.assign(edged('braid', [12, 16], 0.76), { name: 'Braid edge' }),
+    { name: 'Close up', tries: () => some(12, (i, u) => ({ zoom: rd(u(1.35, 2)), dx: rd(u(-0.6, 0.6)), dy: rd(u(-0.6, 0.6)) })), look: (st, p, v, w, z) => ({ fx: { zoom: rd(zoomOf(st) * p.zoom * (1 + 0.12 * z)), dx: rd(p.dx + 0.12 * v), dy: rd(p.dy + 0.12 * w) }, turn: rd(z * 14, 1) }) },
+    { name: 'Pressed in', bend: (v, w) => [{ k: 'twist', a: v * 35 }, { k: 'bulge', a: 0.2 + 0.15 * w }], flip: true },
+    { name: 'On a pattern', sure: true, tries: () => [[0, 'low'], [1, 'mid'], [2, 'mid']].map(([g, k]) => ({ g, k })), look: (st, p, v, w, z, L) => { const A = part(st), B = { text: BACKS[p.g], params: {}, domain: { implicit: UX }, layers: [], moves: [], line_mm: 0.9, style: 'raised', fill_pct: 92 }, mid = p.k === 'mid'; return { mix: { a: mid ? B : A, b: mid ? A : B, k: p.k, t: mid ? 0.62 : 0.45 }, moves: [{ k: 'twist', a: rd(v * 22, 1) }, { k: 'bulge', a: rd(0.18 * w) }], turn: rd(z * 14, 1), fx: {} }; } },
+  ];
   function rng(...a) { let h = 2166136261; for (const v of a) { h ^= v | 0; h = Math.imul(h, 16777619); h ^= h >>> 13; h = Math.imul(h, 1540483477); } h ^= h >>> 15; return (h >>> 0) / 4294967296; }
   function noise(seed, x, y) { const i = Math.floor(x), j = Math.floor(y), s = v => v * v * (3 - 2 * v), u = s(x - i), v = s(y - j), g = (a, b) => rng(seed, i + a, j + b) * 2 - 1; return clamp(1.5 * lerp(lerp(g(0, 0), g(1, 0), u), lerp(g(0, 1), g(1, 1), u), v), -1, 1); }
+  const kept = new Map(); function keepOn(k, make) { let v = kept.get(k); if (v === undefined) { v = make(); if (kept.size > 300) kept.clear(); kept.set(k, v); } return v; }
+  // puts a look on the drawing. What the drawing already carries stays, except where the look needs the room
+  function wear(st, o) {
+    let q = o.mix ? Object.assign({}, mixed(st, o.mix.a, o.mix.b, o.mix.k, o.mix.t)) : st; for (const m of o.moves || []) q = hasMv(q, m.k) ? setMv(q, L => L.map(p => p.k === m.k ? m : p)) : room4(q) ? add(q, m) : q;
+    const e = Object.assign({}, o.fx); if (o.land) e.land = o.land; if (Object.keys(e).length) q = setFx(q, e); return o.turn ? Object.assign({}, q, { rotate_deg: rd(wrap((+q.rotate_deg || 0) + o.turn), 1) }) : q;
+  }
+  function rate(st, ink0, L0, soft) {      // how good a spot looks, 0 to 1. ok: worth showing at all
+    let p = null; try { p = VIEW().mini(st, 72); } catch (e) {} if (!p) return { v: -1, ok: false }; const g = VIEW().grace(p), few = up(0, Math.max(0.09, 0.75 * ink0), p.ink), much = up(0.55, 0.36, p.ink);
+    return { v: g.score * 0.6 + 0.4 * g.fill * g.balance + 0.3 * up(0.5, 0.85, g.size) - 0.35 * g.loose - 0.5 * g.clutter - Math.min(0.3, 0.02 * g.cut) - Math.min(0.2, 0.015 * g.bits) + 0.35 * few + 0.35 * much, ok: few > 0.8 && g.fill > 0.5 && g.balance > 0.5 && g.loose < Math.max(0.6, L0 + (soft ? 0.15 : 0.12)), pic: p };
+  }
+  function quick(st, bare) {      // a fast first look: is there some of the drawing near the middle, half way and further out, and not too much
+    const f = live(bare ? setFx(st, { land: 0 }) : st), F = frame(st.art), I = [0, 0, 0], C = [0, 0, 0]; for (let j = 0; j < 20; j++) for (let i = 0; i < 20; i++) { const x = (i - 9.5) / 10, y = (j - 9.5) / 10, r = Math.hypot(x, y); if (r > 0.95) continue; const b = r < 0.36 ? 0 : r < 0.68 ? 1 : 2; C[b]++; if (Math.abs(f(F.cx + x * F.R, F.cy + y * F.R)) > INK) I[b]++; }
+    let s = 0; for (let b = 0; b < 3; b++) { const q = I[b] / C[b]; s += [0.7, 1, 1][b] * (up(0, 0.22, q) - up(0.45, 0.75, q)); } return s;
+  }
+  function best(st, F, ink0, L0) {      // the best few settings of a land for this drawing. Tried once, then remembered
+    return keepOn(F.name + key(st), () => { let T = F.tries(st); if (F.sure) return T; if (T.length > 13) T = T.map(p => [quick(wear(st, F.look(st, p, 0, 0, 0)), !!F.bare), p]).sort((a, b) => b[0] - a[0]).slice(0, 13).map(q => q[1]); const L = T.map(p => { const k = F.look(st, p, 0, 0, 0), s = wear(st, F.bare ? Object.assign(k, { land: 0 }) : k), r = rate(s, ink0, L0); return { p, v: r.v, ok: r.ok, pic: r.pic }; }).filter(q => q.pic).sort((a, b) => b.v - a.v), O = []; for (const q of L) if (!O.length || (O.length < 3 && q.ok && q.v > O[0].v - 0.15 && O.every(o => VIEW().diff(o.pic, q.pic) > 0.2))) O.push(q); return O.map(q => q.p); });
+  }
   function mapOf(st0, seed, opts, lerpMoves) {
-    const st = start(st0), S = lerp(10, 4.6, clamp(((opts || {}).step || 0.6), 0, 1)), lands = new Map(), made = new Map(), free = 4 - mvs(st).length;
-    function land(a, b) { const k = a + ',' + b; let L = lands.get(k); if (L) return L; if (!a && !b) L = { home: true, name: 'Start', x: 0, y: 0, n: 0 }; else { const o = Math.floor(rng(seed, 9) * LANDS.length), i = ((a * 5 + b * 7 + o + (rng(seed, a, b, 1) < 0.3 ? 1 : 0)) % LANDS.length + LANDS.length) % LANDS.length; L = { f: LANDS[i], name: LANDS[i][0], n: Math.floor(rng(seed, a, b, 2) * 60), x: a * S + (rng(seed, a, b, 3) - 0.5) * S * 0.5, y: b * S + (rng(seed, a, b, 4) - 0.5) * S * 0.5 }; } lands.set(k, L); return L; }
-    function look(L, i, j, cut) {      // the drawing as this land wears it
-      if (L.home) { const d = Math.hypot(i, j) / S; return d < 0.01 ? st : Object.assign({}, st, { rotate_deg: rd(wrap((+st.rotate_deg || 0) + noise(seed + 1, i / 5, j / 5) * 30 * Math.min(1, d * 1.5)), 1), fx: Object.assign({}, st.fx, { zoom: rd(zoomOf(st) * Math.exp(noise(seed + 2, i / 5, j / 5) * 0.18)) }) }); }
-      const q = v => (v < 0 ? -1 : 1) * lerp(0.3, 1, Math.abs(v)) * (cut || 1), v = q(noise(seed + 3, i / 3.5 + 0.31, j / 3.5 + 0.17)), w = q(noise(seed + 4, i / 4 + 0.57, j / 4 + 0.71)); let o = st;
-      for (const m of L.f[1](v, w, L)) { const have = mvs(o).find(p => p.k === m.k); o = have ? setMv(o, Q => Q.map(p => p.k === m.k ? m : p)) : mvs(o).length < 4 ? add(o, m) : o; }
-      if (L.f[2]) { const x = L.f[2](v, w, L, st); if (x.mix) o = Object.assign({}, mixed(st, x.mix.a, x.mix.b, x.mix.k, x.mix.t), { moves: MV().clean(L.f[1](v, w, L)) }); else { const e = {}; for (const k of Object.keys(x)) e[k] = k === 'zoom' ? rd(clamp(zoomOf(st) * x.zoom, 0.5, 3)) : k === 'flip' ? (st.fx.flip ? 0 : 1) : rd(x[k]); o = setFx(o, e); } }
-      return o;
+    const st = start(st0), S = lerp(10, 4.6, clamp(((opts || {}).step || 0.6), 0, 1)), lands = new Map(), made = new Map(), N = LANDS.length; let i0 = null, l0 = 0; const ink0 = () => { if (i0 === null) { const p = VIEW().mini(st, 72); i0 = inkOf(p); l0 = p ? VIEW().grace(p).loose : 0; } return i0; };
+    function land(a, b) { const k = a + ',' + b; let L = lands.get(k); if (L) return L; if (!a && !b) L = { home: true, name: 'Start', x: 0, y: 0, n: 0 }; else { const o = Math.floor(rng(seed, 9) * N), i = ((a * 5 + b * 9 + o) % N + N) % N; L = { f: LANDS[i], name: LANDS[i].name, n: Math.floor(rng(seed, a, b, 2) * 60), x: a * S + (rng(seed, a, b, 3) - 0.5) * S * 0.5, y: b * S + (rng(seed, a, b, 4) - 0.5) * S * 0.5 }; } lands.set(k, L); return L; }
+    function look(L, i, j, cut) {      // the drawing as this land wears it. cut: 1 all of the wandering, 0 none
+      const c = cut === undefined ? 1 : cut, go = (n, x, y, d) => noise(seed + n, i / d + x, j / d + y) * c, v = go(3, 0.31, 0.17, 3.5), w = go(4, 0.57, 0.71, 4), z = go(5, 0.13, 0.43, 4.5);
+      if (L.home) { const d = Math.min(1, 0.62 + 0.6 * Math.hypot(i, j) / S), v = go(3, 0.31, 0.17, 2.2), w = go(4, 0.57, 0.71, 2.4), z = go(5, 0.13, 0.43, 2.6); return !i && !j ? st : wear(st, { moves: free(st) ? [{ k: 'twist', a: rd(v * 44 * d, 1) }, { k: 'bulge', a: rd(0.4 * w * d) }] : [], turn: rd(z * 34 * d, 1), fx: { zoom: rd(zoomOf(st) * Math.exp(z * 0.16 * d)) } }); }
+      const F = L.f; if (F.bend) { const s = (L.n & 1 ? 1 : -1) * lerp(0.38, 1, (v + 1) / 2) * (0.55 + 0.45 * c); return wear(st, { moves: F.bend(s, w, z, L), turn: rd(z * 8, 1), fx: F.flip ? { flip: st.fx.flip ? 0 : 1 } : {} }); }
+      const P = best(st, F, ink0(), l0); return P.length ? wear(st, F.look(st, P[L.n % P.length], v, w, z, L)) : st;
     }
-    function where(i, j) { const a = Math.round(i / S), b = Math.round(j / S); let p = null, q = null, dp = 1e9, dq = 1e9; for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) { const L = land(a + x, b + y), d = Math.hypot(i - L.x, j - L.y) * (L.home ? 1.8 : 1); if (d < dp) { q = p; dq = dp; p = L; dp = d; } else if (d < dq) { q = L; dq = d; } } return { p, q, t: 0.5 * (1 - up(0, 1.6, dq - dp)) }; }
-    function at(i, j) { i = Math.round(+i || 0); j = Math.round(+j || 0); const k = i + ',' + j; let c = made.get(k); if (c) return c; const { p, q, t } = where(i, j); let s = !i && !j ? st : look(p, i, j); if ((i || j) && t > 0.05) { const o = look(q, i, j); if (!(s.fx.mix || o.fx.mix)) s = lerpFx(s, o, t, lerpMoves); } c = { st: s, name: !i && !j ? 'Start' : p.name, land: p.name, home: !i && !j }; if (made.size > 3000) made.clear(); made.set(k, c); return c; }
-    const good = new Map(); let ink0 = null;
-    function fix(i, j, J) {      // a spot that came out nearly empty is pulled back toward the drawing
-      const c = at(i, j); if (c.home || !J || !J.pic) return c; const k = Math.round(i) + ',' + Math.round(j); if (good.has(k)) return good.get(k); if (ink0 === null) ink0 = inkOf(J.pic(st)); let o = c; const { p } = where(Math.round(i), Math.round(j)), bad = s => { const v = J.pic(s); return !v || inkOf(v) < Math.min(0.5 * ink0, 0.1); };
-      if (bad(c.st)) for (const cut of [0.6, 0.3, 0.1]) { const s = look(p, Math.round(i), Math.round(j), cut); if (!bad(s)) { o = Object.assign({}, c, { st: s }); break; } if (cut === 0.1) o = Object.assign({}, c, { st }); } if (good.size > 3000) good.clear(); good.set(k, o); return o;
+    const free = s => mvs(s).length < 3 && !hasMv(s, 'twist') && !hasMv(s, 'bulge'), soft = L => L.home || !!(L.f.bend && !L.f.flip);
+    function where(i, j) { const a = Math.round(i / S), b = Math.round(j / S); let p = null, q = null, dp = 1e9, dq = 1e9; for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) { const L = land(a + x, b + y), d = Math.hypot(i - L.x, j - L.y) * (L.home ? 1.8 : 1); if (d < dp) { q = p; dq = dp; p = L; dp = d; } else if (d < dq) { q = L; dq = d; } } return { p, q, t: 0.5 * (1 - up(0, 2.2, dq - dp)) }; }
+    function at(i, j) { i = Math.round(+i || 0); j = Math.round(+j || 0); const k = i + ',' + j; let c = made.get(k); if (c) return c; const { p, q, t } = where(i, j); let s = !i && !j ? st : look(p, i, j); if ((i || j) && t > 0.05 && soft(p) && soft(q)) s = lerpFx(s, look(q, i, j), t, lerpMoves); c = { st: s, name: !i && !j ? 'Start' : p.name, land: p.name, home: !i && !j }; if (made.size > 3000) made.clear(); made.set(k, c); return c; }
+    const good = new Map();
+    function fix(i, j, J) {      // a weak spot is pulled back toward the heart of its land, which is known to be good
+      const c = at(i, j); if (c.home || !J || !J.pic) return c; i = Math.round(i); j = Math.round(j); const k = i + ',' + j; if (good.has(k)) return good.get(k); let o = c, r = rate(c.st, ink0(), l0, true);
+      if (!r.ok) { const { p } = where(i, j); for (const cut of [0.5, 0]) { const s = look(p, i, j, cut), q = rate(s, ink0(), l0, true); if (q.v > r.v) { o = Object.assign({}, c, { st: s }); r = q; } if (q.ok) break; } } if (good.size > 3000) good.clear(); good.set(k, o); return o;
     }
     const all = (a0, b0, a1, b1) => { const L = []; for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) L.push(land(a, b)); return L; };
-    return { at, fix, size: S, KINDS: LANDS.map(l => l[0]).sort(), lands: (x0, y0, x1, y1) => all(Math.floor(x0 / S) - 1, Math.floor(y0 / S) - 1, Math.ceil(x1 / S) + 1, Math.ceil(y1 / S) + 1).filter(L => L.x >= x0 - 0.5 && L.x <= x1 + 0.5 && L.y >= y0 - 0.5 && L.y <= y1 + 0.5).map(L => ({ x: L.x, y: L.y, name: L.name })),
+    return { at, fix, size: S, KINDS: LANDS.map(l => l.name).sort(), lands: (x0, y0, x1, y1) => all(Math.floor(x0 / S) - 1, Math.floor(y0 / S) - 1, Math.ceil(x1 / S) + 1, Math.ceil(y1 / S) + 1).filter(L => L.x >= x0 - 0.5 && L.x <= x1 + 0.5 && L.y >= y0 - 0.5 && L.y <= y1 + 0.5).map(L => ({ x: L.x, y: L.y, name: L.name })),
       find: name => { let r = null, d = 1e9; for (const L of all(-9, -9, 9, 9)) if (!L.home && L.name === name && Math.hypot(L.x, L.y) < d) { d = Math.hypot(L.x, L.y); r = L; } return r && { x: Math.round(r.x), y: Math.round(r.y), name }; } };
   }
   G.MouldEvoArt = { on, drawn, portrait, start, key, artId, sample, live, bake, bakeId, fits, zoomOf, thickOf, brood, genes, ways, part, mixed, map: mapOf, untouched, LEANS: Object.keys(LEAN), GROUPS: ['sym', 'flow', 'zoom', 'extras', 'line'], setFx, OPS: Object.keys(OPS) };
