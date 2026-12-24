@@ -669,6 +669,7 @@
 
   // ---------------------------------------------------------------- glide: two smooth directions under a finger
   function glide(st0, ctx0) {
+    if (isArt(st0)) return ART().glide(st0, ctx0);
     const ctx = norm(ctx0), st = clone(st0), J = ctx.judge, I = info(st), rnd = ctx.rnd, aim = Math.min(0.75, target(ctx.far).mid * 2), genes = [], pic0 = J ? J.pic(st) : null; ctx.g0 = graceOf(J, pic0); const ro = round(ctx), pet = petals(st, I.sp), taste = ctx.taste || {};
     // a number is named by what it does to the picture
     const numName = q => { if (pet && pet.n > 2 && pet.n < 25) { const p = petals(setKnobs(st, [[q, q.v * 1.25]])); if (p && Math.abs(p.wide - pet.wide) / 0.03 >= Math.abs(p.low - pet.low) / 0.06) return 'petal width'; return 'petal depth'; } return { parametric: 'loop size', explicit: 'wave shape' }[I.kind] || 'shape'; };
@@ -683,7 +684,6 @@
       add('zoom', 'turn', 0.35, 25, (o, u) => Object.assign({}, o, { rotate_deg: ((+st.rotate_deg || 0) + u + 540) % 360 - 180 }));
       add('line', 'line width', 0.02, 0.3, (o, u) => Object.assign({}, o, { line_mm: clamp((+st.line_mm || 0.8) + u, 0.6, 1.6) }));
     }
-    if (isArt(st)) ART().genes(st, rnd, add);
     const ax = [], tried = [], pics = o => { try { return J.pic(o); } catch (e) { return null; } }, d = o => { const p = pics(o); return p ? J.diff(pic0, p) : null; };
     // try some ways: each must keep changing over the whole drag, look different to each side, not jump, and stay pretty
     for (let t = 0; t < 16 && genes.length && tried.filter(g => g.cost < 0.25).length < 2 && (t < 7 || tried.length < 2); t++) {
