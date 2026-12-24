@@ -80,20 +80,20 @@
     const L = new Int32Array(w * h), S = [0], Q = new Int32Array(w * h); for (let k0 = 0; k0 < L.length; k0++) { if (L[k0] || !is(k0)) continue; const id = S.length; let n = 0, e = 0; Q[e++] = k0; L[k0] = id; while (n < e) { const k = Q[n++], i = k % w; if (i > 0 && !L[k - 1] && is(k - 1)) { L[k - 1] = id; Q[e++] = k - 1; } if (i < w - 1 && !L[k + 1] && is(k + 1)) { L[k + 1] = id; Q[e++] = k + 1; } if (k >= w && !L[k - w] && is(k - w)) { L[k - w] = id; Q[e++] = k - w; } if (k < L.length - w && !L[k + w] && is(k + w)) { L[k + w] = id; Q[e++] = k + w; } } S.push(e); }
     return { L, S };
   }
-  // what is solid in a picture: its lines, the areas they close in, and how far every cell is from both
+  // what is solid in a picture: its lines, the areas they close in, and how far every cell is from them
   function shape(s, art) {
     return hold('s' + JSON.stringify(art.on || 0) + art.w + lean1(s), () => {
       const g = ras(s, art), { V, w, h, px } = g, F = frame(art), face = Math.PI * F.R * F.R / px / px, line = new Uint8Array(w * h), solid = new Uint8Array(w * h), hole = new Uint8Array(w * h); for (let k = 0; k < V.length; k++) if (Math.abs(V[k]) > 28) line[k] = 1;
       const b = blobs(w, h, k => !line[k]), rim = b.L[0] || 0, big = 6 / px / px; let shut = 0, sum = 0; for (let k = 0; k < V.length; k++) { const q = b.L[k], n = b.S[q]; if (q && q !== rim && n < face * 0.3) { solid[k] = 1; sum++; if (n > big) { hole[k] = 1; shut++; } } else if (Math.abs(V[k]) > INK * 60) { solid[k] = 1; sum++; } }
       if (sum > face * 0.6) for (let k = 0; k < V.length; k++) solid[k] = Math.abs(V[k]) > INK * 60 ? 1 : 0;
-      return { w, h, px, x0: g.x0, y1: g.y1, V, line, hole, shut: shut / face, D: far(solid, w, h, px), E: far(line, w, h, px) };
+      return { w, h, px, x0: g.x0, y1: g.y1, hole, shut: shut / face, D: far(solid, w, h, px) };
     });
   }
   const readF = (g, D) => { const { w, h, px, x0, y1 } = g; return (x, y) => { const i = Math.round((x - x0) / px - 0.5), j = Math.round((y1 - y) / px - 0.5); return i >= 0 && j >= 0 && i < w && j < h ? D[j * w + i] : 99; }; };
   // a partner's heights. A formula's picture has the plain band in it: mirror the pattern over it, so it can be moved about
   function pure(s, art) {
-    const g = ras(s, art), o = art.on || {}, f = (G.V5B || {}).V6F; if (drawn(s) || o.ptype === 'ear6' || o.top === 'full' || !f) return g;
-    return hold('p' + JSON.stringify(o) + art.w + lean1(s), () => { const { w, h, px, y1 } = g, V = g.V.slice(), n = Math.ceil((y1 - f.BAND_Y + f.BAND_W) / px); for (let j = 0; j < n; j++) { const q = Math.min(h - 1, 2 * n - j); V.copyWithin(j * w, q * w, q * w + w); } return Object.assign({}, g, { V }); });
+    const g = ras(s, art), o = art.on || {}; if (drawn(s) || o.ptype === 'ear6' || o.top === 'full') return g;      // the band starts at y = 10.8, soft over 1.2 mm
+    return hold('p' + JSON.stringify(o) + art.w + lean1(s), () => { const { w, h, px, y1 } = g, V = g.V.slice(), n = Math.ceil((y1 - 10.1) / px); for (let j = 0; j < n; j++) { const q = Math.min(h - 1, 2 * n - j); V.copyWithin(j * w, q * w, q * w + w); } return Object.assign({}, g, { V }); });
   }
   const bolder = (s, art, n) => n ? hold('b' + n + JSON.stringify(art.on || 0) + art.w + lean1(s), () => swell(pure(s, art), n)) : pure(s, art);
   const fat = z => z > 0.9 ? 0 : z > 0.72 ? 1 : z > 0.55 ? 2 : 3;      // a design made smaller gets its lines back
@@ -101,7 +101,7 @@
   function placed(s, art, z, x, y) { const F = frame(art), f = read(bolder(s, art, fat(z))), cx = F.cx + x * F.R, cy = F.cy + y * F.R; return (u, v) => f((u - cx) / z + F.cx, (v - cy) / z + F.cy); }
   function middle(s, art) { return hold('c' + JSON.stringify(art.on || 0) + art.w + lean1(s), () => { const g = ras(s, art), F = frame(art), { V, w, h, px } = g; let a = 1e9, b = -1, c = 1e9, d = -1; for (let j = 0, k = 0; j < h; j++) for (let i = 0; i < w; i++, k++) if (Math.abs(V[k]) > 20) { if (i < a) a = i; if (i > b) b = i; if (j < c) c = j; if (j > d) d = j; } return b < 0 ? [0, 0] : [(g.x0 + (a + b + 1) / 2 * px - F.cx) / F.R, (g.y1 - (c + d + 1) / 2 * px - F.cy) / F.R]; }); }
   // the same, but a pattern stays full size (it fills any space), and a drawing goes by its real middle, as far as c (0 to 1) says
-  function face(s, art, z, x, y, c) { if (!drawn(s)) return read(pure(s, art)); const q = c ? middle(s, art) : [0, 0]; return placed(s, art, z, x - q[0] * z * (c || 0), y - q[1] * z * (c || 0)); }
+  function face(s, art, z, x, y, c) { if (!drawn(s)) return read(ras(s, art)); const q = c ? middle(s, art) : [0, 0]; return placed(s, art, z, x - q[0] * z * (c || 0), y - q[1] * z * (c || 0)); }
   // each cell goes to one design: d < 0 is a, d > 0 is b, with a raised line between. Bits the line would cut off too short are left out
   function split(art, a, b, d, o) {
     const e = 0.42, px2 = art.px / 2, { w, h, px, x0, y1 } = art, V = new Int8Array(w * h), W = new Uint8Array(w * h), cut = new Uint8Array(w * h);
@@ -121,18 +121,18 @@
     behind: (m, art, t) => back(m, art, t, 1),
     press: (m, art, t) => back(m, art, t, 0),
     // b only inside the closed shapes of a
-    fill(m, art, t) { const S = shape(m.a, art), F = frame(art), z = lerp(1, 1.7, up(0.5, 1, t)), f = placed(m.a, art, z, 0, 0), E = readF(S, S.E), O = readF(S, S.hole), b = read(pure(m.b, art)), H = lerp(0.5, 0.95, up(0, 0.5, t));
-      return split(art, f, (x, y) => H * b(x, y), (x, y) => { const u = (x - F.cx) / z + F.cx, v = (y - F.cy) / z + F.cy; return O(u, v) && O(u, v) < 9 ? (z * E(u, v) > 0.6 ? 9 : 5) : -9; }, {}); },
+    fill(m, art, t) { const S = shape(m.a, art), F = frame(art), z = lerp(1, 1.7, up(0.5, 1, t)), f = placed(m.a, art, z, 0, 0), O = readF(S, S.hole), b = read(ras(m.b, art)), H = lerp(0.5, 0.95, up(0, 0.5, t));
+      return split(art, f, (x, y) => H * b(x, y), (x, y) => { const u = (x - F.cx) / z + F.cx, v = (y - F.cy) / z + F.cy; return O(u, v) && O(u, v) < 9 ? 9 : -9; }, {}); },
     // a raised S line with a design on each side, each moved over into its own part
     yin(m, art, t) { const F = frame(art), k = lerp(-1.05, 1.05, t), half = q => { const w = (q + 1) / 2, z = clamp(w * 1.32, 0.56, 1); return { z, c: up(1, 0.7, z), x: (1 - w) }; }, A = half(-k), B = half(k), e = 0.36 * (1 - k * k), y = 0.62 * e, a = face(m.a, art, A.z, -A.x * 0.72, y, A.c), b = face(m.b, art, B.z, B.x * 0.72, -y, B.c);
       return split(art, a, b, (x, y) => { const u = (x - F.cx) / F.R, v = (y - F.cy) / F.R; return (u + k - e * Math.sin(v * 2.8)) * F.R / hyp(1, e * 2.8 * Math.cos(v * 2.8)); }); },
     horizon(m, art, t) { const F = frame(art), k = lerp(-1.05, 1.05, t), half = q => { const w = (q + 1) / 2, z = clamp(w * 1.2, 0.56, 1); return { z, c: up(1, 0.7, z), x: (1 - w) }; }, A = half(-k), B = half(k), a = face(m.a, art, A.z, 0, A.x * 0.86, A.c), b = face(m.b, art, B.z, 0, -B.x * 0.84, B.c);
       return split(art, a, b, (x, y) => { const u = (x - F.cx) / F.R, v = (y - F.cy) / F.R; return (k * 0.95 - v + 0.07 * Math.sin(u * 5)) * F.R / hyp(1, 0.35 * Math.cos(u * 5)); }); },
     // b whole in a round frame that starts small at the lower right and grows
-    badge(m, art, t) { const F = frame(art), r = t < 0.55 ? lerp(0.36, 0.62, t / 0.55) : lerp(0.62, 1.12, (t - 0.55) / 0.45), q = Math.max(0, 0.95 - r), cx = F.cx + 0.68 * q * F.R, cy = F.cy - 0.68 * q * F.R, e = up(0, 0.55, t), a = face(m.a, art, lerp(1, 0.78, e), -0.2 * e, 0.24 * e), b = placed(m.b, art, Math.min(1, r * 0.92), (cx - F.cx) / F.R, (cy - F.cy) / F.R);
+    badge(m, art, t) { const F = frame(art), r = t < 0.55 ? lerp(0.36, 0.62, t / 0.55) : lerp(0.62, 1.12, (t - 0.55) / 0.45), q = Math.max(0, 0.95 - r), cx = F.cx + 0.68 * q * F.R, cy = F.cy - 0.68 * q * F.R, e = up(0, 0.55, t), a = face(m.a, art, lerp(1, 0.78, e), -0.2 * e, 0.24 * e), b = placed(m.b, art, clamp(r * 0.92, drawn(m.b) ? 0 : 0.7, 1), (cx - F.cx) / F.R, (cy - F.cy) / F.R);
       return split(art, a, b, (x, y) => r * F.R - hyp(x - cx, y - cy)); },
     // a in a round frame in the middle, b mirrored round the rim
-    rim(m, art, t) { const F = frame(art), r = lerp(0.96, 0.4, t ** 0.7), a = placed(m.a, art, r * 0.94, 0, 0), b0 = read(pure(m.b, art)), n = 8, wd = Math.PI / n, w0 = drawn(m.b) ? slice(m.b, art, wd) : 0, b = !drawn(m.b) ? b0 : (x, y) => { const X = x - F.cx, Y = y - F.cy, q = hyp(X, Y); let w = Math.atan2(Y, X) - Math.PI / 2; w = Math.abs(w - 2 * wd * Math.round(w / (2 * wd))) + w0; return b0(F.cx + q * Math.cos(w), F.cy + q * Math.sin(w)); };
+    rim(m, art, t) { const F = frame(art), r = lerp(0.96, 0.4, t ** 0.7), a = placed(m.a, art, Math.max(r * 0.94, drawn(m.a) ? 0 : 0.7), 0, 0), b0 = read(ras(m.b, art)), n = 6, wd = Math.PI / n, w0 = drawn(m.b) ? slice(m.b, art, wd) : 0, b = !drawn(m.b) ? b0 : (x, y) => { const X = x - F.cx, Y = y - F.cy, q = hyp(X, Y); let w = Math.atan2(Y, X) - Math.PI / 2; w = Math.abs(w - 2 * wd * Math.round(w / (2 * wd))) + w0; return b0(F.cx + q * Math.cos(w), F.cy + q * Math.sin(w)); };
       return split(art, a, b, (x, y) => hyp(x - F.cx, y - F.cy) - r * F.R); },
   };
   function base(st) {      // the picture before it is bent
