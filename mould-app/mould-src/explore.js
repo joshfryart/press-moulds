@@ -318,6 +318,8 @@ function mapUI() {      // the map you last had on this branch stays, with your 
   if (c.map === m.key && c.at && !(Math.abs(m.x - c.at[0]) < 3 && Math.abs(m.y - c.at[1]) < 3)) { m.x = c.at[0]; m.y = c.at[1]; } store();
   const cv = h('canvas', { class: 'xmapcv', id: 'xMapCv' }); el.stage.replaceChildren(h('div', { class: 'xmapw' }, cv));
   mp = { m, cv, map: (D.nodes[m.root].st.art ? EVO.artMap : MAP.make)(D.nodes[m.root].st, m.seed, { step: 0.3 + 0.7 * m.step }), cells: new Map(), sel: null, dirty: true, vx: 0, vy: 0, far: 0 }; mapActs();
+  if (D.nodes[m.root].st.art) { const own = {}, fix = mp.map.fix; for (const n of Object.values(D.nodes)) if (n.map === m.key && n.at) own[n.at.join()] = n;      // a drawing you kept from a spot stays on that spot, whatever the map would draw there now
+    mp.map.fix = (i, j, J) => { const n = own[i + ',' + j]; return n ? { st: n.st, name: n.note ? n.note[0].toUpperCase() + n.note.slice(1) : 'Kept', land: '', home: false } : fix(i, j, J); }; }
   if (c.map === m.key && c.at) mp.ring = c.at; info('Drag to wander. Tap a shape to stop there.');
   const pts = new Map(); let mv = 0, t0 = 0, last = 0, pinch = 0, hold = 0;
   cv.onpointerdown = e => { try { cv.setPointerCapture(e.pointerId); } catch (er) {} pts.set(e.pointerId, [e.clientX, e.clientY]); mp.vx = mp.vy = 0; if (pts.size === 1) { mv = 0; t0 = performance.now(); clearTimeout(hold); hold = setTimeout(() => { if (mv < 8 && pts.size === 1 && mp) { mv = 99; const q = cellAt(e); selCell(q); peek(mp.sel.st, mp.sel.name, () => { mapKeep(); setMode('grow'); }); } }, 450); } else { pinch = span(pts); mv = 99; } };
