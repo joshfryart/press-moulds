@@ -368,6 +368,7 @@ const keepX = await p.evaluate(() => { const db = JSON.parse(JSON.stringify(wind
   localStorage.setItem('mould.db', JSON.stringify(db)); localStorage.removeItem('mould.cardfix1'); return keep; });
 await p.reload();
 await p.waitForFunction(() => document.querySelector('#busy')?.style.display === 'none' && document.querySelector('#stat')?.textContent.length > 0, null, { timeout: 120000 });
+await p.waitForFunction(() => window.MouldLib && window.MouldLib.db().moulds.some(x => x.name === 'Crosshatch disc'), null, { timeout: 30000 });
 const xc = await p.evaluate(() => { const ms = window.MouldLib.db().moulds, m = ms.find(x => x.name === 'Crosshatch disc'), o = ms.find(x => x.name === 'Crosshatch disc (old copy)');
   return { card: m.card, prints: window.MouldUI.formulaOf(m), line: m.state.line_mm, copy: o && o.text }; });
 console.log('crosshatch card repair:', JSON.stringify(xc));
@@ -496,7 +497,7 @@ if (!(await p.locator('#plateGh').count())) errs.push('plate has no Send to GitH
     console.log('drawn', type, JSON.stringify(st)); if (st.ptype !== pt || !st.art || st.page !== 'design' || /fail|error|Abort/i.test(st.err)) errs.push('drawing did not become the design: ' + type); }
   // Evolve on that drawing: 8 kids, one saved and taken out again, one used as the design
   { const st = () => p.evaluate(() => { const s = JSON.parse(localStorage.getItem('mould.v5b')); return { id: s.art && s.art.id, fx: s.fx, moves: (s.moves || []).length }; }), was = await st(), saved = () => p.evaluate(() => window.MouldLib.db().moulds.filter(m => m.group === 'Evolve').map(m => [m.name, !!m.state.art, !!m.state.fx]));
-    await p.click('#fromEvolve'); await p.waitForSelector('#explore .xtile', { timeout: 8000 }); await grown(); const k = await p.locator('#explore .xtile:not(.mid):not([disabled])').count(); await p.screenshot({ path: process.argv[3] + '/39-evolve-drawing.png' });
+    await p.click('#fromEvolve'); await p.waitForSelector('#explore', { timeout: 8000 }); await p.click('.xseg [data-m="grow"]'); await grown(); const k = await p.locator('#explore .xtile:not(.mid):not([disabled])').count(); await p.screenshot({ path: process.argv[3] + '/39-evolve-drawing.png' });
     const n0 = (await saved()).length; await p.locator('#explore .xcorn').nth(2).click(); await p.waitForFunction(() => document.querySelectorAll('#explore .xcorn.on').length === 1, null, { timeout: 60000 }); const s1 = await saved(); await p.locator('#explore .xcorn').nth(2).click(); await p.waitForTimeout(300); const n2 = (await saved()).length;
     await p.locator('#explore .xtile:not(.mid):not([disabled])').first().click(); await grown(); await p.click('#xUse'); await p.waitForFunction(() => !document.querySelector('#explore'), null, { timeout: 60000 }); await p.waitForTimeout(1500); await p.waitForFunction(() => document.querySelector('#busy')?.style.display === 'none', null, { timeout: 120000 }); const now = await st(), er = await p.textContent('#err');
     console.log('evolved drawing:', k, 'kids, saved', JSON.stringify(s1.filter(q => q[1])), JSON.stringify(was), '->', JSON.stringify(now), er); if (k < 7 || s1.length !== n0 + 1 || n2 !== n0 || !s1.some(q => q[1] && !q[2]) || !now.id || now.id === was.id || now.fx || now.moves || /fail|error|Abort/i.test(er)) errs.push('evolving a drawing failed'); }
