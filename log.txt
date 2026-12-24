@@ -1,0 +1,49 @@
+7.3s ok load
+8.1s first 8 ms 850
+8.3s ok grow small
+8.9s ok grow medium
+9.6s ok grow big
+10.3s save ms 661
+10.4s save ms 130
+10.4s [["Nova drawing",true,false,"sample1"],["Fjord drawing",true,false,"e1h1ae2nerc5m3"]]
+10.5s ok save
+11.7s ok grow wild
+11.7s Any way
+Calmer
+Busier
+Bolder
+Finer
+More even
+More flow
+More petals
+Fewer petals
+13.2s ok leans
+14.2s ok lock sheet
+18.3s ok tune
+20.7s ↔ swirl
+↕ size
+20.8s ok glide
+20.8s Any way
+Bend
+Mirror
+Size and place
+Lines
+24.1s ok glide moods
+41.5s ok map
+48.9s Other behind
+Other round the rim
+Other in a frame
+Split by a wave
+This round the rim
+Top and bottom
+Other pressed in
+49.0s ok blend
+49.5s use ms 428
+51.9s ["e10f5zya1fmsbfy",null,0,""]
+51.9s ok keep and use
+53.5s ok back in
+53.5s store kB 20
+56.9s ok reload
+60.2s ok moulds
+66.3s ok dark small
+66.3s ALL OK
