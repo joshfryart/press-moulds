@@ -258,8 +258,8 @@
   const upright = (n, a) => rd(wrap(90 - a - 90 / n), 1);       // turns a mirrored round so that it stands straight
   const slices = n => u => ({ n: n[Math.min(n.length - 1, Math.floor(u(0, n.length)))], a: Math.round(u(-180, 180)), dx: rd(u(-0.5, 0.5)), dy: rd(u(-0.5, 0.5)), zoom: rd(u(0.85, 1.35)) });
   const sliced = (st, p, v, w, z) => { const a = p.a + v * 14, M = [{ k: 'sym', n: p.n, m: 1, a: rd(wrap(a), 1) }]; if (p.s) M.push({ k: 'twist', a: rd(p.s + z * 14, 1) }); return { moves: M, turn: upright(p.n, a), fx: { dx: rd(p.dx + w * 0.09), dy: rd(p.dy + z * 0.09), zoom: rd(zoomOf(st) * p.zoom * (1 + 0.08 * w)) } }; };
-  const laid = f => (st, p, v, w, z) => { const L = Object.assign({ c: circle(st) }, f(p, v, w, z)), t = L.turn || 0; delete L.turn; return { land: L, turn: t, fx: { thick: fatter(st, (L.k === 'edge' ? L.r : (L.k === 'big' ? 0.44 : discs(L)[0][2])) / L.c[2]) } }; };
-  const edged = (e, ns, r) => ({ name: '', tries: () => ns.map(n => ({ n })), look: laid((p, v, w, z) => ({ k: 'edge', e, n: p.n, r: rd(r + 0.02 * w), a: rd(v * 16, 1), turn: 0 })) });
+  const laid = f => (st, p, v, w, z) => { const L = Object.assign({ c: circle(st) }, f(p, v, w, z)), t = L.turn || 0; delete L.turn; return { land: L, turn: t, moves: L.k === 'edge' ? [{ k: 'twist', a: rd(w * 34, 1) }] : [], fx: { thick: fatter(st, (L.k === 'edge' ? L.r : (L.k === 'big' ? 0.44 : discs(L)[0][2])) / L.c[2]) } }; };
+  const edged = (e, ns, r) => ({ name: '', tries: () => ns.map(n => ({ n })), look: laid((p, v, w, z) => ({ k: 'edge', e, n: p.n, r: rd(r + 0.02 * w), a: rd(v * 24, 1), turn: 0 })) });
   const BACKS = ['cos(18 atan2(y, x)) = 0', 'sin(9 x) sin(9 y) = 0', 'cos(10 atan2(y, x) + 9 sqrt(x^2 + y^2)) = 0'];      // backgrounds that press well
   const LANDS = [
     { name: 'Twist', bend: (v, w) => [{ k: 'twist', a: v * 60 }, { k: 'bulge', a: 0.14 + 0.14 * w }] }, { name: 'Swirl', bend: (v, w) => [{ k: 'swirl', a: v * 85 }, { k: 'stretch', a: 0.1 * w, d: 45 }] },
@@ -267,9 +267,9 @@
     { name: 'Lobes', bend: (v, w, z, L) => [{ k: 'petal', a: Math.abs(v) * 0.26, n: 3 + L.n % 4, p: z * 70 + 90 }] }, { name: 'Leaning', bend: (v, w) => [{ k: 'stretch', a: Math.abs(v) * 0.42, d: v > 0 ? 45 : -45 }, { k: 'bulge', a: 0.12 * w }] },
     { name: 'Half mirror', tries: () => some(24, (i, u) => ({ a: Math.round((i & 1 ? 180 : 0) + (i % 4 > 1 ? u(-30, 30) : u(-90, 90))), x: rd(u(-0.45, 0.45)), y: rd(u(-0.45, 0.45)), s: rd(u(0.85, 1.25)) })), look: (st, p, v, w, z) => ({ land: { k: 'half', a: rd(p.a + v * 10, 1), x: rd(p.x + w * 0.07), y: rd(p.y + z * 0.07), s: p.s }, turn: 0, fx: {} }) },
     { name: 'Mirrors', tries: () => some(24, (i, u) => slices([2, 3, 3, 4])(u)), look: sliced }, { name: 'Rosettes', tries: () => some(24, (i, u) => slices([5, 6, 6, 7, 8])(u)), look: sliced },
-    { name: 'Pinwheels', tries: () => some(24, (i, u) => Object.assign(slices([3, 4, 5, 6, 7])(u), { s: Math.round((i & 1 ? 1 : -1) * u(45, 80)) })), look: sliced },
+    { name: 'Pinwheels', tries: () => some(24, (i, u) => Object.assign(slices([3, 4, 5, 6, 7])(u), { s: Math.round((i & 1 ? 1 : -1) * u(35, 60)) })), look: sliced },
     { name: 'Kaleidoscope', bare: true, tries: () => some(24, (i, u) => Object.assign(slices([4, 5, 6, 6, 8])(u), { e: i % 3 })), look: (st, p, v, w, z) => { const o = sliced(st, p, v, w, z); return Object.assign(o, { land: { k: 'edge', e: ['petal', 'braid', 'star'][p.e], n: p.e === 1 ? 4 * p.n > 20 ? 2 * p.n : 4 * p.n : p.n > 6 ? 2 * p.n : p.n < 6 ? 3 * p.n : 12, c: [0, 0, 0.95], a: 0, r: 0.77 } }); } },
-    { name: 'Wreath', tries: () => [3, 4, 5].flatMap(n => [0, 90, 180].map(a => ({ n, a }))), look: laid((p, v, w, z) => ({ k: 'set', n: p.n, a: rd(p.a + v * 25, 1), h: rd(z * 20, 1) })) },
+    { name: 'Wreath', tries: () => [3, 4, 5].flatMap(n => [0, 90, 180].map(a => ({ n, a }))), look: laid((p, v, w, z) => ({ k: 'set', n: p.n, a: rd(p.a + v * 48, 1), h: rd(z * 34, 1) })) },
     { name: 'Pair', tries: () => [[0, 1, 0], [25, 1, 0], [-25, 1, 0], [0, 0, 0]].map(([a, w, h]) => ({ a, w, h })), look: laid((p, v, w, z) => ({ k: 'pair', a: rd(p.a + v * 18, 1), w: p.w, h: rd(p.h + z * 12, 1) })) },
     { name: 'Big and small', tries: () => [0, 1].flatMap(w => [0, 20, -20].map(a => ({ w, a }))), look: laid((p, v, w, z) => ({ k: 'big', a: rd(p.a + v * 20, 1), h: rd(z * 16, 1), w: p.w })) },
     { name: 'Four of them', tries: () => [0, 45].flatMap(h => [0, 1].map(w => ({ h, w }))), look: laid((p, v, w, z) => ({ k: 'four', a: rd(v * 26, 1), h: rd(p.h + z * 12, 1), w: p.w })) },
