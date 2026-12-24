@@ -346,7 +346,7 @@ body[data-page=mpage] .appbar { display: none; }
 .seg.solid { border: 0; background: var(--surface-2); border-radius: 14px; padding: 4px; gap: 4px; margin: 0; } .seg.solid button { border: 0; border-radius: 11px; min-height: 48px; } .seg.solid button .ic { display: none; }
 /* print plate */
 .tray { background: var(--stage); border-radius: 18px; padding: 10px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 4px 0 12px; } .tray i { aspect-ratio: 1.12; border-radius: 10px; min-width: 0; display: grid; place-items: center; overflow: hidden; } .tray i:empty { border: 1.5px dashed color-mix(in srgb, var(--on-stage) 34%, transparent); } .tray i { position: relative; } .tray .pic { position: absolute; inset: 0; margin: auto; transform: rotate(90deg); width: auto; height: 100%; aspect-ratio: 1; max-width: 100%; border-radius: 0; background: none; }
-.pk { display: grid; gap: 8px; margin: 4px 0 12px; } .pkr { display: flex; align-items: center; gap: 8px; min-width: 0; } .pkr > span { flex: 0 0 42px; font: var(--t-small); color: var(--muted); } .pkr .chips.scroll { flex: 1; min-width: 0; margin: 0 -16px 0 0; padding: 0 16px 0 0; } .pkr .chip { min-height: 44px; } .pkr .chip small { font: var(--t-small); opacity: .75; }
+.pk { display: grid; gap: 8px; margin: 10px 0 12px; } .pkr { display: flex; align-items: center; gap: 8px; min-width: 0; } .pkr > span { flex: 0 0 42px; font: var(--t-small); color: var(--muted); } .pkr .chips.scroll { flex: 1; min-width: 0; margin: 0 -16px 0 0; padding: 0 16px 0 0; } .pkr .chip { min-height: 44px; } .pkr .chip small { font: var(--t-small); opacity: .75; }
 .prow { display: flex; align-items: center; gap: 10px; min-height: 60px; } .prow .t { flex: 1; min-width: 0; font: var(--t-label); font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .prow .t small { display: block; color: var(--muted); font: var(--t-small); }
 .step button { width: 48px; height: 48px; } .step { flex: none; }
 .split { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; } .split .big { margin: 8px 0; }
@@ -8034,9 +8034,9 @@ $('#libFind').addEventListener('input', renderList);
 // ---------- Type and Group rows above the long lists on Print, Press and Cards. Each place remembers its own choice
 const PKEY = 'mould.pickers', pks = {}; let pkSaved = {}; try { pkSaved = JSON.parse(localStorage.getItem(PKEY) || '{}') || {}; } catch (e) {}
 function picker(where, change, list) {        // list: the moulds shown there, when that is not all of them
-  const st = pks[where] || (pks[where] = Object.assign({ type: '', grp: '', coll: '', x: null }, pkSaved[where], { x: null }));
+  const st = pks[where] || (pks[where] = Object.assign({ type: '', grp: '', coll: '' }, pkSaved[where], { x: 0, fit: true }));   // x: how far the Group row is scrolled; fit: bring the chosen chip into view
   const el = h('div', { class: 'pk' }), okT = m => !st.type || (st.type === 'earring') === isEarM(m), okG = m => (!st.grp || m.group === st.grp) && (!st.coll || (m.colls || []).includes(st.coll));
-  const set = o => () => { Object.assign(st, o); pkSaved[where] = { type: st.type, grp: st.grp, coll: st.coll }; try { localStorage.setItem(PKEY, JSON.stringify(pkSaved)); } catch (e) {} draw(); change(); };
+  const set = o => () => { Object.assign(st, o, { fit: true }); pkSaved[where] = { type: st.type, grp: st.grp, coll: st.coll }; try { localStorage.setItem(PKEY, JSON.stringify(pkSaved)); } catch (e) {} draw(); change(); };
   const c = (t, n, on, o) => h('button', { class: 'chip' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: set(o) }, t, n == null ? null : h('small', {}, n));
   const line = (t, kids) => { const r = h('div', { class: 'chips scroll' }, kids); el.append(h('div', { class: 'pkr', role: 'group', 'aria-label': t }, h('span', {}, t), r)); return r; };
   function draw() {
@@ -8045,8 +8045,10 @@ function picker(where, change, list) {        // list: the moulds shown there, w
     const n = f => all.filter(m => okT(m) && f(m)).length; el.replaceChildren();
     line('Type', [['', 'All'], ['pendant', 'Pendants'], ['earring', 'Earrings']].map(([k, t]) => c(t, null, st.type === k, { type: k })));
     const r = line('Group', [c('All', null, !st.grp && !st.coll, { grp: '', coll: '' }), ...gs.map(g => c(g, n(m => m.group === g), st.grp === g, { grp: g, coll: '' })), ...cs.map(g => c('# ' + g, n(m => (m.colls || []).includes(g)), st.coll === g, { grp: '', coll: g }))]);
-    // a hidden page has no width: put the row back at the chosen chip whenever it comes into view
-    new ResizeObserver(() => { if (!r.clientWidth) return; const on = r.querySelector('.on'); r.scrollLeft = st.x != null ? st.x : on ? Math.max(0, on.offsetLeft - r.offsetLeft - 40) : 0; r.onscroll = () => { if (r.clientWidth) st.x = r.scrollLeft; }; }).observe(r);
+    // a hidden page has no width, so place the row whenever it comes into view
+    new ResizeObserver(() => { if (!r.clientWidth) return; const on = r.querySelector('.on'); r.scrollLeft = st.x;
+      if (st.fit && on) { const a = on.getBoundingClientRect(), b = r.getBoundingClientRect(); if (a.left < b.left + 24) r.scrollLeft -= b.left + 32 - a.left; else if (a.right > b.right - 40) r.scrollLeft += a.right - b.right + 48; st.fit = false; }
+      st.x = r.scrollLeft; r.onscroll = () => { if (r.clientWidth) st.x = r.scrollLeft; }; }).observe(r);
   }
   draw(); return { el, fits: m => okT(m) && okG(m) };
 }

@@ -86,15 +86,17 @@ export async function flow(b, url, out, errs) {
   await p.waitForSelector('#plateAdd .pk'); await top('#plateAdd'); await snap('b24-pick-print-all');
   { const l0 = await names('#plateAdd .prow .t'); await pk('#plateAdd', 'Leaves'); const l = await names('#plateAdd .prow .t'); must(l.length && l.length < l0.length && has(l, 'Clover') && !has(l, 'Slow rose'), 'Print: Leaves shows ' + l.join(', ')); }
   await p.locator('#plateAdd .prow').filter({ hasText: 'Clover' }).locator('button[aria-label="More"]').click(); await p.waitForTimeout(300); await pk('#plateAdd', 'Flowers'); await top('#libPlate'); await snap('b25-pick-print-group');
+  const whole = async (host, at) => must(await p.evaluate(s => { const r = document.querySelectorAll(s + ' .pkr .chips')[1], a = r.querySelector('.on').getBoundingClientRect(), b = r.getBoundingClientRect(); return a.left >= b.left - 1 && a.right <= b.right + 1; }, host), at + ': the chosen group is cut off');
+  await whole('#plateAdd', 'Print');
   must(await p.evaluate(() => JSON.parse(localStorage.getItem('mould.pick')).m2) === 1 && has(await names('#libPlate > .prow .t'), 'Clover'), 'Print: changing group lost a pick');
   await pk('#plateAdd', '# Spring'); { const l = await names('#plateAdd .prow .t'); must(l.length === 1 && has(l, 'Slow rose'), 'Print: collection shows ' + l.join(', ')); }
   await pk('#plateAdd', 'All'); await p.locator('#plateAdd .pkr').nth(1).locator('.chip').first().click(); await pk('#plateAdd', 'Earrings'); { const l = await names('#plateAdd .prow .t'); must(l.length === 1 && has(l, 'Sun wheel'), 'Print: Earrings shows ' + l.join(', ')); }
   await top('#plateAdd'); await snap('b26-pick-print-earrings');
-  await at('#makePress'); must((await names('#makePress select option')).length > 6, 'Press: Print choice leaked over'); await pk('#makePress', 'Leaves'); await top('#makePress'); await snap('b27-pick-press');
+  await at('#makePress'); must((await names('#makePress select option')).length > 6, 'Press: Print choice leaked over'); await pk('#makePress', 'Leaves'); await whole('#makePress', 'Press'); await top('#makePress'); await snap('b27-pick-press');
   { const l = await names('#makePress select option'); must(l.length === 3 && !has(l, 'rose') && ['m2', 'm3', 'm5'].includes(await p.locator('#makePress select').inputValue()), 'Press: Leaves shows ' + l.join(', ')); }
   await at('#libCards'); await p.evaluate(() => window.MouldCards.pick('m0')); await pk('#libCards', 'Leaves'); await p.locator('#libCards .item[data-id="m2"] input').check(); await pk('#libCards', 'Flowers');
   must(await p.locator('#libCards .item[data-id="m2"] input').isChecked() && await p.locator('#libCards .item[data-id="m0"] input').isChecked() && /2 cards/.test(await p.locator('#libCards button.big').first().textContent()), 'Cards: changing group lost a tick');
-  must(await p.locator('#libCards .item[data-id="m5"]').count() === 0, 'Cards: Flowers still shows a leaf'); await top('#libCards'); await snap('b28-pick-cards', true);
+  must(await p.locator('#libCards .item[data-id="m5"]').count() === 0, 'Cards: Flowers still shows a leaf'); await whole('#libCards', 'Cards'); await top('#libCards'); await snap('b28-pick-cards', true);
   must(await p.evaluate(() => { const o = JSON.parse(localStorage.getItem('mould.pickers')); return o.print.type === 'earring' && o.press.grp === 'Leaves' && o.cards.grp === 'Flowers'; }), 'picker choice not remembered');
   await p.setViewportSize({ width: 360, height: 700 }); await at('#libPlate'); await top('#plateAdd'); await snap('b29-pick-small'); await p.setViewportSize({ width: 412, height: 900 });
   await p.evaluate(() => { localStorage.setItem('mould.look', 'dark'); window.MouldLook(); });
