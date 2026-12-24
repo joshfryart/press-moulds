@@ -48,16 +48,16 @@
     return { V, w, h, px, x0, y1 };
   }
   // one cell more: every cell takes the highest of its neighbours (4 or 8). Taking turns makes a round brush
-  function step1(A, B, w, h, all) {
-    B.set(A); for (let j = 1; j < h - 1; j++) for (let k = j * w + 1, e = k + w - 2; k < e; k++) { let v = A[k], q = A[k - 1]; if (q > v) v = q; q = A[k + 1]; if (q > v) v = q; q = A[k - w]; if (q > v) v = q; q = A[k + w]; if (q > v) v = q;
+  function step1(A, B, w, h, all, span) {      // span: first and last cell to do in each row
+    B.set(A); for (let j = 1; j < h - 1; j++) for (let k = j * w + (span ? span[2 * j] : 1), e = j * w + (span ? span[2 * j + 1] : w - 1); k < e; k++) { let v = A[k], q = A[k - 1]; if (q > v) v = q; q = A[k + 1]; if (q > v) v = q; q = A[k - w]; if (q > v) v = q; q = A[k + w]; if (q > v) v = q;
       if (all) { q = A[k - w - 1]; if (q > v) v = q; q = A[k - w + 1]; if (q > v) v = q; q = A[k + w - 1]; if (q > v) v = q; q = A[k + w + 1]; if (q > v) v = q; } B[k] = v; } return B;
   }
   const sq = i => Math.round(0.414 * i) > Math.round(0.414 * (i - 1));
-  function dil(A, w, h, r) {      // highest within r cells; r may be a fraction
-    const n = Math.floor(r + 1e-6), f = r - n; let a = Float32Array.from(A), b = new Float32Array(a.length); for (let i = 1; i <= n; i++) { step1(a, b, w, h, sq(i)); const t = a; a = b; b = t; }
-    if (f > 0.01) { step1(a, b, w, h, sq(n + 1)); for (let k = 0; k < a.length; k++) a[k] += (b[k] - a[k]) * f; } return a;
+  function dil(A, w, h, r, span) {      // highest within r cells; r may be a fraction
+    const n = Math.floor(r + 1e-6), f = r - n; let a = Float32Array.from(A), b = new Float32Array(a.length); for (let i = 1; i <= n; i++) { step1(a, b, w, h, sq(i), span); const t = a; a = b; b = t; }
+    if (f > 0.01) { step1(a, b, w, h, sq(n + 1), span); for (let k = 0; k < a.length; k++) a[k] += (b[k] - a[k]) * f; } return a;
   }
-  const neg = A => { for (let k = 0; k < A.length; k++) A[k] = -A[k]; return A; }, ero = (A, w, h, r) => neg(dil(neg(Float32Array.from(A)), w, h, r));
+  const neg = A => { for (let k = 0; k < A.length; k++) A[k] = -A[k]; return A; }, ero = (A, w, h, r, span) => neg(dil(neg(Float32Array.from(A)), w, h, r, span));
   function blur(A, w, h, r, n) {      // box blur of 2r+1 cells, n times
     r = Math.round(r); if (r < 1) return A; let a = A, b = new Float32Array(A.length); const m = 1 / (2 * r + 1);
     for (let t = 0; t < (n || 2); t++) for (const [st, len, cnt, nx] of [[1, w, h, w], [w, h, w, 1]]) { for (let c = 0; c < cnt; c++) { const o = c * nx, z = len - 1; let s = 0; for (let i = -r; i <= r; i++) s += a[o + clamp(i, 0, z) * st]; for (let i = 0; i < len; i++) { b[o + i * st] = s * m; s += a[o + Math.min(z, i + r + 1) * st] - a[o + Math.max(0, i - r) * st]; } } const q = a === A ? new Float32Array(A.length) : a; a = b; b = q; } return a;
@@ -69,13 +69,13 @@
     return blur(dil(M, w, h, 3.5), w, h, 1, 1);
   }
   const parts = V => { const p = new Float32Array(V.length), m = new Float32Array(V.length); let any = false; for (let k = 0; k < V.length; k++) if (V[k] > 0) p[k] = V[k]; else if (V[k] < 0) { m[k] = -V[k]; any = true; } return [p, any ? m : null]; };
-  const both = (p, m) => { if (m) for (let k = 0; k < p.length; k++) if (m[k] > p[k]) p[k] = -m[k]; return p; };
+  const both = (p, m) => { if (m) for (let k = 0; k < p.length; k++) if (m[k]) p[k] -= m[k] * Math.max(0, 1 - p[k] / 20); return p; };      // raised wins over pressed, with a soft border
   // thicker lines grow until only a gap is left. Finer ones shrink, but a line that would vanish stays as it is
   function swell(g, mm, gapOf) {
     const { V, w, h, px } = g, r = Math.abs(mm) / px, M = mm > 0 ? gapOf() : null;
     const one = A => { if (!A) return null; if (mm > 0) { const B = dil(A, w, h, r); for (let k = 0; k < B.length; k++) if (B[k] > A[k]) B[k] = Math.max(A[k], B[k] * (1 - Math.min(1, M[k]))); return B; }
       const B = ero(A, w, h, r), O = dil(B, w, h, r + 1); for (let k = 0; k < B.length; k++) { const a = A[k]; if (a > 0) B[k] = lerp(B[k], a, up(0.45, 0.85, 1 - O[k] / a)); } return B; };
-    const [p, m] = parts(V); return Object.assign({}, g, { V: both(one(p), one(m)) });
+    const [p, m] = parts(V); const Q = both(one(p), one(m)), S = blur(Q, w, h, 1, 1), t = Math.min(0.7, r); for (let k = 0; k < Q.length; k++) Q[k] = lerp(Q[k], S[k], t); return Object.assign({}, g, { V: Q });
   }
   // the inside of closed shapes. v < 0: fades to the outside line alone. v > 0: a low solid ground behind the lines
   function insides(g) {
@@ -140,19 +140,21 @@
   function ground0(art) {      // the blank under the drawing: height without art, how much art shows, how deep it may cut
     const T = P().template(art.on || {}, G.V5B), k = T.key + '|' + art.w + 'x' + art.h; let o = lands0.get(k); if (o) return o; const { w, h } = art, N = w * h, z = art.px / P().PX; o = { base: new Float32Array(N), live: new Float32Array(N), cut: new Float32Array(N).fill(1), chk: new Uint8Array(N), gnd: T.ear ? -1 : 0, amax: T.amax };
     for (let j = 0, q = 0; j < h; j++) for (let i = 0; i < w; i++, q++) { const x = Math.min(T.w - 1, Math.floor((i + 0.5) * z)), y = Math.min(T.h - 1, Math.floor((j + 0.5) * z)), n = y * T.w + x; o.base[q] = T.base[n]; o.live[q] = T.live[n]; o.cut[q] = T.cut[n]; o.chk[q] = T.live[n] > 0.9 ? 1 : 0; }
+    o.span = new Int32Array(2 * h); for (let j = 0; j < h; j++) { let a = w, b = -1; for (let y = Math.max(0, j - 12); y <= Math.min(h - 1, j + 12); y += 3) for (let i = 0; i < w; i++) if (o.live[y * w + i] > 0) { if (i < a) a = i; if (i > b) b = i; } if (b >= 0) { o.span[2 * j] = Math.max(1, a - 10); o.span[2 * j + 1] = Math.min(w - 1, b + 11); } }
     lands0.set(k, o); return o;
   }
   function fit(g, art, amp) {
-    const B = ground0(art), { w, h } = g, N = w * h, { d, t: tol } = G.V5B.RELEASE, t = tol * 0.94, tc = tol * 0.84, r = d / 2 / g.px - 0.3, a = Math.min(amp, B.amax || 1) / 60, v = Float32Array.from(g.V), Z = new Float32Array(N); let spots = 0, flat = false;      // flat: a last look without the rim, the way the drawing screen checks
+    const B = ground0(art), { w, h } = g, N = w * h, { d, t: tol } = G.V5B.RELEASE, t = tol * 0.94, tc = tol * 0.84, r = Math.round(d / 2 / g.px - 0.3), a = Math.min(amp, B.amax || 1) / 60, v = Float32Array.from(g.V), Z = new Float32Array(N); let spots = 0, flat = false;      // flat: a last look without the rim, the way the drawing screen checks
     for (let i = 0; i < 8; i++) { const base = k => flat ? 0 : B.base[k];
-      for (let k = 0; k < N; k++) Z[k] = base(k) + B.live[k] * a * (60 * B.gnd + Math.max(v[k], -60 * B.cut[k])); const O = dil(ero(Z, w, h, r), w, h, r), C = ero(dil(Z, w, h, r), w, h, r), hot = new Uint8Array(N); let n = 0;
+      for (let k = 0; k < N; k++) Z[k] = base(k) + B.live[k] * a * (60 * B.gnd + Math.max(v[k], -60 * B.cut[k])); const O = dil(ero(Z, w, h, r, B.span), w, h, r, B.span), C = ero(dil(Z, w, h, r, B.span), w, h, r, B.span), hot = new Uint8Array(N); let n = 0;
       for (let k = 0; k < N; k++) if (B.chk[k]) { if (Z[k] - O[k] > t) { hot[k] = 1; n++; } else if (C[k] - Z[k] > t) { hot[k] = 2; n++; } }
       const big = n > 8 ? blobs(hot, w, h) : 0; if (!i || flat) spots = Math.max(spots, big); if (!big) { if (flat) break; flat = true; continue; }
       if (i < 4) {      // first the lines near a thin spot a little wider, all alike so none turns knobbly. Then those lines lower, evenly along their length
         const p = new Float32Array(N), m = new Float32Array(N), wide = i < 2 && !flat; let a1 = false, a2 = false; for (let k = 0; k < N; k++) { const o = v[k]; if (hot[k] === 1 && o > 0) { p[k] = wide ? 1 : clamp((Z[k] - O[k] - tc) / (B.live[k] * a * o + 0.01), 0, 0.8); a1 = true; } else if (hot[k] === 2 && o < 0) { m[k] = wide ? 1 : clamp((C[k] - Z[k] - tc) / (-B.live[k] * a * o + 0.01), 0, 0.8); a2 = true; } }
-        if (a1 || a2) { const [A, M] = parts(v); for (const [X, m0, s, any] of [[A, p, 1, a1], [M, m, -1, a2]]) { if (!X || !any) continue; const W = wide ? blur(dil(m0, w, h, 11), w, h, 5, 2) : blur(dil(m0, w, h, 8), w, h, 4, 2), X1 = wide ? dil(X, w, h, 1.2) : null; for (let k = 0; k < N; k++) { const f = W[k]; if (f > 0 && v[k] * s >= 0) v[k] = wide ? (X1[k] > X[k] ? s * lerp(X[k], X1[k], f) : v[k]) : v[k] * (1 - f); } } if (wide) continue; }
+        if (a1 || a2) { const [A, M] = parts(v); for (const [X, m0, s, any] of [[A, p, 1, a1], [M, m, -1, a2]]) { if (!X || !any) continue; const W = wide ? blur(dil(m0, w, h, 11, B.span), w, h, 5, 2) : blur(dil(m0, w, h, 8, B.span), w, h, 4, 2), X1 = wide ? dil(X, w, h, 1.2, B.span) : null; for (let k = 0; k < N; k++) { const f = W[k]; if (f > 0 && v[k] * s >= 0) v[k] = wide ? (X1[k] > X[k] ? s * lerp(X[k], X1[k], f) : v[k]) : v[k] * (1 - f); } } if (wide) continue; }
         for (let k = 0; k < N; k++) Z[k] = base(k) + B.live[k] * a * (60 * B.gnd + Math.max(v[k], -60 * B.cut[k])); }
-      for (let k = 0; k < N; k++) { const l = B.live[k]; if (l < 0.3) continue; const z = clamp(Z[k], C[k] - tc, O[k] + tc); if (z !== Z[k]) v[k] = clamp((z - base(k)) / (l * a) - 60 * B.gnd, -60, 60); }      // what is left: cut to the limit
+      const D = new Float32Array(N); for (let k = 0; k < N; k++) { const l = B.live[k]; if (l < 0.3) continue; const z = clamp(Z[k], C[k] - tc, O[k] + tc); if (z !== Z[k]) D[k] = (clamp((z - base(k)) / (l * a) - 60 * B.gnd, -60, 60) - v[k]) * up(0.3, 0.8, l); }      // what is left: cut to the limit, with soft edges at first
+      const E = i < 5 ? blur(D, w, h, 1, 1) : D; for (let k = 0; k < N; k++) if (E[k] || D[k]) v[k] += Math.abs(D[k]) > Math.abs(E[k]) ? D[k] : E[k];
     }
     const V = new Int8Array(N); for (let k = 0; k < N; k++) V[k] = Math.round(v[k]); return { V: spots ? V : g.V, spots };
   }
