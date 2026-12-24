@@ -39,7 +39,9 @@ function render() {
   const row = m => h('div', { class: 'prow' }, h('span', { class: 'shot s44' }, window.MouldPic.el(m, 120)), h('span', { class: 't' }, m.name, m.ml ? h('small', {}, `about ${Math.round(m.ml * 10) / 10} ml resin`) : null), stepper(() => pick[m.id] || 0, set(m)));
   host.append(...on.map(row));
   const rest = list.filter(m => !pick[m.id]), more = h('details', { id: 'plateAdd', open: adding || !on.length }, h('summary', {}, on.length ? 'Add from Moulds' : 'Pick from Moulds'));
-  const fill = () => { if (more.open && more.childElementCount === 1) more.append(h('div', { class: 'list' }, rest.map(row))); };
+  const rows = h('div', { class: 'list' }), pk = L.picker('print', () => fillRows(), list);
+  const fillRows = () => { const l = rest.filter(pk.fits); rows.replaceChildren(...(l.length ? l.map(row) : [hint(list.some(pk.fits) ? 'All of these are on the plate.' : 'No mould fits. Tap All.')])); };
+  const fill = () => { if (more.open && more.childElementCount === 1) { fillRows(); more.append(pk.el, rows); } };
   fill(); more.ontoggle = () => { adding = more.open; fill(); }; host.append(more);
   const w = h('input', { type: 'number', inputMode: 'decimal', value: ps.w, min: '20' }), hh = h('input', { type: 'number', inputMode: 'decimal', value: ps.h, min: '20' });
   const sizeLbl = h('summary', {}, '');

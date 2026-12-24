@@ -649,7 +649,28 @@ function renderAll() {
   for (const f of hooks) { try { f(); } catch (e) { console.error(e); } }
 }
 $('#libFind').addEventListener('input', renderList);
-window.MouldLib = { autoSoon, db: () => DB, save, renderAll, renderLibSave, showMould, openMould, startPick, endPick, hooks, photos: PH, askPhoto, thumb, measure, keepNew, dropNew,
+// ---------- Type and Group rows above the long lists on Print, Press and Cards. Each place remembers its own choice
+const PKEY = 'mould.pickers', pks = {}; let pkSaved = {}; try { pkSaved = JSON.parse(localStorage.getItem(PKEY) || '{}') || {}; } catch (e) {}
+function picker(where, change, list) {        // list: the moulds shown there, when that is not all of them
+  const st = pks[where] || (pks[where] = Object.assign({ type: '', grp: '', coll: '' }, pkSaved[where], { x: 0, fit: true }));   // x: how far the Group row is scrolled; fit: bring the chosen chip into view
+  const el = h('div', { class: 'pk' }), okT = m => !st.type || (st.type === 'earring') === isEarM(m), okG = m => (!st.grp || m.group === st.grp) && (!st.coll || (m.colls || []).includes(st.coll));
+  const set = o => () => { Object.assign(st, o, { fit: true }); pkSaved[where] = { type: st.type, grp: st.grp, coll: st.coll }; try { localStorage.setItem(PKEY, JSON.stringify(pkSaved)); } catch (e) {} draw(); change(); };
+  const c = (t, n, on, o) => h('button', { class: 'chip' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: set(o) }, t, n == null ? null : h('small', {}, n));
+  const line = (t, kids) => { const r = h('div', { class: 'chips scroll' }, kids); el.append(h('div', { class: 'pkr', role: 'group', 'aria-label': t }, h('span', {}, t), r)); return r; };
+  function draw() {
+    const all = list || DB.moulds, gs = groups().filter(g => all.some(m => m.group === g)), cs = [...new Set(all.flatMap(m => m.colls || []))].sort((a, b) => a.localeCompare(b));
+    if (st.grp && !gs.includes(st.grp)) st.grp = ''; if (st.coll && !cs.includes(st.coll)) st.coll = '';
+    const n = f => all.filter(m => okT(m) && f(m)).length; el.replaceChildren();
+    line('Type', [['', 'All'], ['pendant', 'Pendants'], ['earring', 'Earrings']].map(([k, t]) => c(t, null, st.type === k, { type: k })));
+    const r = line('Group', [c('All', null, !st.grp && !st.coll, { grp: '', coll: '' }), ...gs.map(g => c(g, n(m => m.group === g), st.grp === g, { grp: g, coll: '' })), ...cs.map(g => c('# ' + g, n(m => (m.colls || []).includes(g)), st.coll === g, { grp: '', coll: g }))]);
+    // a hidden page has no width, so place the row whenever it comes into view
+    new ResizeObserver(() => { if (!r.clientWidth) return; const on = r.querySelector('.on'); r.scrollLeft = st.x;
+      if (st.fit && on) { const a = on.getBoundingClientRect(), b = r.getBoundingClientRect(); if (a.left < b.left + 24) r.scrollLeft -= b.left + 32 - a.left; else if (a.right > b.right - 40) r.scrollLeft += a.right - b.right + 48; st.fit = false; }
+      st.x = r.scrollLeft; r.onscroll = () => { if (r.clientWidth) st.x = r.scrollLeft; }; }).observe(r);
+  }
+  draw(); return { el, fits: m => okT(m) && okG(m) };
+}
+window.MouldLib = { picker, autoSoon, db: () => DB, save, renderAll, renderLibSave, showMould, openMould, startPick, endPick, hooks, photos: PH, askPhoto, thumb, measure, keepNew, dropNew,
   kit: { h, chip, twoTap, stepper, field, byId, today, uid, money, groups, NOGROUP, WHERE } };
 renderAll();
 PH.ready.then(() => { renderAll(); if (!localStorage.getItem('mould.autolast') || localStorage.getItem('mould.autolast').slice(0, 10) !== new Date().toISOString().slice(0, 10)) autoSoon(); });
