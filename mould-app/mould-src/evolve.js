@@ -741,7 +741,7 @@
     if (mvs(a).length && JSON.stringify(mvs(a)) !== JSON.stringify(mvs(b))) way('B with A’s flow', t => Object.assign(baseOf(a, b), { rotate_deg: b.rotate_deg || 0 }), ['flow.twist'], 0.5, 1, 1.5);
     return W;
   }
-  const PLAIN = { 'B low behind': 'other raised behind', 'B cut in behind': 'other cut in behind', 'A low behind': 'this raised behind', 'A cut in behind': 'this cut in behind', 'corner to corner': 'corner to corner', 'B in the middle': 'other in the middle', 'A in the middle': 'this in the middle', 'half A, half B': 'top and bottom', 'half B, half A': 'side by side', 'A fades to B': 'fades to the other', 'B round the edge': 'other at the edge', 'A with B’s flow': 'its flow on this one', 'B with A’s flow': 'this flow on other' };
+  const PLAIN = { 'B behind A': 'other behind', 'A behind B': 'this one behind', 'B inside A’s shapes': 'other in its shapes', 'A inside B’s shapes': 'this in its shapes', 'B round the rim': 'other round the rim', 'A round the rim': 'this round the rim', 'B in a round frame': 'other in a frame', 'split by a wave': 'split by a wave', 'A on top, B below': 'top and bottom', 'B pressed in behind A': 'other pressed in', 'A pressed in behind B': 'this pressed in', 'B low behind': 'other raised behind', 'B cut in behind': 'other cut in behind', 'A low behind': 'this raised behind', 'A cut in behind': 'this cut in behind', 'corner to corner': 'corner to corner', 'B in the middle': 'other in the middle', 'A in the middle': 'this in the middle', 'half A, half B': 'top and bottom', 'half B, half A': 'side by side', 'A fades to B': 'fades to the other', 'B round the edge': 'other at the edge', 'A with B’s flow': 'its flow on this one', 'B with A’s flow': 'this flow on other' };
   const MELT = { 'in between': 1, 'melted together': 1 }, INSIDE = { 'B in the middle': 'other', 'A in the middle': 'this' };
   // the second one of a kind says how it differs from the first
   function tellBlend(k, out) {
@@ -758,19 +758,19 @@
   }
   // n blends, from nearest a to nearest b. Pen drawings join as pictures, see evoart.js
   async function blend(a, b, ctx0, n, onKid, alive) {
-    const ctx = norm(ctx0), J = ctx.judge, tick = waiter(ctx), W = ways(a, b), out = [], pa = J.pic(a), pb = J.pic(b), used = {}, easy = ctx.easy !== false; let total = 0;
+    const ctx = norm(ctx0), J = ctx.judge, tick = waiter(ctx), W = ways(a, b), out = [], pa = J.pic(a), pb = J.pic(b), used = {}, easy = ctx.easy !== false, soft = W.length && W.filter(w => w.good).length > 3; let total = 0;      // soft: pictures joined, each way has its own best share
     const p0 = easy ? Math.min(pa ? pressOf(J, pa).score : 1, pb ? pressOf(J, pb).score : 1) : 0;
     const share = p => { const x = pa ? J.diff(pa, p) : 0.5, y = pb ? J.diff(pb, p) : 0.5; return x + y > 1e-6 ? x / (x + y) : 0.5; }; let prev = 0;
     for (let i = 0; i < n; i++) {
-      const t = n > 1 ? lerp(0.16, 0.84, i / (n - 1)) : 0.5; let best = null; const pool = W.filter(w => t >= w.lo - 0.02 && t <= w.hi + 0.02), free = L => L.filter(w => (used[w.name] || 0) < (MELT[w.name] || INSIDE[w.name] ? 2 : 1)), twice = L => L.filter(w => (used[w.name] || 0) < 2);      // no way more than twice, those that come out the same each time only once
+      const t = n > 1 ? soft ? lerp(0.34, 0.66, i / (n - 1)) : lerp(0.16, 0.84, i / (n - 1)) : 0.5; let best = null; const pool = W.filter(w => t >= w.lo - 0.02 && t <= w.hi + 0.02), free = L => L.filter(w => (used[w.name] || 0) < (MELT[w.name] || INSIDE[w.name] ? 2 : 1)), twice = L => L.filter(w => (used[w.name] || 0) < 2);      // no way more than twice, those that come out the same each time only once
       for (let k = 0, lost = 0; k < 5 && lost < 12; k++) {
         await tick(); if (alive && !alive()) return out; const P = [free(pool), free(W), twice(pool), twice(W), W].find(L => L.length); if (!P) break;
         const wt = w => w.w / (1 + (MELT[w.name] ? 0.7 : 3) * (used[w.name] || 0)); let r = ctx.rnd() * P.reduce((q, w) => q + wt(w), 0), w = P[P.length - 1]; for (const q of P) if ((r -= wt(q)) <= 0) { w = q; break; }
-        let s = clamp(t + (ctx.rnd() - 0.5) * 0.12, 0.05, 0.95), o = null, pic = null, z = 0;
-        for (let q = 0; q < 2; q++) { try { o = w.at(s); total++; pic = o && usable(o) ? J.pic(o) : null; } catch (e) { pic = null; } if (!pic) break; z = share(pic); if (w.hi - w.lo < 0.9 || Math.abs(z - t) < 0.14) break; s = clamp(s + (t - z) * 0.7, 0.04, 0.96); }
+        const g0 = w.good ? w.good[0] : 0.04, g1 = w.good ? w.good[1] : 0.96; let s = clamp(t + (ctx.rnd() - 0.5) * 0.12, Math.max(0.05, g0), Math.min(0.95, g1)), o = null, pic = null, z = 0;
+        for (let q = 0; q < 2; q++) { try { o = w.at(s); total++; pic = o && usable(o) ? J.pic(o) : null; } catch (e) { pic = null; } if (!pic) break; z = share(pic); if (w.hi - w.lo < 0.9 || Math.abs(z - t) < 0.14) break; s = clamp(s + (t - z) * 0.7, g0, g1); }
         if (!pic) { k--; lost++; W.splice(W.indexOf(w), 1); const j = pool.indexOf(w); if (j >= 0) pool.splice(j, 1); continue; }
         let near = 1; for (const q of out) near = Math.min(near, J.diff(q.pic, pic)); near = Math.min(near, pa ? J.diff(pa, pic) : 1, pb ? J.diff(pb, pic) : 1); const pr = easy ? pressOf(J, pic) : { ok: true, score: 1 };
-        const g = graceOf(J, pic), cost = (g ? Math.max(0, 0.5 - g.score) * 0.7 : 0) + (near < 0.1 ? (0.1 - near) * 12 : 0) + (pr.ok || pr.score >= p0 - 0.05 ? 0 : 0.6 + p0 - pr.score) + Math.max(0, prev - z - 0.01) * 6 + Math.max(0, Math.abs(z - t) - 0.2) * 1.5;
+        const g = graceOf(J, pic), cost = (g ? Math.max(0, 0.5 - g.score) * 0.7 : 0) + (near < 0.1 ? (0.1 - near) * 12 : 0) + (pr.ok || pr.score >= p0 - 0.05 ? 0 : 0.6 + p0 - pr.score) + Math.max(0, prev - z - (soft ? 0.15 : 0.01)) * (soft ? 1.5 : 6) + Math.max(0, Math.abs(z - t) - 0.2) * 1.5;
         if (!best || cost < best.cost) best = { st: o, s, note: PLAIN[w.name] || (Math.abs(s - 0.5) < 0.1 ? 'half and half' : s < 0.5 ? 'mostly this one' : 'mostly the other'), why: long(w.name) + ', ' + Math.round(s * 100) + '% the other', ops: w.ops, how: 'blend', pic, cost, z, name: w.name, share: rd(z, 3) }; if (cost < 0.05 || (k > 1 && cost < 0.15)) break;
       }
       if (!best) continue; best.note = tellBlend(best, out); used[best.name] = (used[best.name] || 0) + 1; prev = Math.max(prev, best.z); out.push(best); const k = { st: clone(best.st), note: best.note, why: best.why, ops: best.ops, how: 'blend', share: best.share }; best.kid = k; if (onKid) onKid(out.length - 1, k);
@@ -785,7 +785,7 @@
   function morph(a, b, J) {
     const W = ways(a, b), seen = new Set(), O = [];
     W.sort((p, q) => (q.hi - q.lo > 0.6 ? 1 : 0) - (p.hi - p.lo > 0.6 ? 1 : 0) || q.w - p.w);
-    for (const w of W) { const name = PLAIN[w.name] || w.name; if (seen.has(name) || O.length > 5) continue; const run = RUN[w.name], at = t => { const o = clone(w.at(lerp(Math.max(w.lo, 0.01), Math.min(w.hi, 0.99), t))); if (o && run) run(o, t, (o.layers || [])[(o.layers || []).length - 1]); return o; }; let ok = false; try { const o = at(0.5); ok = o && usable(o) && !!J.pic(o); } catch (e) {} if (ok) { seen.add(name); O.push({ name, at }); } }
+    for (const w of W) { const name = PLAIN[w.name] || w.name; if (seen.has(name) || O.length > (isArt(a) || isArt(b) ? 9 : 5)) continue; const run = RUN[w.name], at = t => { const o = clone(w.at(lerp(Math.max(w.lo, 0.01), Math.min(w.hi, 0.99), t))); if (o && run) run(o, t, (o.layers || [])[(o.layers || []).length - 1]); return o; }; let ok = false; try { const o = at(0.5); ok = o && usable(o) && !!J.pic(o); } catch (e) {} if (ok) { seen.add(name); O.push({ name, at }); } }
     return O;
   }
   // a plain name for one number of a formula

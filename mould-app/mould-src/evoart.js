@@ -112,12 +112,81 @@
   const CUT = 0.6, GAPMM = 0.7;
   // two designs in one. t: how much of b. Every way keeps a gap between the two that a press can fill
   function joinGrid(m, art) {
+    if (JOIN[m.k]) return JOIN[m.k](m, art, clamp(+m.t || 0, 0, 1));
     const A = raster(m.a, art), B = raster(m.b, art), F = frame(art), t = clamp(+m.t || 0, 0, 1), a = read(A), b = read(B), g = GAPMM / 2;
     if (m.k === 'cut' || m.k === 'low') { const N = keep('n' + JSON.stringify(art.on || 0) + lean1(m.a), () => ({ V: room(A, GAPMM) })).V, z = m.k === 'cut' ? -CUT * clamp(0.35 + t, 0, 1) : lerp(0.25, 1, t), V = new Int8Array(A.V.length); for (let k = 0; k < V.length; k++) V[k] = N[k] ? A.V[k] : Math.round(z * Math.abs(B.V[k])); return Object.assign({}, A, { V }); }
     if (m.k === 'mid') { const r = lerp(0.36, 0.88, t) * F.R, z = F.R * 0.97 / (r - g); return fillGrid(art, (x, y) => { const q = Math.hypot(x - F.cx, y - F.cy); return q < r - g ? b((x - F.cx) * z + F.cx, (y - F.cy) * z + F.cy) : q > r + g ? a(x, y) : 0; }); }
     const c = m.k === 'side' ? 1 : m.k === 'top' ? 0 : 0.79, s = m.k === 'side' ? 0 : m.k === 'top' ? -1 : -0.61, e = lerp(1.05, -1.05, t) * F.R;      // a straight border that sweeps across
     return fillGrid(art, (x, y) => { const d = (x - F.cx) * c + (y - F.cy) * s - e; return d < -g ? a(x, y) : d > g ? b(x, y) : 0; });
   }
+  // --- newer ways to join. m.a is t = 0, m.b is t = 1. The old kinds above stay as they are for saved mixes
+  const hyp = (x, y) => Math.sqrt(x * x + y * y);
+  const held = new Map(); function hold(k, make) { let v = held.get(k); if (v) held.delete(k); else v = make(); held.set(k, v); if (held.size > 26) held.delete(held.keys().next().value); return v; }      // what both designs need at every step of the slider
+  const ras = (s, art) => hold('r' + [art.w, art.h, JSON.stringify(art.on || 0), lean1(s)].join('|'), () => raster(s, art));
+  function far(M, w, h, px) {      // mm from every cell to the nearest marked one
+    const D = new Float32Array(w * h), BIG = 1e6; for (let i = 0; i < w; i++) { let d = BIG; for (let j = 0, k = i; j < h; j++, k += w) { d = M[k] ? 0 : d + 1; D[k] = d; } d = BIG; for (let j = h - 1, k = j * w + i; j >= 0; j--, k -= w) { d = M[k] ? 0 : d + 1; if (d < D[k]) D[k] = d; } }
+    const v = new Int32Array(w), z = new Float64Array(w + 1), f = new Float64Array(w); for (let j = 0; j < h; j++) { const o = j * w; let n = -1; for (let q = 0; q < w; q++) { const e = Math.min(D[o + q], 3000), g = e * e; f[q] = g; let s = -Infinity; while (n >= 0) { const p = v[n]; s = (g + q * q - f[p] - p * p) / (2 * (q - p)); if (s > z[n]) break; n--; } if (n < 0) s = -Infinity; n++; v[n] = q; z[n] = s; z[n + 1] = Infinity; } n = 0; for (let q = 0; q < w; q++) { while (z[n + 1] < q) n++; const e = q - v[n]; D[o + q] = Math.sqrt(e * e + f[v[n]]) * px; } }
+    return D;
+  }
+  function pieces(w, h, is) {      // connected parts: L = number of the part per cell (0 none), S = cells in each
+    const L = new Int32Array(w * h), S = [0], Q = new Int32Array(w * h); for (let k0 = 0; k0 < L.length; k0++) { if (L[k0] || !is(k0)) continue; const id = S.length; let n = 0, e = 0; Q[e++] = k0; L[k0] = id; while (n < e) { const k = Q[n++], i = k % w; if (i > 0 && !L[k - 1] && is(k - 1)) { L[k - 1] = id; Q[e++] = k - 1; } if (i < w - 1 && !L[k + 1] && is(k + 1)) { L[k + 1] = id; Q[e++] = k + 1; } if (k >= w && !L[k - w] && is(k - w)) { L[k - w] = id; Q[e++] = k - w; } if (k < L.length - w && !L[k + w] && is(k + w)) { L[k + w] = id; Q[e++] = k + w; } } S.push(e); }
+    return { L, S };
+  }
+  // what is solid in a picture: its lines, the areas they close in, and how far every cell is from them
+  function shape(s, art) {
+    return hold('s' + JSON.stringify(art.on || 0) + art.w + lean1(s), () => {
+      const g = ras(s, art), { V, w, h, px } = g, F = frame(art), face = Math.PI * F.R * F.R / px / px, line = new Uint8Array(w * h), solid = new Uint8Array(w * h), hole = new Uint8Array(w * h); for (let k = 0; k < V.length; k++) if (Math.abs(V[k]) > 28) line[k] = 1;
+      const b = pieces(w, h, k => !line[k]), rim = b.L[0] || 0, big = 6 / px / px; let shut = 0, sum = 0; for (let k = 0; k < V.length; k++) { const q = b.L[k], n = b.S[q]; if (q && q !== rim && n < face * 0.3) { solid[k] = 1; sum++; if (n > big) { hole[k] = 1; shut++; } } else if (Math.abs(V[k]) > INK * 60) { solid[k] = 1; sum++; } }
+      if (sum > face * 0.6) for (let k = 0; k < V.length; k++) solid[k] = Math.abs(V[k]) > INK * 60 ? 1 : 0;
+      return { w, h, px, x0: g.x0, y1: g.y1, hole, shut: shut / face, D: far(solid, w, h, px) };
+    });
+  }
+  const readF = (g, D) => { const { w, h, px, x0, y1 } = g; return (x, y) => { const i = Math.round((x - x0) / px - 0.5), j = Math.round((y1 - y) / px - 0.5); return i >= 0 && j >= 0 && i < w && j < h ? D[j * w + i] : 99; }; };
+  // a partner's heights. A formula's picture has the plain band in it: mirror the pattern over it, so it can be moved about
+  function pure(s, art) {
+    const g = ras(s, art), o = art.on || {}; if (drawn(s) || o.ptype === 'ear6' || o.top === 'full') return g;      // the band starts at y = 10.8, soft over 1.2 mm
+    return hold('p' + JSON.stringify(o) + art.w + lean1(s), () => { const { w, h, px, y1 } = g, V = g.V.slice(), n = Math.ceil((y1 - 10.1) / px); for (let j = 0; j < n; j++) { const q = Math.min(h - 1, 2 * n - j); V.copyWithin(j * w, q * w, q * w + w); } return Object.assign({}, g, { V }); });
+  }
+  const bolder = (s, art, n) => n ? hold('b' + n + JSON.stringify(art.on || 0) + art.w + lean1(s), () => swell(pure(s, art), n * 0.08, () => gaps(pure(s, art)))) : pure(s, art);
+  const fat = z => z > 0.9 ? 0 : z > 0.72 ? 1 : z > 0.55 ? 2 : 3;      // a design made smaller gets its lines back
+  // a design made smaller and moved: z size, (x, y) where its middle goes, in parts of the face
+  function placed(s, art, z, x, y) { const F = frame(art), f = read(bolder(s, art, fat(z))), cx = F.cx + x * F.R, cy = F.cy + y * F.R; return (u, v) => f((u - cx) / z + F.cx, (v - cy) / z + F.cy); }
+  function middle(s, art) { return hold('c' + JSON.stringify(art.on || 0) + art.w + lean1(s), () => { const g = ras(s, art), F = frame(art), { V, w, h, px } = g; let a = 1e9, b = -1, c = 1e9, d = -1; for (let j = 0, k = 0; j < h; j++) for (let i = 0; i < w; i++, k++) if (Math.abs(V[k]) > 20) { if (i < a) a = i; if (i > b) b = i; if (j < c) c = j; if (j > d) d = j; } return b < 0 ? [0, 0] : [(g.x0 + (a + b + 1) / 2 * px - F.cx) / F.R, (g.y1 - (c + d + 1) / 2 * px - F.cy) / F.R]; }); }
+  // the same, but a pattern stays full size (it fills any space), and a drawing goes by its real middle, as far as c (0 to 1) says
+  function face(s, art, z, x, y, c) { if (!drawn(s)) return read(ras(s, art)); const q = c ? middle(s, art) : [0, 0]; return placed(s, art, z, x - q[0] * z * (c || 0), y - q[1] * z * (c || 0)); }
+  // each cell goes to one design: d < 0 is a, d > 0 is b, with a raised line between. Bits the line would cut off too short are left out
+  function split(art, a, b, d, o) {
+    const e = 0.42, px2 = art.px / 2, { w, h, px, x0, y1 } = art, V = new Int8Array(w * h), W = new Uint8Array(w * h), cut = new Uint8Array(w * h);
+    for (let j = 0, k = 0; j < h; j++) { const y = y1 - (j + 0.5) * px; for (let i = 0; i < w; i++, k++) { const x = x0 + (i + 0.5) * px, q = d(x, y); const u = clamp((e + px2 - Math.abs(q)) / art.px, 0, 1); if (u) W[k] = Math.round(60 * u); if (u === 1) continue; const v = q < 0 ? a(x, y) : b(x, y); V[k] = Math.round(60 * clamp(v, -1, 1)); if (V[k] && Math.abs(q) < e + 0.14) cut[k] = 1; } }
+    const { L, S } = pieces(w, h, k => Math.abs(V[k]) > 7), hit = new Uint8Array(S.length); for (let k = 0; k < V.length; k++) if (cut[k]) hit[L[k]] = 1; const least = ((o && o.least) || 3) / px / px; for (let k = 0; k < V.length; k++) { const q = L[k]; if (q && hit[q] && S[q] < least) V[k] = 0; if (W[k] > Math.abs(V[k])) V[k] = W[k]; }
+    return { V, w, h, px, x0, y1 };
+  }
+  function back(m, art, t, up1) {
+    const S = shape(m.a, art), F = frame(art), z = lerp(1, 0.46, t), f = placed(m.a, art, z, 0, 0), D = readF(S, S.D), b = face(m.b, art, lerp(1.2, 1, up(0.5, 1, t)), 0, 0), gap = lerp(2.6, up1 ? (drawn(m.b) ? 1.15 : 0.95) : 0.8, up(0, 0.35, t)), H = up1 ? lerp(0.4, 0.85, up(0.4, 1, t)) : -0.65;
+    return split(art, f, (x, y) => H * Math.abs(b(x, y)), (x, y) => z * D((x - F.cx) / z + F.cx, (y - F.cy) / z + F.cy) < gap ? -9 : 9, { least: 8 });
+  }
+  function slice(s, art, wd) {      // the slice of a drawing with the most in its outer part, for mirroring round the rim
+    return hold('w' + rd(wd) + JSON.stringify(art.on || 0) + art.w + lean1(s), () => { const f = read(ras(s, art)), F = frame(art), N = 72, L = []; for (let i = 0; i < N; i++) { let n = 0; const w = i / N * 2 * Math.PI; for (let q = 0.46; q < 0.95; q += 0.03) if (Math.abs(f(F.cx + q * F.R * Math.cos(w), F.cy + q * F.R * Math.sin(w))) > INK) n += q; L.push(n); } let b = 0, bn = -1; const k = Math.max(1, Math.round(wd / (2 * Math.PI) * N)); for (let i = 0; i < N; i++) { let n = 0; for (let j = 0; j < k; j++) n += L[(i + j) % N]; if (n > bn) { bn = n; b = i; } } return b / N * 2 * Math.PI; });
+  }
+  const JOIN = {
+    // b behind a: a in front, whole, with a clear edge round it. b comes in from the rim, then a gets smaller
+    behind: (m, art, t) => back(m, art, t, 1),
+    press: (m, art, t) => back(m, art, t, 0),
+    // b only inside the closed shapes of a
+    fill(m, art, t) { const S = shape(m.a, art), F = frame(art), z = lerp(1, 1.7, up(0.5, 1, t)), f = placed(m.a, art, z, 0, 0), O = readF(S, S.hole), b = read(ras(m.b, art)), H = lerp(0.5, 0.95, up(0, 0.5, t));
+      return split(art, f, (x, y) => H * b(x, y), (x, y) => { const u = (x - F.cx) / z + F.cx, v = (y - F.cy) / z + F.cy; return O(u, v) && O(u, v) < 9 ? 9 : -9; }, {}); },
+    // a raised S line with a design on each side, each moved over into its own part
+    yin(m, art, t) { const F = frame(art), k = lerp(-1.05, 1.05, t), half = q => { const w = (q + 1) / 2, z = clamp(w * 1.32, 0.56, 1); return { z, c: up(1, 0.7, z), x: (1 - w) }; }, A = half(-k), B = half(k), e = 0.36 * (1 - k * k), y = 0.62 * e, a = face(m.a, art, A.z, -A.x * 0.72, y, A.c), b = face(m.b, art, B.z, B.x * 0.72, -y, B.c);
+      return split(art, a, b, (x, y) => { const u = (x - F.cx) / F.R, v = (y - F.cy) / F.R; return (u + k - e * Math.sin(v * 2.8)) * F.R / hyp(1, e * 2.8 * Math.cos(v * 2.8)); }); },
+    horizon(m, art, t) { const F = frame(art), k = lerp(-1.05, 1.05, t), half = q => { const w = (q + 1) / 2, z = clamp(w * 1.2, 0.56, 1); return { z, c: up(1, 0.7, z), x: (1 - w) }; }, A = half(-k), B = half(k), a = face(m.a, art, A.z, 0, A.x * 0.86, A.c), b = face(m.b, art, B.z, 0, -B.x * 0.84, B.c);
+      return split(art, a, b, (x, y) => { const u = (x - F.cx) / F.R, v = (y - F.cy) / F.R; return (k * 0.95 - v + 0.07 * Math.sin(u * 5)) * F.R / hyp(1, 0.35 * Math.cos(u * 5)); }); },
+    // b whole in a round frame that starts small at the lower right and grows
+    badge(m, art, t) { const F = frame(art), r = t < 0.55 ? lerp(0.36, 0.62, t / 0.55) : lerp(0.62, 1.12, (t - 0.55) / 0.45), q = Math.max(0, 0.95 - r), cx = F.cx + 0.68 * q * F.R, cy = F.cy - 0.68 * q * F.R, e = up(0, 0.55, t), a = face(m.a, art, lerp(1, 0.78, e), -0.2 * e, 0.24 * e), b = placed(m.b, art, clamp(r * 0.92, drawn(m.b) ? 0 : 0.7, 1), (cx - F.cx) / F.R, (cy - F.cy) / F.R);
+      return split(art, a, b, (x, y) => r * F.R - hyp(x - cx, y - cy)); },
+    // a in a round frame in the middle, b mirrored round the rim
+    rim(m, art, t) { const F = frame(art), r = lerp(0.96, 0.4, t ** 0.7), a = placed(m.a, art, Math.max(r * 0.94, drawn(m.a) ? 0 : 0.7), 0, 0), b0 = read(ras(m.b, art)), n = 6, wd = Math.PI / n, w0 = drawn(m.b) ? slice(m.b, art, wd) : 0, b = !drawn(m.b) ? b0 : (x, y) => { const X = x - F.cx, Y = y - F.cy, q = hyp(X, Y); let w = Math.atan2(Y, X) - Math.PI / 2; w = Math.abs(w - 2 * wd * Math.round(w / (2 * wd))) + w0; return b0(F.cx + q * Math.cos(w), F.cy + q * Math.sin(w)); };
+      return split(art, a, b, (x, y) => hyp(x - F.cx, y - F.cy) - r * F.R); },
+  };
   function base(st) {      // the picture before it is bent
     const f = st.fx || {}, m = f.mix, id = artId(st.art), raw = () => keep('a' + id, () => ({ V: P().cells(st.art), w: st.art.w, h: st.art.h, px: st.art.px, x0: st.art.x0, y1: st.art.y1 }));
     let k = m ? 'm' + id + JSON.stringify([m.k, rd(m.t), lean1(m.a), lean1(m.b)]) : 'a' + id, g = m ? () => keep(k0, () => joinGrid(m, st.art)) : raw; const k0 = k, first = g;
@@ -243,7 +312,7 @@
   function glance(st) { return rough(key(st) + 'g', live(st), frame(st.art)); }
   const inkAt = (v, x, y) => { const i = Math.round(x / CELL) + v.h, j = v.h - Math.round(y / CELL); return i >= 0 && j >= 0 && i < v.n && j < v.n ? v.I[j * v.n + i] : 0; };
   const RN = 21, RS = 1 / RN, RG = []; for (let j = -RN; j <= RN; j++) for (let i = -RN; i <= RN; i++) RG.push([i * RS, j * RS, Math.hypot(i, j) * RS, Math.atan2(j, i)]);
-  function rate(f, n) {      // f(x, y, r, angle) -> ink on the finished face, unit circle. n: how often scraps repeat
+  function rateInk(f, n) {      // f(x, y, r, angle) -> ink on the finished face, unit circle. n: how often scraps repeat
     const w = 2 * RN + 1, M = new Uint8Array(w * w), B = [0, 0, 0, 0, 0], C = [0, 0, 0, 0, 0]; let ink = 0, all = 0, rim = 0, sx = 0, sy = 0; for (let k = 0; k < RG.length; k++) { const g = RG[k]; if (g[2] >= 1) continue; const b = Math.min(4, g[2] * 5 | 0); all++; C[b]++; if (f(g[0], g[1], g[2], g[3])) { M[k] = 1; ink++; B[b]++; sx += g[0]; sy += g[1]; if (g[2] > 0.93) rim++; } }
     if (!ink) return -9; let bits = 0, big = 0; for (let k0 = 0; k0 < M.length; k0++) if (M[k0] === 1) { const S = [k0]; M[k0] = 2; for (let i = 0; i < S.length; i++) { const k = S[i]; for (const d of [1, -1, w, -w, w + 1, w - 1, 1 - w, -w - 1]) if (M[k + d] === 1) { M[k + d] = 2; S.push(k + d); } } if (S.length < 7) bits++; big = Math.max(big, S.length); }
     let cover = 0; for (let b = 0; b < 5; b++) cover += up(0.02, 0.12, B[b] / C[b]) * (b === 4 ? 0.6 : 1); const i = ink / all; return cover / 4.6 + 0.35 * up(0.08, 0.26, i) - 0.7 * up(0.48, 0.7, i) + 0.4 * Math.sqrt(big / ink) - 0.5 * Math.min(1.5, bits / n) - 1.2 * rim / ink - 0.8 * up(0.08, 0.35, Math.hypot(sx, sy) / ink);
@@ -252,13 +321,13 @@
   function facet(st, f, rnd, dir) {      // a mirror wheel: an inked spot of the drawing is slid under the slice
     const v = glance(st), F = frame(st.art), P0 = [], L = []; for (let q = 0; q < v.I.length; q++) if (v.I[q]) P0.push(q); if (!P0.length) return null; const has0 = mvs(st).length > 0, N = dir > 0 ? [5, 6, 8, 10] : dir < 0 ? [2, 3, 4] : [3, 4, 5, 5, 6, 6, 8];
     for (let t = 0; t < 16; t++) { const n = pick(N, rnd), m = rnd() < 0.85 ? 1 : 0, a = int(-11, 12, rnd) * 15, q = P0[Math.floor(rnd() * P0.length)], x = (q % v.n - v.h) * CELL / F.R, y = (v.h - (q / v.n | 0)) * CELL / F.R, r0 = lerp(0.3, 0.65, rnd()), go = t < 5 || has0 ? 0 : 1, dx = go * clamp(r0 * Math.cos(a * RAD) - x, -0.55, 0.55), dy = go * clamp(r0 * Math.sin(a * RAD) - y, -0.55, 0.55), h = Math.PI / (m ? 2 * n : n);
-      L.push({ n, m, a, dx: rd(dx), dy: rd(dy), r: rate((x, y, r, g) => { g -= a * RAD; const i = Math.round(g / (2 * h)); g -= 2 * h * i; if (m && (i & 1)) g = -g; g += a * RAD; return inkAt(v, (r * Math.cos(g) - dx) * F.R, (r * Math.sin(g) - dy) * F.R); }, (m ? 2 : 1) * n) }); }
+      L.push({ n, m, a, dx: rd(dx), dy: rd(dy), r: rateInk((x, y, r, g) => { g -= a * RAD; const i = Math.round(g / (2 * h)); g -= 2 * h * i; if (m && (i & 1)) g = -g; g += a * RAD; return inkAt(v, (r * Math.cos(g) - dx) * F.R, (r * Math.sin(g) - dy) * F.R); }, (m ? 2 : 1) * n) }); }
     return best3(L, rnd);
   }
   function halves(st, rnd) {      // one clean mirror, standing up or lying down like water, where it cuts something worth doubling
     const v = glance(st), F = frame(st.art), L = [], full = v.ink; let low = 1; for (let q = 0; q < v.I.length; q++) if (v.I[q]) low = Math.min(low, (v.h - (q / v.n | 0)) * CELL / F.R); for (const a of [0, 90]) for (const s of [1, -1]) for (let t = 0; t < 7; t++) { const o = a ? (t > 5 ? low - 0.03 : -0.5 + t * 0.1) : (t - 3) * 0.12; let axis = 0, far = 0, got = 0; if (a && s < 0) continue;
       for (let q = 0; q < v.I.length; q++) if (v.I[q]) { const x = (q % v.n - v.h) * CELL / F.R, y = (v.h - (q / v.n | 0)) * CELL / F.R, u = (a ? y : x) - o; if (Math.abs(u) < 0.03) axis++; if (u * s < 0) continue; got++; far = Math.max(far, Math.hypot(u, a ? x : y)); } if (got < 0.3 * full) continue;
-      const z = Math.min(1.2, (a ? 0.88 : 0.93) / far); if (z < 0.64) continue; L.push({ a, s, o: rd(o * z), z: rd(z), r: rate((x, y) => { const u = (s * Math.abs(a ? y : x)) / z + o; return a ? inkAt(v, x / z * F.R, u * F.R) : inkAt(v, u * F.R, y / z * F.R); }, 2) + 0.5 * got / full - (a ? 1.6 * up(3, 12, axis) : 1.2 * up(5, 16, axis)) }); }
+      const z = Math.min(1.2, (a ? 0.88 : 0.93) / far); if (z < 0.64) continue; L.push({ a, s, o: rd(o * z), z: rd(z), r: rateInk((x, y) => { const u = (s * Math.abs(a ? y : x)) / z + o; return a ? inkAt(v, x / z * F.R, u * F.R) : inkAt(v, u * F.R, y / z * F.R); }, 2) + 0.5 * got / full - (a ? 1.6 * up(3, 12, axis) : 1.2 * up(5, 16, axis)) }); }
     const a = rnd() < 0.55 ? 0 : 90, Q = L.filter(o => o.a === a); return Q.length ? best3(Q, rnd) : L.length ? best3(L, rnd) : null;
   }
   // how hard the bends squeeze the lines (1 = not at all, 2 = half as wide) and how much of the drawing is still on the face
@@ -288,7 +357,7 @@
     'extras.ring': { g: 'extras', w: (st, f) => hasMv(st, 'ring') ? 0.6 : 0, mk(st, f, rnd) { if (hasMv(st, 'ring')) return { fix: true, set: o => setMv(o, L => L.filter(m => m.k !== 'ring')), note: () => 'no ring' }; return null; } },
     'extras.echo': { g: 'extras', w: (st, f) => hasMv(st, 'echo') ? 0.7 : room4(st) && hasMv(st, 'sym') ? 0.8 * up(0.45, 0.75, f) : 0, mk(st, f, rnd) { if (hasMv(st, 'echo')) return { fix: true, set: o => setMv(o, L => L.filter(m => m.k !== 'echo')), note: () => 'no copies inside' }; if (!hasMv(st, 'sym')) return null;      // it cuts a plain drawing to bits, on a mirror wheel it is pretty
       const m = { k: 'echo', n: 2, s: pick([0.5, 0.55, 0.6], rnd), a: pick([0, 15, 30, 45, 180], rnd) }; return { fix: true, set: o => add(o, m), note: () => 'copy inside' }; } },
-    'extras.middle': { g: 'extras', w: (st, f) => st.fx.mix ? 0 : 0.35 * up(0.5, 0.85, f), mk(st, f, rnd, dir, ctx) { const b = ground(ctx, rnd); if (!b) return null; const k = pick(['cut', 'cut', 'low', 'mid'], rnd), a = part(st), t = k === 'mid' ? 0.86 : k === 'cut' ? 0.5 : 0.25; return { fix: true, first: true, set: () => k === 'mid' ? mixed(st, b, a, 'mid', t) : mixed(st, a, b, k, t), note: () => k === 'mid' ? 'inside a pattern' : 'on a pattern' }; } },
+    'extras.middle': { g: 'extras', w: (st, f) => st.fx.mix ? 0 : 0.8 * up(0.5, 0.85, f), mk(st, f, rnd, dir, ctx) { const b = ground(ctx, rnd); if (!b) return null; const a = part(st), L = ['press', 'press', 'behind', 'rim', 'rim']; try { if (shape(a, st.art).shut > 0.12) L.push('fill', 'fill'); } catch (e) {} const k = pick(L, rnd), t = { press: 0.36, behind: 0.42, rim: 0.4, fill: 0.5 }[k]; return { fix: true, first: true, set: () => mixed(st, a, b, k, t), note: () => ({ rim: 'pattern round it', fill: 'pattern in its shapes' })[k] || 'on a pattern' }; } },
     'line.width': { g: 'line', side: true, w: () => 0.9, mk(st, f, rnd, dir) { const v = thickOf(st), d = (dir || (v > 0.3 ? -1 : v < -0.05 ? 1 : rnd() < 0.7 ? 1 : -1)) * lerp(0.1, 0.4, f), to = s => rd(clamp(v + d * s, -0.24, Math.max(v, 0.5)), 2); return cellsOf(to(1)) === cellsOf(v) ? null : { set: (o, s) => setFx(o, { thick: to(s) }), note: () => d > 0 ? 'thicker' : 'finer' }; } },
     'line.style': { g: 'line', side: true, w: (st, f) => 0.5 * up(0.55, 0.9, f), mk(st, f, rnd, dir, ctx) { const c = !!st.fx.flip, d = decoOf(st), L = ctx.keep || [], more = !c && !small(st) && !d.edge && !d.back && !hasMv(st, 'ring') && !(L.has ? L.has('extras') : L.includes('extras')), k = more && (rnd() < 0.5 ? { edge: pick(['rope', 'beads', 'lace', 'sun'], rnd) } : { back: { k: pick(['dots', 'rays', 'scales', 'echo', 'halo'], rnd), h: 0.6 } }); return { fix: true, set: o => { const q = setFx(o, { flip: c ? 0 : 1 }); return k ? setDeco(q, k) : q; }, note: () => c ? 'raised again' : k ? 'pressed in, ' + (k.edge ? 'framed' : k.back.k === 'halo' ? 'outlined' : k.back.k === 'echo' ? 'ripples' : k.back.k) : 'pressed in' }; } },
     'flow.calm': { g: 'flow', w: () => 0, mk(st, f, rnd) { const L = mvs(st).filter(m => AMP[m.k]); if (!L.length) return null; const m0 = pick(L, rnd); return { set: (o, s) => setMv(o, Q => Q.map(m => m.k === m0.k ? amt(m0, m0.a * clamp(1 - 0.5 * s, 0, 1)) : m).filter(m => !AMP[m.k] || Math.abs(m.a) > 1e-3)), note: () => WORD[m0.k][2] }; } },
@@ -373,11 +442,11 @@
 
   // ---------------------------------------------------------------- Blend: ways to join a and b, at least one of them a drawing
   function ways(a0, b0, lerpMoves) {
-    const W = [], a = start(a0), b = start(b0), way = (name, at, ops, lo, hi, w) => W.push({ name, at, ops, lo, hi, w }); if (portrait(a) || portrait(b)) return W; let pa, pb; const A = () => pa || (pa = part(a)), B = () => pb || (pb = part(b)), M = ['extras.middle'];
+    const W = [], a = start(a0), b = start(b0), way = (name, at, ops, lo, hi, w, good) => W.push({ name, at, ops, lo, hi, w, good }); if (portrait(a) || portrait(b)) return W; let pa, pb; const A = () => pa || (pa = part(a)), B = () => pb || (pb = part(b)), M = ['extras.middle'];
     if (drawn(a) && drawn(b) && artId(a.art) === artId(b.art) && JSON.stringify((a.fx.mix || 0).a ? fxKey({ mix: a.fx.mix }) : 0) === JSON.stringify((b.fx.mix || 0).a ? fxKey({ mix: b.fx.mix }) : 0)) way('in between', t => lerpFx(a, b, t, lerpMoves), ['flow.twist'], 0, 1, 4);
-    way('B low behind', t => mixed(a, A(), B(), 'low', t), M, 0, 0.75, 2); way('B cut in behind', t => mixed(a, A(), B(), 'cut', t), M, 0, 0.6, 2); way('A low behind', t => mixed(a, B(), A(), 'low', 1 - t), M, 0.35, 1, 1.4); if (drawn(b)) way('A cut in behind', t => mixed(a, B(), A(), 'cut', 1 - t), M, 0.45, 1, 1.4);
-    way('B in the middle', t => mixed(a, A(), B(), 'mid', t), M, 0, 1, 1.4); way('A in the middle', t => mixed(a, B(), A(), 'mid', 1 - t), M, 0, 1, 1.6);
-    way('corner to corner', t => mixed(a, A(), B(), 'corner', t), M, 0.2, 0.8, 1); way('half A, half B', t => mixed(a, A(), B(), 'top', t), M, 0.2, 0.8, 0.9); way('half B, half A', t => mixed(a, A(), B(), 'side', t), M, 0.2, 0.8, 0.7);
+    const join = (name, k, w) => way(name, t => mixed(a, A(), B(), k, t), M, 0, 1, w, [0.28, 0.72]), swap = (name, k, w) => way(name, t => mixed(a, B(), A(), k, 1 - t), M, 0, 1, w, [0.28, 0.72]), roomy = s => { try { return shape(part(s), s.art).shut > 0.12; } catch (e) { return false; } };      // best first. good: the shares where both designs show well
+    if (drawn(a)) join('B behind A', 'behind', 2); if (drawn(a) && !drawn(b) && roomy(a)) join('B inside A’s shapes', 'fill', 1.9); if (drawn(b) && !drawn(a) && roomy(b)) swap('A inside B’s shapes', 'fill', 1.9);
+    join('B round the rim', 'rim', 1.8); join('B in a round frame', 'badge', 1.7); join('split by a wave', 'yin', 1.6); if (drawn(b)) swap('A behind B', 'behind', 1.5); swap('A round the rim', 'rim', 1.4); join('A on top, B below', 'horizon', 1.3); if (drawn(a)) join('B pressed in behind A', 'press', 1.2); else swap('A pressed in behind B', 'press', 1.2);
     if (drawn(a) && mvs(b).length && JSON.stringify(mvs(a)) !== JSON.stringify(mvs(b))) way('A with B’s flow', t => Object.assign({}, a, { moves: MV().clean(mvs(b)) }), ['flow.twist'], 0, 0.5, 1.5);
     return W;
   }
