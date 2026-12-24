@@ -1,0 +1,20 @@
+name: evolve lab
+on: { push: { branches: ['evolve-draw-lab'] } }
+permissions: { contents: write }
+concurrency: { group: evolve-draw-lab, cancel-in-progress: true }
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: |
+          mkdir -p /tmp/pw /tmp/out && cd /tmp/pw && npm init -y > /dev/null && npm i -s playwright@1.49.1
+          cp $GITHUB_WORKSPACE/lab-shots.mjs $GITHUB_WORKSPACE/lab-art.json /tmp/pw/
+          node lab-shots.mjs $GITHUB_WORKSPACE/mould-app/app/src/main/assets/mould/index.html /tmp/out 2>&1 | tee /tmp/out/log.txt || true
+      - run: |
+          cd /tmp/out && git init -q -b evolve-draw-shots && git config user.name lab && git config user.email lab@users.noreply.github.com
+          echo "$GITHUB_SHA" > sha.txt && git add -A && git commit -qm shots
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" evolve-draw-shots
