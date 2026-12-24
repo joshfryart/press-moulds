@@ -40,4 +40,9 @@ for (const [a, b, nm] of [[st, maths, 'drawing and formula'], [maths, st, 'formu
 // an earring
 { const e = Object.assign({}, base, { ptype: 'ear6', ear: 'Circle', art: make({ ptype: 'ear6', ear: 'Circle' }, 'ear', 0.6) }), s = A.start(e), K = await E.brood(s, ctx(0.5), 4); ok(K.length === 4 && A.bake(K[0].st, true).art.on.ptype === 'ear6', 'earring drawings too'); ok(A.fits(art, st) && !A.fits(art, e) && !A.fits(e.art, st), 'knows which piece a drawing is for'); }
 ok(/drawing$/.test(E.nameFor(st, new Set())), 'named a drawing');
+// the ways to join: each draws, slides without jumps, keeps lines you can press; mixes saved with the older kinds stay the same
+{ const mx = (k, t, b) => A.mixed(st, A.part(st), A.part(b), k, t), h = o => { let v = 7; for (const c of A.bake(o).art.data) v = (v * 31 + c.charCodeAt(0)) >>> 0; return v; };
+  ok(['cut', 'low', 'mid', 'side', 'top', 'corner'].map(k => h(mx(k, 0.4, other))).join() === '3617474730,2315146686,2310666817,155613443,2635315230,4237930194', 'old mixes keep their picture');
+  for (const k of ['behind', 'press', 'fill', 'yin', 'horizon', 'badge', 'rim']) for (const b of [other, maths]) { let jump = 0, was = null; for (let i = 2; i <= 18; i++) { const p = judge.pic(mx(k, i / 20, b)); ok(p && p.ink > plain.ink * 0.3, k + ' draws at ' + i / 20); if (was) jump = Math.max(jump, V.diff(was, p)); was = p; } ok(jump < 0.5, k + ' slides smoothly ' + jump.toFixed(2)); const o = A.bake(mx(k, 0.5, b), true); ok(thin(o) === 0, k + ' presses, thin spots ' + thin(o)); ok(o.art.id === A.bakeId(mx(k, 0.5, b), true), k + ' keeps its name'); }
+  const N = E.ways ? 0 : A.ways(st, maths, (a, b) => a).map(w => w.name); ok(!N || new Set(N).size === N.length && N.length >= 7 && N.length <= 10, 'ways: ' + N); }
 console.log(notes.size + ' kinds of note, ms per kid at each size and per map spot:', ms.join(' ')); console.log(bad ? bad + ' of ' + n + ' FAILED' : 'all ' + n + ' passed'); process.exit(bad ? 1 : 0);
