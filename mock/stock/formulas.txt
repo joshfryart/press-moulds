@@ -1,0 +1,161 @@
+40 new designs (Dec 20). Mockups only, not in the app yet.
+
+1. Zone grid
+   sin(1.2 x^2) sin(1.2 y^2) = 0
+   range {"x":[-3.2,3.2],"y":[-3.2,3.2]}
+
+2. Maurer rose
+   x = (1 - mod(t, 1)) sin(13.352 floor(t)) cos(2.6704 floor(t)) + mod(t, 1) sin(13.352 (floor(t) + 1)) cos(2.6704 (floor(t) + 1)), y = (1 - mod(t, 1)) sin(13.352 floor(t)) sin(2.6704 floor(t)) + mod(t, 1) sin(13.352 (floor(t) + 1)) sin(2.6704 (floor(t) + 1))
+   range {"t":[0,40]}
+
+3. Cassini ovals
+   sin(8 ((sqrt((x - 1)^2 + (y - 0)^2))^2 (sqrt((x + 1)^2 + (y - 0)^2))^2)^0.25) = 0
+   range {"x":[-2.6,2.6],"y":[-2.6,2.6]}
+
+4. Three-focus ovals
+   sin(6 ((sqrt((x - 1)^2 + (y - 0)^2))^2 (sqrt((x + 0.5)^2 + (y - 0.866)^2))^2 (sqrt((x + 0.5)^2 + (y + 0.866)^2))^2)^(1/6)) = 0
+   range {"x":[-2.4,2.4],"y":[-2.4,2.4]}
+
+5. Confocal grid
+   sin(5 (sqrt((x - 1)^2 + (y - 0)^2) + sqrt((x + 1)^2 + (y - 0)^2))) sin(5 (sqrt((x - 1)^2 + (y - 0)^2) - sqrt((x + 1)^2 + (y - 0)^2))) = 0
+   range {"x":[-2.5,2.5],"y":[-2.5,2.5]}
+
+6. Parabola grid
+   sin(5 sqrt(sqrt(x^2 + y^2) + x) + 0.4) sin(5 sqrt(sqrt(x^2 + y^2) - x) + 0.4) = 0
+   range {"x":[-3,3],"y":[-3,3]}
+
+7. Log spiral net
+   sin(6 atan2(y, x) + 3 ln(x^2 + y^2 + 0.4)) sin(6 atan2(y, x) - 3 ln(x^2 + y^2 + 0.4)) = 0
+   range {"x":[-3,3],"y":[-3,3]}
+
+8. Flow past a stone
+   sin(3.5 y (1 - 1/(x^2 + y^2))) (x^2 + y^2 - 1.1) + 0 sqrt(x^2 + y^2 - 1) = 0
+   range {"x":[-3,3],"y":[-3,3]}
+
+9. Source in a stream
+   sin(4 y + 3 atan2(y, -x)) = 0
+   range {"x":[-2.5,3.5],"y":[-3,3]}
+
+10. Six-loop field
+   sin(2 (3 x^2 y - y^3) / ((x^2 + y^2)^3 + 0.02)) = 0
+   range {"x":[-1.3,1.3],"y":[-1.3,1.3]}
+
+11. Fractal waves
+   sin(3 (y - 0.6 (cos(x) + 0.5 cos(2 x + 1) + 0.25 cos(4 x + 2) + 0.125 cos(8 x + 3)))) = 0
+   range {"x":[-6,6],"y":[-6,6]}
+
+12. Pentagrid
+   sin(x + 0.3) sin(0.309 x + 0.951 y + 0.7) sin(-0.809 x + 0.588 y + 1.1) sin(-0.809 x - 0.588 y + 1.9) sin(0.309 x - 0.951 y + 2.3) = 0
+   range {"x":[-7,7],"y":[-7,7]}
+
+13. Loop chain
+   x = mod(t, 18.85) - 9.42 - 1.7 sin(t), y = 1.7 cos(t) + 3.9 floor(t / 18.85) - 7.8
+   range {"t":[0,94.24]}
+
+14. String cardioid
+   x = (1 - mod(t, 1)) (cos(0.10472 floor(t))) + mod(t, 1) (cos(0.20944 floor(t))) + 0 sqrt(mod(t, 1) - 0.02), y = (1 - mod(t, 1)) (sin(0.10472 floor(t))) + mod(t, 1) (sin(0.20944 floor(t)))
+   range {"t":[0,60]}
+
+15. Whirl of squares
+   x = 0.86^floor(t / 6.2832) 0.7071 / cos(mod(t - 0.2 floor(t / 6.2832), 1.5708) - 0.7854) cos(t) + 0 sqrt(mod(t, 6.2832) - 0.02), y = 0.86^floor(t / 6.2832) 0.7071 / cos(mod(t - 0.2 floor(t / 6.2832), 1.5708) - 0.7854) sin(t)
+   range {"t":[0,125.66]}
+
+16. Vortex street
+   sin(2.5 ln((cosh(y - 1) - cos(x) + 0.02) / (cosh(y + 1) + cos(x) + 0.02))) = 0
+   range {"x":[-7,7],"y":[-4.5,4.5]}
+
+17. Chevrons
+   sin(3 (y + abs(mod(x, 2) - 1))) = 0
+   range {"x":[-6,6],"y":[-6,6]}
+
+18. Fish scales
+   sqrt((mod(x - 0.5 floor(2 y), 1) - 0.5)^2 + (y - 0.5 floor(2 y))^2) = 0.5
+   range {"x":[-3,3],"y":[-3,3]}
+
+19. Astroid string art
+   x = (1 - mod(t, 1)) (sign(cos(1.5708 floor(t / 12) + 0.7854)) mod(floor(t), 12) / 12) + mod(t, 1) (0) + 0 sqrt(mod(t, 1) - 0.02), y = (1 - mod(t, 1)) (0) + mod(t, 1) (sign(sin(1.5708 floor(t / 12) + 0.7854)) (1 - mod(floor(t), 12) / 12))
+   range {"t":[0,48]}
+
+20. Twisted squares
+   sin(4 max(abs(x cos(0.35 sqrt(x^2 + y^2)) + y sin(0.35 sqrt(x^2 + y^2))), abs(y cos(0.35 sqrt(x^2 + y^2)) - x sin(0.35 sqrt(x^2 + y^2))))) = 0
+   range {"x":[-3.5,3.5],"y":[-3.5,3.5]}
+
+21. Braid
+   (mod(y, 3) - 1.5 - 0.9 sin(x)) (mod(y, 3) - 1.5 - 0.9 sin(x + 2.094)) (mod(y, 3) - 1.5 - 0.9 sin(x + 4.189)) = 0
+   range {"x":[-6,6],"y":[-6,6]}
+
+22. Warped grid
+   sin(2 (x + 0.6 sin(y))) sin(2 (y + 0.6 sin(x))) = 0
+   range {"x":[-6,6],"y":[-6,6]}
+
+23. Seed of life
+   (sqrt((x + 1)^2 + (y - 0)^2) - 1) (sqrt((x + 0.5)^2 + (y - 0.866)^2) - 1) (sqrt((x + 0.5)^2 + (y + 0.866)^2) - 1) (sqrt((x - 0)^2 + (y - 0)^2) - 1) (sqrt((x - 0.5)^2 + (y - 0.866)^2) - 1) (sqrt((x - 0.5)^2 + (y + 0.866)^2) - 1) (sqrt((x - 1)^2 + (y - 0)^2) - 1) (sqrt(x^2 + y^2) - 2) = 0
+   range {"x":[-2.2,2.2],"y":[-2.2,2.2]}
+
+24. Atom
+   x = cos(t) cos(0.5236 floor(t / 6.2832)) - 0.35 sin(t) sin(0.5236 floor(t / 6.2832)) + 0 sqrt(mod(t, 6.2832) - 0.01), y = cos(t) sin(0.5236 floor(t / 6.2832)) + 0.35 sin(t) cos(0.5236 floor(t / 6.2832))
+   range {"t":[0,37.699]}
+
+25. Circle spiral
+   x = 0.955^floor(t / 6.2832) (cos(0.42 floor(t / 6.2832)) + 0.22 cos(t)) + 0 sqrt(mod(t, 6.2832) - 0.02), y = 0.955^floor(t / 6.2832) (sin(0.42 floor(t / 6.2832)) + 0.22 sin(t))
+   range {"t":[0,251.3]}
+
+26. Square spiral
+   r = 0.06 theta 0.7071 / cos(mod(theta, 1.5708) - 0.7854)
+   range {"theta":[0,37.7]}
+
+27. Basket weave
+   (1 + sign(sin(x) sin(y))) sin(4 y) + (1 - sign(sin(x) sin(y))) sin(4 x) = 0
+   range {"x":[-6.3,6.3],"y":[-6.3,6.3]}
+
+28. Devil curves
+   sin(4 (y^4 - 2.2 y^2 - x^4 + 2 x^2)) = 0
+   range {"x":[-1.65,1.65],"y":[-1.65,1.65]}
+
+29. Eight-way grid
+   sin(x) sin(y) sin(0.5 (x + y) + 0.785) sin(0.5 (x - y) + 0.785) = 0
+   range {"x":[-8,8],"y":[-8,8]}
+
+30. Hex rings
+   sin(5 max(abs(x), abs(0.5 x + 0.866 y), abs(0.5 x - 0.866 y)) + 0.8) = 0
+   range {"x":[-3.2,3.2],"y":[-3.2,3.2]}
+
+31. Pendulum phase
+   sin(5 sqrt(0.5 y^2 - cos(x) + 1)) = 0
+   range {"x":[-6.5,6.5],"y":[-6.5,6.5]}
+
+32. Predator-prey loops
+   sin(14 sqrt(x - ln(x) + y - ln(y) - 2)) = 0
+   range {"x":[0.15,2.6],"y":[0.15,2.6]}
+
+33. Bulge grid
+   sin(3 x / (1 + 0.9 exp(-(x^2 + y^2) / 3))) sin(3 y / (1 + 0.9 exp(-(x^2 + y^2) / 3))) = 0
+   range {"x":[-4,4],"y":[-4,4]}
+
+34. Precessing orbit
+   r = 1 / (1 + 0.6 cos(0.8 theta))
+   range {"theta":[0,31.416]}
+
+35. Kite strings
+   x = (1 - mod(t, 1)) (sign(floor(t) - 10.5) (0.1 mod(floor(t), 11) - 1)) + mod(t, 1) (sign(floor(t) - 10.5) 0.1 mod(floor(t), 11)) + 0 sqrt(mod(t, 1) - 0.02), y = (1 - mod(t, 1)) (0.2 - 0.12 mod(floor(t), 11)) + mod(t, 1) (0.6 - 0.04 mod(floor(t), 11))
+   range {"t":[0,22]}
+
+36. Hourglass strings
+   x = (1 - mod(t, 1)) (cos(0.1745 floor(t))) + mod(t, 1) (cos(0.1745 floor(t) + 2.4)) + 0 sqrt(mod(t, 1) - 0.02), y = (1 - mod(t, 1)) (0.25 sin(0.1745 floor(t)) + 1.1) + mod(t, 1) (0.25 sin(0.1745 floor(t) + 2.4) - 1.1)
+   range {"t":[0,36]}
+
+37. Globe
+   sin(6 asin(y 0.906 + 0.423 sqrt(1 - x^2 - y^2))) sin(6 atan2(x, 0.906 sqrt(1 - x^2 - y^2) - 0.423 y)) = 0
+   range {"x":[-1.04,1.04],"y":[-1.04,1.04]}
+
+38. Wave scales
+   sin(25 sqrt((mod(x - 0.5 floor(2 y), 1) - 0.5)^2 + (y - 0.5 floor(2 y))^2)) = 0
+   range {"x":[-2,2],"y":[-2,2]}
+
+39. Double well
+   sin(9 sqrt(0.5 y^2 - 0.5 x^2 + 0.25 x^4 + 0.25)) = 0
+   range {"x":[-2,2],"y":[-2,2]}
+
+40. Petal lattice
+   (sqrt(mod(x, 1)^2 + mod(y, 1)^2) - 0.7071) (sqrt((1 - mod(x, 1))^2 + mod(y, 1)^2) - 0.7071) (sqrt(mod(x, 1)^2 + (1 - mod(y, 1))^2) - 0.7071) (sqrt((1 - mod(x, 1))^2 + (1 - mod(y, 1))^2) - 0.7071) = 0
+   range {"x":[-3,3],"y":[-3,3]}
