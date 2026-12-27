@@ -1,13 +1,13 @@
 s0-empty {"wide":0,"tall":900,"small":[]}
-stock seeded: [52,4,8,3,28]
-s1-wall {"wide":0,"tall":943,"small":[]}
-s2-wall-bottom {"wide":0,"tall":943,"small":[]}
-s3-sheet {"wide":0,"tall":943,"small":[]}
-s4-count {"wide":0,"tall":900,"small":[]}
-s5-count-scrolled {"wide":0,"tall":900,"small":[]}
+stock seeded: [108,14,16,10,74]
+s1-wall {"wide":0,"tall":1533,"small":[]}
+s2-wall-bottom {"wide":0,"tall":1533,"small":[]}
+s3-sheet {"wide":0,"tall":1533,"small":[]}
+s4-count {"wide":0,"tall":1547,"small":[]}
+s5-count-scrolled {"wide":0,"tall":1547,"small":[]}
 s6-out {"wide":0,"tall":900,"small":[]}
 s7-money-low {"wide":0,"tall":2097,"small":[]}
-s8-parts {"wide":0,"tall":3782,"small":[]}
-s9-parts-edit {"wide":0,"tall":4200,"small":["Add part"]}
-s10-light-small {"wide":0,"tall":1538,"small":[]}
-ERRORS 1 stock: s9-parts-edit: small buttons Add part
+s8-parts {"wide":0,"tall":6542,"small":[]}
+s9-parts-edit {"wide":0,"tall":6984,"small":[]}
+s10-light-small {"wide":0,"tall":2693,"small":[]}
+ERRORS 0 
