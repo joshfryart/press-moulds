@@ -87,10 +87,8 @@ function renderMoney() {
       h('div', { class: 't' }, h('div', {}, `${i + 1}. ${o.name}`), h('small', {}, `${o.n} sold · ${money(o.sales)}` + (set ? ` · ${money(o.profit)} profit` : '')))))));
   const made = id => DB.presses.some(p => p.mouldId === id);
   const low = DB.moulds.filter(m => m.stock <= num(c.low) && (sold[m.id] || made(m.id))).sort((a, b) => a.stock - b.stock || ((sold[b.id] || {}).n || 0) - ((sold[a.id] || {}).n || 0));
-  host.append(h('div', { class: 'lbl', style: 'margin-top:12px' }, `Running low (${num(c.low)} or fewer left)`),
-    ...(low.length ? low.map(m => h('div', { class: 'item' }, h('div', { class: 'head' }, L.thumb(m, 36),
-      h('div', { class: 't' }, h('div', {}, m.name), h('small', {}, `${m.stock} left · ${(sold[m.id] || {}).n || 0} sold`)),
-      h('span', { class: 'badge' + (m.stock ? '' : ' low') }, m.stock ? 'Low' : 'Out')))) : [hint('Nothing is running low.')]));
+  host.append(h('div', { class: 'lbl', style: 'margin-top:12px' }, `Running low: ${low.length}`), low.length ? window.MouldStock.strip(low) : hint('Nothing is running low.'),
+    hint(`Made or sold before, with ${num(c.low)} or fewer left. Change that number under Costs in Settings.`));
 }
 
 // ---------- costs card

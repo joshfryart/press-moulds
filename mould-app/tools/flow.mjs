@@ -104,5 +104,47 @@ export async function flow(b, url, out, errs) {
   await p.setViewportSize({ width: 360, height: 700 }); await snap('b22-small-mould'); await p.click('#mpBack'); await p.click('#nav [data-nav="bench"]'); await snap('b23-small-bench');
   must(await p.evaluate(() => { window.MouldNav.page('make'); return !/nullnull/.test(document.body.innerText + document.querySelector('#libCards').textContent); }), 'null shows on the cards page');
   console.log('taps:', JSON.stringify(count));
-  await ctx.close();
+  await ctx.close(); await stock(b, url, out, errs);
+}
+
+// Sell > Stock with a full set of moulds: the wall, one mould's sheet, counting, the low strip in Money, press parts. Counts here are made up.
+export async function stock(b, url, out, errs) {
+  const p = await (await b.newContext({ viewport: { width: 412, height: 900 }, deviceScaleFactor: 2, hasTouch: true })).newPage(), must = (ok, what) => { if (!ok) errs.push('stock: ' + what); };
+  p.on('pageerror', e => errs.push('stock: ' + e.message)); p.on('console', m => { if (m.type() === 'error') errs.push('stock: ' + m.text()); });
+  const up = () => p.waitForFunction(() => document.querySelector('#busy')?.style.display === 'none' && window.MouldUI.ready(), null, { timeout: 120000 });
+  const drawn = () => p.waitForFunction(() => [...document.querySelectorAll('canvas.pic')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.bottom > 0 && r.top < innerHeight && r.left < innerWidth && r.right > 0; }).every(e => e.dataset.drawn), null, { timeout: 90000 }).catch(() => errs.push('stock: some pictures did not draw'));
+  const snap = async n => { await p.waitForTimeout(500); await drawn(); await p.waitForTimeout(250); await p.screenshot({ path: `${out}/${n}.png` });
+    const w = await p.evaluate(() => ({ wide: document.documentElement.scrollWidth - innerWidth, tall: document.documentElement.scrollHeight, small: [...document.querySelectorAll('#shopStock button, #shopParts button, #sheet button:not(.grip)')].filter(e => e.offsetParent && e.getBoundingClientRect().height < 43.5).map(e => e.textContent.trim().slice(0, 20)).slice(0, 5) }));
+    console.log(n, JSON.stringify(w)); must(w.wide <= 0, `${n} is ${w.wide}px too wide`); must(!w.small.length, `${n}: small buttons ${w.small}`); };
+  const db = () => p.evaluate(() => JSON.parse(localStorage.getItem('mould.db'))), nums = () => p.$$eval('#shopStock .kcount b', l => l.map(e => +e.textContent)), open = async t => { await p.click('#nav button[data-nav="shop"]'); await p.click(`[data-tabs="shop"] [data-sub="${t}"]`); await p.waitForTimeout(300); };
+  await p.goto(url); await up(); await open('stock'); must(await p.locator('#shopStock .kfold').count() === 1 && /Nothing in stock yet/.test(await p.textContent('#shopStock')), 'empty stock page'); await snap('s0-empty');
+  const want = await p.evaluate(() => {
+    const DB = JSON.parse(localStorage.getItem('mould.db')), day = new Date().toISOString().slice(0, 10); let s = 7; const r = () => (s = s * 16807 % 2147483647) / 2147483647;
+    DB.moulds.forEach((m, i) => { const a = r(), q = a < .2 ? 1 + Math.floor(r() * 2) : a < .45 ? 3 + Math.floor(r() * 7) : 0, was = q || a < .62; m.stock = q; m.inserts = was ? 1 + (r() < .3 ? 1 : 0) : 0; m.price = 25; const n = 1 + Math.floor(r() * 4);
+      if (was) { DB.presses.push({ id: 'p' + i, date: day, mouldId: m.id, name: m.name, good: q + n, bad: i % 9 ? 0 : 1, note: '' }); DB.sales.push({ id: 's' + i, date: day, mouldId: m.id, name: m.name, qty: n, price: 25, where: 'Market', note: '' }); } });
+    DB.parts = [['Handle', 2], ['Post', 3], ['Bottom half (v6)', 4], ['Bottom half (Arch earring)', 1], ['Plunger', 2], ['Lock pin', 5]].map(([name, qty], i) => ({ id: 'q' + i, name, qty }));
+    localStorage.setItem('mould.db', JSON.stringify(DB)); localStorage.setItem('mould.look', 'dark'); const M = DB.moulds; return [M.reduce((a, m) => a + m.stock, 0), M.filter(m => m.stock && m.stock < 3).length, M.filter(m => m.stock > 2).length, M.filter(m => !m.stock && m.inserts).length, M.length];
+  });
+  await p.reload(); await up(); await open('stock'); console.log('stock seeded:', JSON.stringify(want));
+  must(JSON.stringify(await nums()) === JSON.stringify(want.slice(0, 4)), 'counts bar shows ' + await nums()); must(await p.locator('#shopStock .kt').count() === want[1] + want[2], 'wall is missing pieces'); await snap('s1-wall');
+  await p.evaluate(() => scrollTo(0, 99999)); await snap('s2-wall-bottom'); await p.evaluate(() => scrollTo(0, 0));
+  // one mould: more pieces, one printed mould less, on to the next, wall and totals follow
+  const t = p.locator('#shopStock .kt').nth(1), id = await t.getAttribute('data-id'), was = (await db()).moulds.find(m => m.id === id); await t.click(); await snap('s3-sheet');
+  const plus = p.locator('#sheet button[aria-label="More"]'); for (let i = 0; i < 3; i++) await plus.first().click(); await p.locator('#sheet button[aria-label="Less"]').nth(1).click();
+  { const m = (await db()).moulds.find(m => m.id === id); must(m.stock === was.stock + 3 && m.inserts === was.inserts - 1, 'sheet did not save the counts'); }
+  const n1 = await p.textContent('#sheet h2'); await p.click('#sheet .chip:text-is("Next")'); must(await p.textContent('#sheet h2') !== n1 && /^3 of/.test(await p.textContent('#sheet .kpn span')), 'Next did not move on');
+  await p.locator('#sheet .grip').click(); await p.waitForTimeout(600); must((await nums())[0] === want[0] + 3 && (await nums())[1] === want[1] - 1, 'wall did not follow the sheet');
+  // counting
+  await p.click('#countGo'); const first = p.locator('#shopStock .kt').nth(2), id2 = await first.getAttribute('data-id'), s2 = (await db()).moulds.find(m => m.id === id2).stock;
+  for (let i = 0; i < 4; i++) { await first.locator('.kadd').click(); await p.waitForTimeout(i === 1 ? 600 : 30); } await first.locator('.kless').click(); await p.waitForTimeout(600);
+  must((await db()).moulds.find(m => m.id === id2).stock === s2 + 3 && await p.locator('#shopStock .kt').nth(2).getAttribute('data-id') === id2, 'counting lost a tap or moved a tile'); await snap('s4-count');
+  await p.evaluate(() => scrollTo(0, 500)); await snap('s5-count-scrolled'); await p.click('#countDone'); await p.waitForTimeout(300); must((await nums())[0] === want[0] + 6, 'count total wrong');
+  await p.click('#countGo'); await p.click('#nav button[data-nav="bench"]'); await open('stock'); must(await p.locator('#countGo').count() === 1, 'leaving the page did not end the count');
+  await p.click('#shopStock .kcount button >> nth=3'); must(await p.locator('#shopStock .kt').count() === want[3], 'Out filter wrong'); await snap('s6-out'); await p.click('#shopStock .kcount button >> nth=0');
+  for (const f of ['out', 'none']) await p.locator('#shopStock .kfold').nth(f === 'out' ? 0 : 1).click(); must(await p.locator('#shopStock .kt').count() === want[4], 'folded rows do not hold the rest');
+  await open('money'); await p.locator('.kstrip').scrollIntoViewIfNeeded(); await snap('s7-money-low'); await p.locator('.kstrip .kt').first().click(); must(await p.locator('#sheet .kv').count() === 2, 'low strip does not open the sheet'); await p.click('#sheet .act:has-text("Sell")'); must(await p.locator('#sellAdd').isVisible(), 'Sell on the sheet'); await p.evaluate(() => window.MouldSheet.close());
+  await p.evaluate(() => { window.MouldNav.reveal('#shopParts').scrollIntoView({ block: 'start' }); scrollBy(0, -40); }); await snap('s8-parts');
+  await p.locator('#shopParts button[aria-label="More"]').first().click(); must((await db()).parts[0].qty === 3, 'part count not saved'); await p.click('#shopParts .chip:text-is("Edit")'); await p.fill('#shopParts input', 'Test part'); await p.click('#shopParts .chip:text-is("Add part")'); must((await db()).parts.length === 7, 'part not added'); await snap('s9-parts-edit');
+  await p.evaluate(() => { localStorage.setItem('mould.look', 'light'); window.MouldLook(); }); await p.setViewportSize({ width: 360, height: 700 }); await open('stock'); await snap('s10-light-small');
+  await p.context().close();
 }

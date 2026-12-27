@@ -91,8 +91,10 @@ await p.locator('#libList .gal button').first().click(); await p.waitForSelector
 await p.screenshot({ path: process.argv[3] + '/5b-mould-page.png' });
 await p.click('#nav button[data-nav="shop"]');
 await show('#shopStock');
-const more = p.locator('#shopStock .item .step').first().locator('button[aria-label="More"]');
-await more.click(); await more.click();
+// a mould with no pieces and no printed mould sits in the folded row: Count, show those, two taps on the picture
+if (await p.locator('#countGo').count() !== 1) errs.push('stock: no Count button');
+await p.click('#countGo'); const rest = p.locator('#shopStock .quiet:has-text("not made yet")'); if (await rest.count()) await rest.click();
+const pic1 = p.locator('#shopStock .kadd[aria-label*="Test heart"]'); await pic1.click(); await pic1.click(); await p.click('#countDone');
 await show('#shopSale');
 await p.click('#shopSale .chip:text-is("Record sale")');
 await p.waitForTimeout(500);

@@ -602,27 +602,16 @@ function renderSale() {
     }, 'on'), editSale ? chip('Cancel', () => { editSale = null; renderSale(); }) : null)));
   fillPrice();
 }
-function renderStock() {
-  const host = $('#shopStock'); host.replaceChildren(h('h2', {}, 'Stock'), h('p', { class: 'hint' }, 'Pieces on hand and printed moulds for each mould. Changes save at once.'));
-  if (!DB.moulds.length) { host.append(h('p', { class: 'hint' }, 'Save a mould in Moulds first.')); return; }
-  for (const m of DB.moulds.slice().sort((a, b) => a.group.localeCompare(b.group) || a.name.localeCompare(b.name))) {
-    const set = k => v => { m[k] = v; m.updated = Date.now(); save(); renderTotals(); };
-    const made = DB.presses.filter(p => p.mouldId === m.id), good = made.reduce((a, p) => a + p.good, 0), bad = made.reduce((a, p) => a + p.bad, 0);
-    const info = m.group + (good + bad ? ` · made ${good}, ${bad} reject${bad === 1 ? '' : 's'} (${Math.round(100 * bad / (good + bad))}%)` : '');
-    host.append(h('div', { class: 'item' }, h('div', { class: 'head' }, thumb(m, 40), h('div', { class: 't' }, h('div', {}, m.name), h('small', {}, info))),
-      h('div', { class: 'two', style: 'margin-top:6px' }, field('Pieces', stepper(() => m.stock, set('stock'))), field('Printed moulds', stepper(() => m.inserts, set('inserts'))))));
-  }
-}
+let partsEdit = false;
 function renderParts() {
   const host = $('#shopParts'), total = DB.moulds.reduce((a, m) => a + m.inserts, 0);
-  host.replaceChildren(h('h2', {}, 'Press parts'), h('p', { class: 'hint' }, `Plus ${total} printed mould inserts (from Stock above).`));
-  for (const p of DB.parts) {
-    host.append(h('div', { class: 'item' }, h('div', { style: 'display:flex;align-items:center;gap:8px' },
-      h('div', { style: 'flex:1;font-weight:700' }, p.name), stepper(() => p.qty, v => { p.qty = v; save(); }),
-      twoTap('Remove', () => { DB.parts = DB.parts.filter(x => x !== p); save(); renderParts(); }))));
-  }
+  host.replaceChildren(h('div', { class: 'khead' }, h('h2', {}, 'Press parts'), DB.parts.length ? chip(partsEdit ? 'Done' : 'Edit', () => { partsEdit = !partsEdit; renderParts(); }) : null),
+    h('p', { class: 'hint' }, `Plus ${total} printed mould insert${total === 1 ? '' : 's'}, counted in Sell › Stock.`),
+    h('div', { class: 'kparts' }, DB.parts.map(p => h('div', { class: 'kpart' }, h('b', {}, p.name), stepper(() => p.qty, v => { p.qty = v; save(); }),
+      partsEdit ? twoTap('Remove', () => { DB.parts = DB.parts.filter(x => x !== p); save(); renderParts(); }) : null))));
+  if (DB.parts.length && !partsEdit) return;
   const add = h('input', { class: 'field', placeholder: 'Part name, e.g. Bottom half (Heart)' });
-  host.append(h('div', { class: 'ed' }, add, h('div', { class: 'btns' }, chip('Add part', () => {
+  host.append(h('div', { class: 'ed', style: 'margin-top:12px' }, add, h('div', { class: 'btns' }, chip('Add part', () => {
     const n = add.value.trim(); if (!n) return; DB.parts.push({ id: uid(), name: n, qty: 1 }); save(); renderParts();
   }))));
 }
@@ -645,7 +634,7 @@ function renderLog() {
 
 const hooks = [];                       // other pages (make.js, …) add their render functions here
 function renderAll() {
-  renderLibSave(); renderList(); renderMouldPage(); if (window.MouldCards) window.MouldCards.render(); renderGroups(); renderBackup(); renderTotals(); renderSale(); renderStock(); renderParts(); renderLog();
+  renderLibSave(); renderList(); renderMouldPage(); if (window.MouldCards) window.MouldCards.render(); renderGroups(); renderBackup(); renderTotals(); renderSale(); renderParts(); renderLog();
   for (const f of hooks) { try { f(); } catch (e) { console.error(e); } }
 }
 $('#libFind').addEventListener('input', renderList);
@@ -671,7 +660,7 @@ function picker(where, change, list) {        // list: the moulds shown there, w
   draw(); return { el, fits: m => okT(m) && okG(m) };
 }
 window.MouldLib = { picker, autoSoon, db: () => DB, save, renderAll, renderLibSave, showMould, openMould, startPick, endPick, hooks, photos: PH, askPhoto, thumb, measure, keepNew, dropNew,
-  kit: { h, chip, twoTap, stepper, field, byId, today, uid, money, groups, NOGROUP, WHERE } };
+  kit: { h, chip, twoTap, stepper, field, byId, today, uid, money, groups, NOGROUP, WHERE, lowAt } };
 renderAll();
 PH.ready.then(() => { renderAll(); if (!localStorage.getItem('mould.autolast') || localStorage.getItem('mould.autolast').slice(0, 10) !== new Date().toISOString().slice(0, 10)) autoSoon(); });
 })();
