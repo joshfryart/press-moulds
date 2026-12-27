@@ -1,8 +1,8 @@
-name: Stock mockups (pictures only)
+name: Stock pictures (not the app)
 on:
   push:
     branches: [stock-mockups]
-    paths: ['mock/stock/**', '.github/workflows/stock-mockups.yml']
+    paths: ['.github/workflows/stock-mockups.yml', 'mock/run.txt']
 permissions:
   contents: write
 jobs:
@@ -10,12 +10,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: stock-wall, path: wall }
       - uses: actions/setup-node@v4
         with: { node-version: '22' }
       - run: |
-          mkdir -p /tmp/pw && cd /tmp/pw && npm init -y > /dev/null && npm i -s playwright@1.49.1
-          cp -r "$GITHUB_WORKSPACE/mock/stock/." /tmp/pw/ && mkdir -p "$GITHUB_WORKSPACE/shots"
-          PW_CHANNEL=chrome node shoot.mjs "$GITHUB_WORKSPACE/mould-app/app/src/main/assets/mould/index.html" "$GITHUB_WORKSPACE/shots"
+          mkdir -p /tmp/pw mock/shots && cd /tmp/pw && npm init -y > /dev/null && npm i -s playwright@1.49.1
+          cp $GITHUB_WORKSPACE/wall/mould-app/tools/flow.mjs . && cat > r.mjs <<'X'
+          import { chromium } from 'playwright'; import { stock } from './flow.mjs'; import fs from 'fs';
+          const errs = [], b = await chromium.launch({ channel: 'chrome', args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] }), o = process.argv[3], say = [], log = console.log; console.log = (...a) => { say.push(a.join(' ')); log(...a); };
+          try { await stock(b, process.argv[2], o, errs); } catch (e) { errs.push('stopped: ' + e.message.slice(0, 900)); }
+          console.log('ERRORS', errs.length, errs.join('\n')); fs.writeFileSync(o + '/log.txt', say.join('\n')); await b.close();
+          X
+          rm -f $GITHUB_WORKSPACE/mock/shots/*; node r.mjs file://$GITHUB_WORKSPACE/wall/mould-app/app/src/main/assets/mould/index.html $GITHUB_WORKSPACE/mock/shots
       - run: |
-          rm -rf mock/shots && mv shots mock/shots && git add mock/shots
-          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Stock mockup pictures" && git push
+          git add mock/shots && git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Stock pictures" && git push
