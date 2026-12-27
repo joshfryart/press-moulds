@@ -4,7 +4,7 @@ on:
     branches: [stock-mockups]
     paths: ['mock/stock/**', '.github/workflows/stock-mockups.yml']
 permissions:
-  contents: read
+  contents: write
 jobs:
   shots:
     runs-on: ubuntu-latest
@@ -16,6 +16,6 @@ jobs:
           mkdir -p /tmp/pw && cd /tmp/pw && npm init -y > /dev/null && npm i -s playwright@1.49.1
           cp -r "$GITHUB_WORKSPACE/mock/stock/." /tmp/pw/ && mkdir -p "$GITHUB_WORKSPACE/shots"
           PW_CHANNEL=chrome node shoot.mjs "$GITHUB_WORKSPACE/mould-app/app/src/main/assets/mould/index.html" "$GITHUB_WORKSPACE/shots"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: shots, path: shots/* }
+      - run: |
+          rm -rf mock/shots && mv shots mock/shots && git add mock/shots
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Stock mockup pictures" && git push
