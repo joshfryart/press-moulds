@@ -1,0 +1,58 @@
+ok   three in stock, three single pieces
+ok   one button picks several, the other opens the camera
+ok   four photos copied to Downloads, each under 1 MB: [[302902,235245,434614,232099]]
+ok   kept at 2,000 px on the short side
+ok   Make cover moves it first
+ok   hold and drag changes the order
+ok   Share sends one photo
+ok   Remove takes two taps
+ok   only the piece with photos shows one
+ok   photos are still there after a restart
+ok   big photos stay out of the app data
+ok   title and tags fit Etsy: "Moire rings No. 1 clay pendant, handmade math art necklace"
+ok   description leaves price and stock out
+ok   no draft button before sign-in
+ok   says when the title is too long
+ok   emptied title goes back to the made one
+ok   Save photos puts them in the gallery in order
+ok   ticked off by hand
+ok   empty key not saved
+ok   the key is not kept in the page or its data
+ok   a refused draft leaves nothing behind
+ok   no answer is remembered
+ok   the stand-in and the piece both remember after a restart
+ok   same draft found, no double; one photo failed, the rest went (1 draft, 2 photos)
+ok   Try again sends only what is missing, no photo twice (1,3,2)
+ok   one piece, price, section, shipping and time go along
+ok   opens that draft on Etsy
+ok   ten pieces, seven with their own photo; the photo from before moved to No. 1
+ok   shipping by weight asks for weight and size before sending, all four empty
+ok   fixed price shipping does not ask
+ok   refused for all: told once at the top in plain words, asks for the size, nothing made
+ok   three of four is not enough
+ok   all four typed: ready to send, and the boxes fit the card
+ok   the three with no photo wait
+ok   one refused on its own keeps its reason in its own row
+ok   Try again makes only that one
+ok   weight and size go with every draft
+ok   six drafts of one, each with its own photo and number, all in one section
+ok   one piece can cost more: 30.00,42.00,30.00,30.00,30.00,30.00
+ok   No. 1 is sold, nine left, the others stay
+ok   warns that a sold piece is still on Etsy
+ok   and stops once it is down
+ok   tap to sell asks which one, uses the new price for all and adds its own price: 2 × Dune, No. 3, 4$72.00−Sold 2 for $72.00Clear
+ok   both are sold
+ok   undo puts both back
+ok   a count below the photographed pieces asks which one is gone
+ok   made ones are skipped and the ones with no photo wait: 2
+ok   no internet stops the set after the ones that went
+ok   sent again: no doubles
+ok   leather: 75.00 for 50 yards at 36 in is $1.50: $1.50
+Canada: 1 piece$25.00 | Etsy listing0.20 USD at 1.4339−$0.29 | Etsy’s share6.5%−$1.63 | Card fee3% + 0.25−$1.00 | Regulatory fee0.5%−$0.13 | HST on the fees15%−$0.06 | Cost to make−$1.50 | Profit$20.39
+US: 1 piece$25.00 | Etsy listing0.20 USD at 1.4339−$0.29 | Etsy’s share6.5%−$1.63 | Card fee3% + 0.25−$1.00 | Regulatory fee0.5%−$0.13 | HST on the fees15%−$0.46 | Cost to make−$1.50 | Profit$19.99
+ok   a $25 sale to the US keeps $3.51 in fees: {"list":0.29,"share":1.63,"card":1,"reg":0.13,"ad":0,"hst":0.46}
+ok   profit takes the fees off
+ok   stock goes down
+ok   no draft button on the website
+ok   on the website only the copy pack shows
+errors: []
