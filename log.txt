@@ -1,0 +1,43 @@
+browser: priority=0 preferredOrder=0 match=0x208000 specificIndex=-1 isDefault=true com.android.chrome/com.google.android.apps.chrome.IntentDispatcher
+ok    app starts with no key
+/tmp/pend0.jpg: 1 file pushed, 0 skipped. 255.2 MB/s (54081 bytes in 0.000s)
+/tmp/pend1.jpg: 1 file pushed, 0 skipped. 196.2 MB/s (61531 bytes in 0.000s)
+     scan: Result: Bundle[{}]
+
+     on screen: topResumedActivity=ActivityRecord{8efacd2 u0 com.google.android.providers.media.module/com.android.providers.media.photopicker.PhotoPickerGetContentActivity t8}
+ok    Pick several opens the phone's picker
+     tapped "Add (2)"
+     after picking: topResumedActivity=ActivityRecord{51f28c2 u0 art.joshfry.mouldmaker/.MainActivity t8}
+     page: {"seen":[[["pick-4447814853227978455.jpg",54081,"image/jpeg"],["pick-7886672400734566149.jpg",61531,"image/jpeg"]],"modified 1798432844300","modified 1798432844420","buffer ok 54081 255,216,255,224","data ok 72131 data:image/jpeg;base64,/9j/4AAQSkZJRgABA","data ok 82067 data:image/jpeg;base64,/9j/4AAQSkZJRgABA","buffer ok 61531 255,216,255,224","image ok","image ok","fetch ok 54081","fetch ok 61531","later ok 61531","later ok 54081"],"body":"c and 2 more\nMake\nSell\n9 pieces in stock\nOpen\nBench\nCreate\nMoulds\nSell\nAdding photo 1 of 2…\nMoire rings photos\n\nNo photos yet\n\nCamera\nPick several\n\nUp to 20 for each piece. The first one is the cover."}
+ok    two photos picked in one go come in
+     on screen: topResumedActivity=ActivityRecord{a0f700 u0 com.android.camera2/com.android.camera.CaptureActivity t8}
+ok    Camera opens the camera straight away
+ok    Back from the camera returns to the app
+     photos: 3 1
+/sdcard/Download/Mould Maker/Photos:
+total 192
+-rwxrwx--- 1 u0_a186 media_rw 43834 2026-12-28 04:41 crosshatch-disc-my6sho74mvr7.jpg
+-rwxrwx--- 1 u0_a186 media_rw 38382 2026-12-28 04:40 moire-rings-my6shcbhkls6.jpg
+-rwxrwx--- 1 u0_a186 media_rw 43834 2026-12-28 04:40 moire-rings-my6she0opnyk.jpg
+-rwxrwx--- 1 u0_a186 media_rw 47727 2026-12-28 04:41 moire-rings-my6shnpp7gxp.jpg
+ok    a copy of each photo is in Downloads
+ok    the phone keeps the key
+     key file read: true
+ok    the key is locked in its file, not plain
+     on screen: topResumedActivity=ActivityRecord{51f28c2 u0 art.joshfry.mouldmaker/.MainActivity t8}
+ok    the browser opened the sign-in page, without the secret
+ok    the browser hands back to the app by itself
+ok    the app swapped the one-time code for a sign-in
+ok    still signed in after the app was closed
+ok    photos still there after the app was closed
+ok    draft made, then Etsy had trouble: it stops and says so (1, 0)
+ok    Try again sent the last one, no doubles: [{"rank":1,"bytes":38382},{"rank":2,"bytes":43834},{"rank":3,"bytes":47727}]
+ok    photos arrived whole
+     draft: {"quantity":"3","title":"Moire rings clay pendant, handmade math art necklace","description":"Moire rings: handmade clay pendant\n\nEach pendant is pressed by hand in a mould I","price":"25.00","who_made":"i_did","taxonomy_id":"12","shipping_profile_id":"901","is_supply":"false","type":"physical","should_auto_renew":"false","readiness_state_id":"31","tags":"clay pendant,math art,handmade,geometric,leather cord,polymer clay,unique gift,moire rings","materials":"Polymer clay,Leather cord","when_made":"2020_2026"}
+ok    price, count, category, shipping and time are right
+ok    the set skips the made one and the one with no photo (2 drafts)
+ok    nothing was published, changed or deleted
+     buttons:  |  | Add | Open on Etsy to publish | I published it, tick it off | Make a new draft instead
+ok    Forget clears the key and sign-in
+ok    the app never crashed
+all good
