@@ -1,8 +1,7 @@
 package art.joshfry.mouldmaker
 
-import com.sun.net.httpserver.HttpExchange
-import com.sun.net.httpserver.HttpServer
-import java.net.InetSocketAddress
+import java.net.InetAddress
+import java.net.ServerSocket
 import java.net.URLDecoder
 import java.security.MessageDigest
 import java.util.Base64
@@ -21,26 +20,35 @@ class EtsyApiTest {
     private val map = HashMap<String, String>()
     private val vault = object : EtsyVault { override fun get(k: String) = map[k]; override fun set(k: String, v: String?) { if (v == null) map.remove(k) else map[k] = v } }
     private val hits = mutableListOf<Hit>()
-    private lateinit var server: HttpServer
+    private lateinit var server: Server
     private lateinit var api: EtsyApi
     private var clock = 1_798_400_000_000L                          // Dec 2026
     private val waits = mutableListOf<Long>()
     private var special: (Hit) -> Pair<Int, String>? = { null }     // a test's own answer, tried first
     private var tokens = 0
 
-    @Before fun up() {
-        server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        server.createContext("/") { x: HttpExchange ->
-            val h = Hit(x.requestMethod, x.requestURI.path, x.requestURI.rawQuery ?: "", x.requestHeaders.entries.associate { it.key.lowercase() to it.value[0] }, x.requestBody.readBytes()); hits.add(h)
-            val (code, body) = special(h) ?: answer(h)
-            if (code == 0) { x.close(); return@createContext }
-            if (code == 429) x.responseHeaders.add("retry-after", "3")
-            val b = body.toByteArray(); x.sendResponseHeaders(code, b.size.toLong()); x.responseBody.use { it.write(b) }
+    /** A few lines of web server: one request per connection. (The JDK's own one is not on Android's class path.) */
+    private inner class Server {
+        private val sock = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1")); val port = sock.localPort
+        init { Thread { while (!sock.isClosed) { val c = try { sock.accept() } catch (e: Exception) { break }; try { c.use { serve(it) } } catch (e: Exception) { } } }.apply { isDaemon = true; start() } }
+        private fun serve(c: java.net.Socket) {
+            val i = c.getInputStream().buffered()
+            fun line(): String { val b = java.io.ByteArrayOutputStream(); while (true) { val x = i.read(); if (x < 0 || x == 10) break; if (x != 13) b.write(x) }; return b.toString("UTF-8") }
+            val (method, target) = line().split(" "); val head = HashMap<String, String>()
+            while (true) { val l = line(); if (l.isEmpty()) break; head[l.substringBefore(":").lowercase()] = l.substringAfter(":").trim() }
+            val body = ByteArray((head["content-length"] ?: "0").toInt()); java.io.DataInputStream(i).readFully(body)
+            val h = Hit(method, java.net.URI(target).path, target.substringAfter("?", ""), head, body); hits.add(h)
+            val (code, text) = special(h) ?: answer(h); if (code == 0) return
+            val b = text.toByteArray(); val o = c.getOutputStream()
+            o.write("HTTP/1.1 $code X\r\nContent-Type: application/json\r\nContent-Length: ${b.size}\r\nConnection: close\r\n${if (code == 429) "Retry-After: 3\r\n" else ""}\r\n".toByteArray()); o.write(b); o.flush()
         }
-        server.start(); val u = "http://127.0.0.1:${server.address.port}"
+        fun stop() = sock.close()
+    }
+    @Before fun up() {
+        server = Server(); val u = "http://127.0.0.1:${server.port}"
         api = EtsyApi(vault, u, u, { clock }, { waits.add(it) })
     }
-    @After fun down() = server.stop(0)
+    @After fun down() = server.stop()
 
     private fun answer(h: Hit): Pair<Int, String> {
         if (h.path == "/v3/public/oauth/token") { tokens++; return 200 to """{"access_token":"77.a$tokens","token_type":"Bearer","expires_in":3600,"refresh_token":"77.r$tokens"}""" }
@@ -112,7 +120,7 @@ class EtsyApiTest {
         special = { if (it.method == "POST" && it.path.endsWith("/listings")) 503 to "" else null }; assertFalse(fails { api.call("create", piece()) }.sure)
         special = { if (it.method == "POST" && it.path.endsWith("/listings")) 400 to """{"error":"Title is too long"}""" else null }; val x = fails { api.call("create", piece()) }; assertTrue(x.sure); assertTrue(x.why.contains("Title is too long"))
     }
-    @Test fun noInternetIsSure() { signIn(); api.call("create", piece()); server.stop(0); val e = fails { api.call("create", piece()) }; assertTrue(e.sure); assertEquals(0, e.status) }
+    @Test fun noInternetIsSure() { signIn(); api.call("create", piece()); server.stop(); val e = fails { api.call("create", piece()) }; assertTrue(e.sure); assertEquals(0, e.status) }
     @Test fun forgetClearsAll() { signIn(); api.call("load", JSONObject()); api.forget(); assertTrue(map.isEmpty()) }
     @Test fun aNewKeyEndsTheOldSignIn() { signIn(); api.keep("anotherkey1", "secret8"); assertFalse(api.signedIn); fails { api.keep("not a key!", "x") } }
 }

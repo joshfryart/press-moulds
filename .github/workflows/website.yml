@@ -4,7 +4,7 @@ name: Mould Maker website
 # It goes online only from main, and only once Settings > Pages > Source is set to "GitHub Actions".
 on:
   push:
-    branches: [main, website, etsy-stock]
+    branches: [main, website]
     paths:
       - 'website/**'
       - 'mould-app/mould-src/**'
