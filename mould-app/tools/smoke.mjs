@@ -17,7 +17,7 @@ const nav = async to => { await p.click(`#nav button[data-nav="${to === 'make' ?
 await p.addInitScript(() => { window.addEventListener('error', e => { window.__lastErr = String(e.message) + ' @' + (e.lineno || ''); }); });
 await p.addInitScript(() => { window.__glLost = []; addEventListener('webglcontextlost', e => window.__glLost.push(performance.now() | 0), true); });
 // Storage is seeded from an empty page first, never from an init script: a script that touches localStorage before the page is up makes Chrome
-// drop all of it on about 1 reload in 10 (measured Dec 28: 7 of 74 with the old app, 6 of 75 with the new; 0 of 251 without).
+// drop all of it on about 1 reload in 10 (measured Dec 28: 7 of 74 with the old app, 6 of 75 with the new; 0 of 251 without). sessionStorage too, 12 of 129.
 fs0.writeFileSync('/tmp/mould-blank.html', '<p>'); await p.goto('file:///tmp/mould-blank.html');
 await p.evaluate(() => { for (const k of ['mould.seed', 'mould.seed3', 'mould.seed4']) localStorage.setItem(k, '1'); });     // old designs are checked at the end
 await p.goto(url);
