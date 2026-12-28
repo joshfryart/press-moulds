@@ -51,16 +51,27 @@ class MainActivity : ComponentActivity() {
         val shot = photo?.takeIf { it.length() > 0 }?.let { FileProvider.getUriForFile(this, "$packageName.files", it) }
         val many = r.data?.clipData?.let { c -> (0 until c.itemCount).mapNotNull { c.getItemAt(it).uri } } ?: emptyList()
         val uris = if (r.resultCode != Activity.RESULT_OK) emptyList() else many.ifEmpty { listOfNotNull(r.data?.data ?: shot) }
-        cb?.onReceiveValue(if (uris.isNotEmpty()) uris.toTypedArray() else null)
+        val gallery = photoPick && uris.isNotEmpty() && uris != listOf(shot)
+        if (!gallery) { cb?.onReceiveValue(if (uris.isNotEmpty()) uris.toTypedArray() else null); return@registerForActivityResult }
+        Thread { val own = uris.map { ownCopy(it) }; runOnUiThread { cb?.onReceiveValue(own.toTypedArray()) } }.start()
     }
+    private var photoPick = false
+
+    // The page often fails to read a photo straight from the gallery ("could not be read"), so it gets the app's own copy
+    private fun ownCopy(u: Uri): Uri = try {
+        val dir = File(cacheDir, "camera").apply { mkdirs() }
+        val f = File.createTempFile("pick-", ".jpg", dir)
+        contentResolver.openInputStream(u)!!.use { i -> f.outputStream().use { o -> i.copyTo(o) } }
+        FileProvider.getUriForFile(this, "$packageName.files", f)
+    } catch (e: Exception) { u }
 
     private fun chooser(image: Boolean, several: Boolean, camera: Boolean): Intent {
         val get = Intent(Intent.ACTION_GET_CONTENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = if (image) "image/*" else "*/*"; if (several) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true) }
         val c = Intent.createChooser(get, if (image) "Photo of the pendant" else "Pick a file")
-        photo = null
+        photo = null; photoPick = image
+        File(cacheDir, "camera").listFiles()?.forEach { if (it.lastModified() < System.currentTimeMillis() - 10 * 60 * 1000) it.delete() }
         if (image && (camera || !several)) {        // picking several goes straight to the gallery: the page has its own Camera button
             val dir = File(cacheDir, "camera").apply { mkdirs() }
-            dir.listFiles()?.forEach { if (it.lastModified() < System.currentTimeMillis() - 10 * 60 * 1000) it.delete() }
             val f = File(dir, "photo-${System.currentTimeMillis()}.jpg")      // its own name, so a photo still being read is never written over
             val u = FileProvider.getUriForFile(this, "$packageName.files", f)
             val cam = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
