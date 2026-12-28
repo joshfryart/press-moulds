@@ -17,3 +17,13 @@ jobs:
           PW_CHANNEL=chrome node etsy.mjs $GITHUB_WORKSPACE/mould-app/app/src/main/assets/mould/index.html /tmp/shots 2>&1 | tee /tmp/log.txt; mkdir -p /tmp/shots; cp /tmp/log.txt /tmp/shots/
       - run: |
           cp -r /tmp/shots /tmp/o && cd /tmp/o && git init -q -b etsy-shots && git add . && git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "screens" && git push -qf https://x-access-token:${{ github.token }}@github.com/${{ github.repository }} etsy-shots
+  units:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: |
+          cd mould-app
+          for i in $(seq 1 12); do gradle --no-daemon -q testDebugUnitTest --rerun-tasks || { echo "round $i failed"; exit 1; }; echo "round $i ok"; done

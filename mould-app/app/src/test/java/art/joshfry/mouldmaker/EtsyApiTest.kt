@@ -30,7 +30,7 @@ class EtsyApiTest {
     /** A few lines of web server: one request per connection. (The JDK's own one is not on Android's class path.) */
     private inner class Server {
         private val sock = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1")); val port = sock.localPort
-        init { Thread { while (!sock.isClosed) { val c = try { sock.accept() } catch (e: Exception) { break }; try { c.use { serve(it) } } catch (e: Exception) { } } }.apply { isDaemon = true; start() } }
+        private val loop = Thread { while (!sock.isClosed) { val c = try { sock.accept() } catch (e: Exception) { break }; try { c.use { serve(it) } } catch (e: Exception) { } } }.apply { isDaemon = true; start() }
         private fun serve(c: java.net.Socket) {
             val i = c.getInputStream().buffered()
             fun line(): String { val b = java.io.ByteArrayOutputStream(); while (true) { val x = i.read(); if (x < 0 || x == 10) break; if (x != 13) b.write(x) }; return b.toString("UTF-8") }
@@ -42,7 +42,7 @@ class EtsyApiTest {
             val b = text.toByteArray(); val o = c.getOutputStream()
             o.write("HTTP/1.1 $code X\r\nContent-Type: application/json\r\nContent-Length: ${b.size}\r\nConnection: close\r\n${if (code == 429) "Retry-After: 3\r\n" else ""}\r\n".toByteArray()); o.write(b); o.flush()
         }
-        fun stop() = sock.close()
+        fun stop() { sock.close(); loop.join(2000) }       // wait, or it can still take one more call after the close
     }
     @Before fun up() {
         server = Server(); val u = "http://127.0.0.1:${server.port}"
