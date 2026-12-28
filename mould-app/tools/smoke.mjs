@@ -2,6 +2,7 @@
 // makes cards, logs pressed pieces and a print, adds a photo, writes screenshots.
 // Usage: node tools/smoke.mjs app/src/main/assets/mould/index.html OUTDIR
 import { chromium } from 'playwright';
+import fs0 from 'fs';
 const url = 'file://' + process.argv[2];
 const b = await chromium.launch({ channel: process.env.PW_CHANNEL || undefined, args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
 const p = await b.newPage({ acceptDownloads: true, viewport: { width: 412, height: 900 }, deviceScaleFactor: 2 });
@@ -13,8 +14,12 @@ const mouldPage = async tab => { await listView(); await p.locator('#libList .ch
   if (tab && await p.getAttribute(`#mpTabs button[data-sub="${tab}"]`, 'aria-expanded') !== 'true') await p.click(`#mpTabs button[data-sub="${tab}"]`); await p.waitForTimeout(200); };
 // the ways in since the Bench layout: Create opens the design, Draw and Roller; the Bench opens Print / Press / Cards
 const nav = async to => { await p.click(`#nav button[data-nav="${to === 'make' ? 'bench' : 'create'}"]`); await p.click({ design: '#createLast .go', draw: '#p-create [data-door="draw"]', roller: '#createType [data-t="roller"]', make: '#p-bench [data-stage="press"]' }[to]); await p.waitForTimeout(150); }; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
-await p.addInitScript(() => { window.addEventListener('error', e => { window.__lastErr = String(e.message) + ' @' + (e.lineno || ''); }); if (!localStorage.getItem('seedtest')) { if (!localStorage.getItem('mould.seed')) localStorage.setItem('mould.seed', '1'); if (!localStorage.getItem('mould.seed3')) localStorage.setItem('mould.seed3', '1'); if (!localStorage.getItem('mould.seed4')) localStorage.setItem('mould.seed4', '1'); } });   // old designs are checked at the end
+await p.addInitScript(() => { window.addEventListener('error', e => { window.__lastErr = String(e.message) + ' @' + (e.lineno || ''); }); });
 await p.addInitScript(() => { window.__glLost = []; addEventListener('webglcontextlost', e => window.__glLost.push(performance.now() | 0), true); });
+// Storage is seeded from an empty page first, never from an init script: a script that touches localStorage before the page is up makes Chrome
+// drop all of it on about 1 reload in 10 (measured Dec 28: 7 of 74 with the old app, 6 of 75 with the new; 0 of 251 without).
+fs0.writeFileSync('/tmp/mould-blank.html', '<p>'); await p.goto('file:///tmp/mould-blank.html');
+await p.evaluate(() => { for (const k of ['mould.seed', 'mould.seed3', 'mould.seed4']) localStorage.setItem(k, '1'); });     // old designs are checked at the end
 await p.goto(url);
 await p.waitForFunction(() => document.querySelector('#busy')?.style.display === 'none' && document.querySelector('#stat')?.textContent.length > 0, null, { timeout: 120000 });
 if (await p.evaluate(() => document.body.dataset.page) !== 'bench') errs.push('the app does not open on the Bench');
