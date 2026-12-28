@@ -1,12 +1,21 @@
 name: Storage check
 on: { push: { branches: [etsy-storage-check] } }
 jobs:
-  smoke:
+  sess:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    strategy: { fail-fast: false, matrix: { n: [1, 2, 3, 4, 5, 6] } }
+    timeout-minutes: 10
+    strategy: { fail-fast: false, matrix: { n: [1, 2, 3, 4] } }
     steps:
       - uses: actions/checkout@v4
       - run: |
-          mkdir -p /tmp/pw shots && cd /tmp/pw && npm init -y > /dev/null && npm i -s playwright@1.49.1 && cp "$GITHUB_WORKSPACE/mould-app/tools/smoke.mjs" .
-          PW_CHANNEL=chrome node smoke.mjs "$GITHUB_WORKSPACE/mould-app/app/src/main/assets/mould/index.html" "$GITHUB_WORKSPACE/shots" 2>&1 | tee /tmp/out.txt | tail -60; exit ${PIPESTATUS[0]}
+          mkdir -p /tmp/pw && cd /tmp/pw && npm init -y > /dev/null && npm i -s playwright@1.49.1 && cp "$GITHUB_WORKSPACE/.github/tmp/sess.mjs" .
+          node sess.mjs "$GITHUB_WORKSPACE/mould-app/app/src/main/assets/mould/index.html"
+  etsy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy: { fail-fast: false, matrix: { n: [1, 2, 3, 4, 5, 6, 7, 8] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p /tmp/pw && cd /tmp/pw && npm init -y > /dev/null && npm i -s playwright@1.49.1 && cp "$GITHUB_WORKSPACE/mould-app/tools/etsy.mjs" .
+          for i in 1 2; do PW_CHANNEL=chrome node etsy.mjs "$GITHUB_WORKSPACE/mould-app/app/src/main/assets/mould/index.html" "$GITHUB_WORKSPACE/shots$i" > /tmp/o.txt 2>&1; E=$?; tail -30 /tmp/o.txt; [ $E = 0 ] || exit 1; done
