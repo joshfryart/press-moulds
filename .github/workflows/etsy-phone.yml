@@ -20,7 +20,7 @@ jobs:
         run: |
           sed -i 's/android:allowBackup="true"/android:allowBackup="true" android:usesCleartextTraffic="true"/' mould-app/app/src/main/AndroidManifest.xml
           sed -i 's/^        web = WebView(this).apply {/        WebView.setWebContentsDebuggingEnabled(true)\n&/' mould-app/app/src/main/java/art/joshfry/mouldmaker/MainActivity.kt
-          grep -c setWebContentsDebuggingEnabled mould-app/app/src/main/java/art/joshfry/mouldmaker/MainActivity.kt
+          set -eo pipefail; grep -c setWebContentsDebuggingEnabled mould-app/app/src/main/java/art/joshfry/mouldmaker/MainActivity.kt
           cd mould-app && chmod +x gradlew && ./gradlew --no-daemon assembleRelease && cp app/build/outputs/apk/release/app-release.apk ../app.apk
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm; mkdir -p /tmp/shots
       - uses: reactivecircus/android-emulator-runner@v2

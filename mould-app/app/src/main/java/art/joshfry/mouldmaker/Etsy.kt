@@ -21,7 +21,7 @@ import org.json.JSONObject
 object Etsy {
     private const val NAME = "etsy_vault"
     private val line = Executors.newSingleThreadExecutor()          // one job at a time, in order
-    private lateinit var api: EtsyApi
+    private var one: EtsyApi? = null
 
     private class Vault(ctx: Context) : EtsyVault {
         private val p = ctx.getSharedPreferences("etsy", Context.MODE_PRIVATE)
@@ -45,10 +45,7 @@ object Etsy {
         }
     }
 
-    @Synchronized private fun api(ctx: Context): EtsyApi {
-        if (!::api.isInitialized) api = if (BuildConfig.ETSY_BASE.isEmpty()) EtsyApi(Vault(ctx.applicationContext)) else EtsyApi(Vault(ctx.applicationContext), BuildConfig.ETSY_BASE, BuildConfig.ETSY_BASE)
-        return api
-    }
+    @Synchronized private fun api(ctx: Context): EtsyApi = one ?: Vault(ctx.applicationContext).let { if (BuildConfig.ETSY_BASE.isEmpty()) EtsyApi(it) else EtsyApi(it, BuildConfig.ETSY_BASE, BuildConfig.ETSY_BASE) }.also { one = it }
 
     fun state(ctx: Context): String = api(ctx).let { JSONObject().put("keys", it.hasKeys).put("signed", it.signedIn).put("shop", it.shopName).put("currency", it.currency).toString() }
     fun keys(ctx: Context, key: String, secret: String): String = try { api(ctx).keep(key.trim(), secret.trim()); "" } catch (e: Exception) { e.message ?: "Could not save the key" }
