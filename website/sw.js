@@ -7,6 +7,7 @@ self.addEventListener('install', e => { e.waitUntil(caches.open(SITE).then(c => 
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {
   const r = e.request; if (r.method !== 'GET') return;
+  if (new URL(r.url).pathname.endsWith('/etsy.html')) return;        // the Etsy sign-in's way back to the app: never kept
   if (PINNED.test(r.url)) {
     e.respondWith(caches.open(TOOL).then(async c => { const hit = await c.match(r.url); if (hit) return hit; const res = await fetch(r); if (res.ok) c.put(r.url, res.clone()).catch(() => {}); return res; }));
   } else if (r.url.startsWith(self.registration.scope)) {

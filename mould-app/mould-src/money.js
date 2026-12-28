@@ -5,8 +5,11 @@
 const L = window.MouldLib, UI = window.MouldUI;
 const { h, chip, field, byId, today, uid, money, WHERE } = L.kit;
 const $ = s => document.querySelector(s);
+const PLAIN = WHERE.filter(w => w !== 'Etsy');   // places with one simple fee
 const hint = t => h('p', { class: 'hint' }, t);
 const DEF = { clayPrice: 0, clayGrams: 56, cord: 0, findings: 0, magnet: 0, card: 0, pack: 0, other: 0, resinPrice: 0, resinMl: 1000, low: 2, margin: 50, fees: {} };
+// Etsy's fees for a shop in Canada (Dec 2026), with 15% HST: Etsy adds that to its fees, but not to its share and the card fee when the buyer paid GST/HST.
+const ETSY = { list: 0.2, rate: 1.4339, share: 6.5, reg: 0.5, card: 3, cardAway: 4, fixed: 0.25, ad: 15, hst: 15 }, LEATHER = { paid: 0, yards: 0, inches: 36 };
 const COST_KEYS = ['clayPrice', 'cord', 'findings', 'magnet', 'card', 'pack', 'other'];
 
 // ---------- costs
@@ -15,6 +18,7 @@ function costs() {
   if (!DB.costs || typeof DB.costs !== 'object') DB.costs = {};
   for (const k of Object.keys(DEF)) if (!(k in DB.costs)) DB.costs[k] = k === 'fees' ? {} : DEF[k];
   if (!DB.costs.fees || typeof DB.costs.fees !== 'object') DB.costs.fees = {};
+  DB.costs.etsy = Object.assign({}, ETSY, DB.costs.etsy); DB.costs.leather = Object.assign({}, LEATHER, DB.costs.leather);
   return DB.costs;                      // the same object every time, so edits always land in it
 }
 const num = v => +v || 0;
@@ -27,20 +31,36 @@ function costOf(m) {                    // cost to make one piece (a pair of ear
     + num(c.card) + num(c.pack) + num(c.other);
 }
 // price that leaves the profit you want (a share of the price) after the biggest fee you pay
-function priceFor(m) {
-  const c = costs(), cost = costOf(m), fee = Math.max(0, ...WHERE.map(w => num(c.fees[w]))), want = Math.min(Math.max(num(c.margin), 0), 90);
+function priceFor(m, on) {
+  const c = costs(), e = c.etsy, etsy = on === 'Etsy', cost = costOf(m) + (etsy && costOf(m) > 0 ? num(e.list) * num(e.rate) * (1 + num(e.hst) / 100) + num(e.fixed) : 0),
+    fee = etsy ? num(e.share) + num(e.card) + num(e.reg) * (1 + num(e.hst) / 100) : Math.max(0, ...PLAIN.map(w => num(c.fees[w]))), want = Math.min(Math.max(num(c.margin), 0), 90);
   const left = 1 - want / 100 - fee / 100;
   if (left <= 0.05 || !(cost > 0)) return null;
   return { price: Math.ceil(cost / left * 2) / 2, cost, fee, want };
 }
 const feePct = where => num(costs().fees[where]);
 const saleCost = s => s.cost != null ? s.cost : costOf(byId(s.mouldId));
-const saleFee = s => (s.feePct != null ? s.feePct : feePct(s.where)) / 100 * s.qty * s.price;
+const cents = v => Math.round(v * 100) / 100;
+function etsyFees(s) {                  // each fee in cents, the way Etsy bills it
+  const e = costs().etsy, t = s.qty * s.price + num(s.ship), pc = v => cents(t * num(v) / 100);
+  const f = { list: cents(s.qty * num(e.list) * num(e.rate)), share: pc(e.share), card: cents(t * num(s.buyer === 'abroad' ? e.cardAway : e.card) / 100 + num(e.fixed)), reg: pc(e.reg), ad: s.ad ? pc(e.ad) : 0 };
+  f.hst = cents((f.list + f.reg + f.ad + (s.buyer && s.buyer !== 'ca' ? f.share + f.card : 0)) * num(e.hst) / 100); return f;
+}
+const addUp = o => cents(Object.values(o).reduce((a, v) => a + num(v), 0));
+const saleFee = s => s.fees ? addUp(s.fees) : s.where === 'Etsy' && s.feePct == null ? addUp(etsyFees(s)) : (s.feePct != null ? s.feePct : feePct(s.where)) / 100 * s.qty * s.price;
 const saleProfit = s => s.qty * s.price - s.qty * saleCost(s) - saleFee(s);
-function stamp(rec, m) {                // keep the cost and fee of the day with the sale, once costs are set
+function stamp(rec, m, was) {           // keep the cost and fee of the day with the sale, once costs are set; Etsy's fees are always known
+  if (rec.where === 'Etsy') rec.fees = was && was.fees && ['qty', 'price', 'ship', 'buyer', 'ad', 'where'].every(k => (was[k] || 0) === (rec[k] || 0)) ? was.fees : etsyFees(rec);
   if (!anyCosts()) return rec;
-  rec.cost = Math.round(costOf(m) * 10000) / 10000; rec.feePct = feePct(rec.where);
+  rec.cost = Math.round(costOf(m) * 10000) / 10000; if (rec.where !== 'Etsy') rec.feePct = feePct(rec.where);
   return rec;
+}
+function breakdown(rec, m, was) {        // an Etsy sale line by line, down to the profit
+  const e = costs().etsy, r = stamp(Object.assign({}, rec), m, was), f = r.fees, set = anyCosts(), made = set ? r.qty * costOf(m) : 0, t = r.qty * r.price;
+  const row = (a, v, sub, cls) => h('tr', { class: cls || '' }, h('td', {}, a, sub ? h('small', {}, sub) : null), h('td', {}, v)), less = v => '−' + money(v);
+  return h('table', { class: 'sum', id: 'saleSum' }, row(`${r.qty} piece${r.qty === 1 ? '' : 's'}`, money(t)), row('Etsy listing', less(f.list), `${num(e.list).toFixed(2)} USD at ${num(e.rate)}`), row('Etsy’s share', less(f.share), num(e.share) + '%'),
+    row('Card fee', less(f.card), `${num(r.buyer === 'abroad' ? e.cardAway : e.card)}% + ${num(e.fixed).toFixed(2)}`), row('Regulatory fee', less(f.reg), num(e.reg) + '%'), f.ad ? row('Etsy ad', less(f.ad), num(e.ad) + '%') : null, f.hst ? row('HST on the fees', less(f.hst), num(e.hst) + '%') : null,
+    set ? row('Cost to make', less(made)) : null, row(set ? 'Profit' : 'Left after fees', money(t - addUp(f) - made), r.ship ? 'Counts the shipping they paid as spent on postage' : '', 'tot'));
 }
 const resinCost = ml => num(costs().resinMl) > 0 ? num(ml) * num(costs().resinPrice) / num(costs().resinMl) : 0;
 
@@ -103,21 +123,35 @@ function renderCosts() {
     each.textContent = `A piece costs about ${money(avg)} to make` + (ms.length > 1 ? ' on average' : '') + '.' +
       (miss ? ` ${miss} mould${miss === 1 ? ' has' : 's have'} no clay weight yet: open it and tap Update, or type it under Edit.` : '');
   };
-  const fees = h('div', { class: 'two' }, WHERE.map(w => {
+  const fees = h('div', { class: 'two' }, PLAIN.map(w => {
     const e = h('input', { type: 'number', inputMode: 'decimal', step: '0.1', min: '0', max: '100', value: num(c.fees[w]) || '' });
     e.oninput = e.onchange = () => { costs().fees[w] = parseFloat(e.value) || 0; L.save(); renderMoney(); };
     return field(w + ' fee %', e);
   }));
+  const sub = (o, k, step, after) => { const e = h('input', { type: 'number', inputMode: 'decimal', step, min: '0', value: num(c[o][k]) || (o === 'etsy' ? 0 : '') }); e.oninput = e.onchange = () => { costs()[o][k] = parseFloat(e.value) || 0; if (after) after(); L.save(); renderMoney(); showEach(); }; return e; };
+  const cord = inp('cord'), calc = h('div', { class: 'calc', id: 'cordEach' });
+  const perCord = () => { const l = costs().leather; return num(l.paid) && num(l.yards) && num(l.inches) ? num(l.paid) / (num(l.yards) * 36) * num(l.inches) : 0; };
+  const showCord = () => { const v = perCord(); calc.textContent = v ? money(v) : '–'; }, doCord = () => { const v = perCord(); showCord(); if (v) { costs().cord = cents(v); cord.value = cents(v); } }; showCord();
   host.replaceChildren(h('details', {}, h('summary', {}, 'Costs'),
     hint('What you pay, so the app can work out profit. Leave blank what you do not use. New sales keep the costs of their day.'),
     h('div', { class: 'ed' },
       h('div', { class: 'two' }, field('Clay: price of a block', inp('clayPrice')), field('Grams in a block', inp('clayGrams', '1'))),
-      h('div', { class: 'two' }, field('Cord, chain or ribbon (pendants, ornaments)', inp('cord')), field('Jump ring or ear wire, each', inp('findings'))),
+      h('div', { class: 'two' }, field('Cord, chain or ribbon (pendants, ornaments)', cord), field('Jump ring or ear wire, each', inp('findings'))),
       h('div', { class: 'two' }, field('Magnet, each (fridge magnets)', inp('magnet')), field('Card, each', inp('card'))),
       h('div', { class: 'two' }, field('Bag and packing, each', inp('pack')), field('Anything else, each', inp('other'))),
       h('div', { class: 'two' }, field('Profit you want (% of price)', inp('margin', '1')), field('Running low at', inp('low', '1'))),
       h('div', { class: 'two' }, field('Resin: price of a bottle', inp('resinPrice')), field('ml in a bottle', inp('resinMl', '1'))),
-      h('div', { class: 'lbl' }, 'Fees taken from each sale'), fees),
+      h('div', { class: 'lbl' }, 'Work out the leather cord'),
+      h('div', { class: 'two' }, field('Paid for all of it', sub('leather', 'paid', '0.01', doCord)), field('Yards in all', sub('leather', 'yards', '1', doCord))),
+      h('div', { class: 'two' }, field('Inches per necklace', sub('leather', 'inches', '1', doCord)), h('div', {}, h('span', { class: 'fl' }, 'Each necklace'), calc)),
+      h('div', { class: 'lbl' }, 'Fees taken from each sale'), fees,
+      h('div', { class: 'lbl', id: 'etsyFees' }, 'Etsy fees'),
+      h('div', { class: 'two' }, field('Listing, USD', sub('etsy', 'list', '0.01')), field('1 USD in CAD', sub('etsy', 'rate', '0.0001'))),
+      h('div', { class: 'two' }, field('Etsy’s share %', sub('etsy', 'share', '0.1')), field('Regulatory %', sub('etsy', 'reg', '0.1'))),
+      h('div', { class: 'two' }, field('Card fee, CA and US %', sub('etsy', 'card', '0.1')), field('Plus, per order', sub('etsy', 'fixed', '0.01'))),
+      h('div', { class: 'two' }, field('Card fee, abroad %', sub('etsy', 'cardAway', '0.1')), field('Offsite ad sale %', sub('etsy', 'ad', '1'))),
+      h('div', { class: 'two' }, field('HST on Etsy’s fees %', sub('etsy', 'hst', '1')), h('span')),
+      hint('Only used for sales marked Etsy. Change any of these when Etsy does. Old sales keep the fees of their day.')),
     each));
   showEach();
 }
@@ -232,7 +266,7 @@ $('#csvFile').addEventListener('change', e => {
   r.readAsText(f);
 });
 
-window.MouldMoney = { costOf, stamp, saleProfit, saleCost, saleFee, resinCost, anyCosts, priceFor, typeOf, costs };
+window.MouldMoney = { breakdown, etsyFees, addUp, costOf, stamp, saleProfit, saleCost, saleFee, resinCost, anyCosts, priceFor, typeOf, costs };
 L.hooks.push(renderMoney, renderCosts, renderImport);
 renderMoney(); renderCosts(); renderImport();
 })();

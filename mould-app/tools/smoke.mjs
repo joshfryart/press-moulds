@@ -575,6 +575,8 @@ if (!(await p.locator('#plateGh').count())) errs.push('plate has no Send to GitH
   const ls = await p.evaluate(() => JSON.stringify(localStorage)); if (/data:image\/(png|jpeg)/.test(ls)) errs.push('portrait photo kept in storage'); }
 // the Bench line from new shape to sale, counted tap by tap, on data shaped like an older version's
 try { await (await import(new URL('../../../../../tools/flow.mjs', url))).flow(b, url, process.argv[3], errs); } catch (e) { errs.push('bench flow stopped: ' + e.message.split('\n').slice(0, 3).join(' ')); }
+// photos, the copy pack, Etsy drafts against a stand-in, fees and leather
+try { await (await import(new URL('../../../../../tools/etsy.mjs', url))).etsy(b, url, process.argv[3], errs); } catch (e) { errs.push('etsy stopped: ' + e.message.split('\n').slice(0, 3).join(' ')); }
 console.log("errors:", errs);
 if (errs.length || dl.length < 3) process.exit(1);
 await b.close();

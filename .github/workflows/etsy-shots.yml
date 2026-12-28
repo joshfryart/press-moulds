@@ -1,0 +1,19 @@
+name: Etsy screens (temporary, never on main)
+on:
+  push:
+    branches: [etsy-stock]
+    paths: ['mould-app/**', '.github/workflows/etsy-shots.yml']
+permissions:
+  contents: write
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: |
+          mkdir -p /tmp/pw && cd /tmp/pw && npm init -y > /dev/null && npm i -s playwright@1.49.1 && cp $GITHUB_WORKSPACE/mould-app/tools/etsy.mjs .
+          PW_CHANNEL=chrome node etsy.mjs $GITHUB_WORKSPACE/mould-app/app/src/main/assets/mould/index.html /tmp/shots 2>&1 | tee /tmp/log.txt; mkdir -p /tmp/shots; cp /tmp/log.txt /tmp/shots/
+      - run: |
+          cp -r /tmp/shots /tmp/o && cd /tmp/o && git init -q -b etsy-shots && git add . && git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "screens" && git push -qf https://x-access-token:${{ github.token }}@github.com/${{ github.repository }} etsy-shots

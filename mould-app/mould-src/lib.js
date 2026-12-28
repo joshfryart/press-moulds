@@ -5,7 +5,7 @@
 const UI = window.MouldUI;
 const $ = s => document.querySelector(s);
 const KEY = 'mould.db', NOGROUP = 'Ungrouped';
-const WHERE = ['Ko-fi', 'Market', 'In person', 'Online', 'Other'];
+const WHERE = ['Ko-fi', 'Etsy', 'Market', 'In person', 'Online', 'Other'];
 
 // ---------- data
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -197,25 +197,7 @@ const PH = (() => {
     del: id => { cache.delete(id); return run('readwrite', st => st.delete(id)).catch(() => {}); },
   };
 })();
-function shrink(file, max = 720) {     // camera photo -> small JPEG data URL
-  return new Promise((res, rej) => {
-    const img = new Image(), u = URL.createObjectURL(file);
-    img.onload = () => {
-      const s = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas');
-      c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
-      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u); res(c.toDataURL('image/jpeg', 0.82));
-    };
-    img.onerror = () => { URL.revokeObjectURL(u); rej(new Error('that file is not a picture')); };
-    img.src = u;
-  });
-}
-let photoFor = null;
-$('#photoFile').addEventListener('change', async e => {
-  const f = e.target.files[0], m = byId(photoFor); e.target.value = ''; if (!f || !m) return;
-  try { await PH.set(m.id, await shrink(f)); m.updated = Date.now(); save(); renderAll(); UI.toast('Photo added to ' + m.name); }
-  catch (err) { UI.toast('Could not add the photo: ' + err.message); }
-});
-const askPhoto = m => { photoFor = m.id; $('#photoFile').click(); };
+const askPhoto = m => window.MouldPhotos.pick(m);      // photos.js keeps them all; the one here is the cover, small
 
 // ---------- automatic backup: today's file in Downloads › Mould Maker › Backups, rewritten a few seconds after each change
 const backupJSON = () => JSON.stringify(Object.assign({}, DB, { photos: PH.all(), drawings: window.MouldPen ? window.MouldPen.all() : [] }), null, 1);
@@ -337,8 +319,9 @@ function editor(m) {
     const c = MM.costOf(Object.assign({}, m, { clay_g: parseFloat(clay.value) || 0 })), p = parseFloat(price.value) || 0;
     costLine.textContent = `Costs about ${money(c)} to make` + (p ? `, so about ${money(p - c)} profit each before fees.` : '.');
     const pf = MM.priceFor && MM.priceFor(Object.assign({}, m, { clay_g: parseFloat(clay.value) || 0 }));
+    const pe = pf && MM.priceFor(Object.assign({}, m, { clay_g: parseFloat(clay.value) || 0 }), 'Etsy');
     sugg.replaceChildren(...(pf ? [`Price helper: ${money(pf.price)} leaves about ${pf.want}% profit` + (pf.fee ? ` after a ${pf.fee}% fee.` : '.') + ' ',
-      h('button', { class: 'chip', onclick: () => { price.value = pf.price; showCost(); } }, 'Use ' + money(pf.price))] : []));
+      h('button', { class: 'chip', onclick: () => { price.value = pf.price; showCost(); } }, 'Use ' + money(pf.price)), ...(pe ? [` On Etsy, ${money(pe.price)} does the same after its fees.`] : [])] : []));
   };
   const sugg = h('p', { class: 'hint' });
   price.oninput = showCost; clay.oninput = showCost;
@@ -354,7 +337,7 @@ function editor(m) {
     h('div', { class: 'two' }, field('Price each', price), field('Clay per piece (g)', clay)), costLine, sugg,
     field('Collections (a mould can be in several; comma between)', colls),
     field('Notes', notes),
-    PH.get(m.id) ? h('div', { class: 'btns' }, twoTap('Remove photo', () => { PH.del(m.id); m.updated = Date.now(); save(); renderAll(); UI.toast('Photo removed'); })) : null,
+    PH.get(m.id) ? h('div', { class: 'btns' }, chip('Photos', () => window.MouldPhotos.page(m))) : null,
     h('div', { class: 'btns' },
       chip('Save changes', () => {
         const n = name.value.trim(); if (!n) { UI.toast('Name cannot be empty'); return; }
@@ -364,7 +347,7 @@ function editor(m) {
         save(); renderAll(); UI.toast('Saved ' + m.name);
       }, 'on'),
       twoTap('Delete', () => {
-        DB.moulds = DB.moulds.filter(x => x !== m); if (DB.cur === m.id) DB.cur = null; PH.del(m.id);
+        DB.moulds = DB.moulds.filter(x => x !== m); if (DB.cur === m.id) DB.cur = null; window.MouldPhotos.wipe(m);
         save(); UI.toast('Deleted ' + m.name); if (mpId === m.id) { mpId = null; UI.page('library'); } else renderAll();
       })));
 }
@@ -499,7 +482,7 @@ function renderMouldPage() {
 function moreSheet(m) {
   const SH = window.MouldSheet, photo = PH.get(m.id), act = (t, fn, cls) => h('button', { class: 'big ' + (cls || 'alt'), style: 'margin:8px 0', onclick: () => { SH.close(); fn(); } }, t);
   SH.open(m.name, h('div', { class: 'shtop' }, h('div', {}, h('h2', {}, m.name))),
-    act(photo ? 'Change photo' : 'Add photo', () => askPhoto(m)), act('Edit name, price, notes', () => { showMould(m, 'edit'); const b = $('#mpBody'); if (b) b.scrollIntoView({ block: 'center' }); }), act('Open the design', () => openMould(m)));
+    act(photo ? 'Photos' : 'Add photo', () => photo ? window.MouldPhotos.page(m) : askPhoto(m)), act('List on Etsy', () => window.MouldEtsy.page(m)), act('Edit name, price, notes', () => { showMould(m, 'edit'); const b = $('#mpBody'); if (b) b.scrollIntoView({ block: 'center' }); }), act('Open the design', () => openMould(m)));
 }
 function renderGroups() {
   const host = $('#libGroups'); host.replaceChildren(h('h2', {}, 'Groups'));
@@ -528,7 +511,7 @@ function renderGroups() {
 function stamp() { return today().replace(/-/g, ''); }
 function renderBackup() {
   const host = $('#libBackup'); host.replaceChildren(h('h2', {}, 'Back up'),
-    h('p', { class: 'hint' }, 'Moulds, drawings, photos, stock and sales live in this app. Each day a copy is also kept in Downloads, which stays if the app is removed. To get it back, use Restore and pick the newest file in Downloads › Mould Maker › Backups.'),
+    h('p', { class: 'hint' }, 'Moulds, drawings, cover photos, stock and sales live in this app. The other photos of a piece are not in the backup; each is copied to Downloads › Mould Maker › Photos. Each day a copy is also kept in Downloads, which stays if the app is removed. To get it back, use Restore and pick the newest file in Downloads › Mould Maker › Backups.'),
     h('p', { class: 'hint', id: 'autoNote' }, window.MouldApp ? lastAuto() : 'Automatic backups run in the app.'),
     h('button', { class: 'big', onclick: () => {
       const data = new TextEncoder().encode(backupJSON());
@@ -581,26 +564,36 @@ function renderSale() {
   sel.value = s.mouldId || '';
   const other = h('input', { placeholder: 'What was sold', value: s.mouldId ? '' : (s.name || '') });
   const price = h('input', { type: 'number', inputMode: 'decimal', step: '0.01', min: '0', value: s.price === '' ? '' : s.price });
-  const fillPrice = () => { const m = byId(sel.value); if (m && m.price && !editSale) price.value = m.price; other.style.display = sel.value ? 'none' : ''; };
+  const fillPrice = () => { const m = byId(sel.value); if (m && m.price && !editSale) price.value = m.price; other.style.display = sel.value ? 'none' : ''; if (sums.on) sums(); };
   sel.onchange = fillPrice;
   const date = h('input', { type: 'date', value: s.date }), note = h('input', { placeholder: 'Note (optional)', value: s.note || '' });
-  let qty = s.qty, where = s.where;
-  const wh = h('div', { class: 'chips' }, WHERE.map(w => { const b = chip(w, () => { where = w; wh.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === b)); }, w === where ? 'on' : ''); return b; }));
-  host.append(h('div', { class: 'ed' }, field('Mould', sel), other, h('div', { class: 'two' }, field('How many', stepper(() => qty, v => { qty = v; }, 1)), field('Price each', price)),
-    field('Date', date), field('Where', wh), note,
+  let qty = s.qty, where = s.where, buyer = s.buyer || 'ca', ad = !!s.ad;
+  const wh = h('div', { class: 'chips' }, WHERE.map(w => { const b = chip(w, () => { where = w; wh.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === b)); etsy(); }, w === where ? 'on' : ''); return b; }));
+  // a sale on Etsy: shipping paid and where the buyer is change the fees, shown line by line
+  const ship = h('input', { type: 'number', inputMode: 'decimal', step: '0.01', min: '0', value: s.ship || '', placeholder: '0.00', id: 'saleShip' }), box = h('div', { id: 'saleEtsy' }), out = h('div', {});
+  const asRec = () => ({ qty, price: parseFloat(price.value) || 0, where, ship: parseFloat(ship.value) || 0, buyer, ad });
+  function sums() { out.replaceChildren(...(where === 'Etsy' && window.MouldMoney ? [window.MouldMoney.breakdown(asRec(), byId(sel.value), editSale)] : [])); }
+  function etsy() {
+    const on = (t, k) => chip(t, () => { buyer = k; etsy(); }, buyer === k ? 'on' : '');
+    box.replaceChildren(...(where === 'Etsy' ? [field('Shipping they paid', ship), h('div', { class: 'chips', role: 'group', 'aria-label': 'Buyer' }, on('Canada', 'ca'), on('US', 'us'), on('Abroad', 'abroad'), chip('From an Etsy ad', () => { ad = !ad; etsy(); }, ad ? 'on' : ''))] : [])); sums();
+  }
+  ship.oninput = price.oninput = sums;
+  host.append(h('div', { class: 'ed' }, field('Mould', sel), other, h('div', { class: 'two' }, field('How many', stepper(() => qty, v => { qty = v; sums(); }, 1)), field('Price each', price)),
+    field('Date', date), field('Where', wh), box, note, out,
     h('div', { class: 'btns' }, chip(editSale ? 'Save sale' : 'Record sale', () => {
       const m = byId(sel.value), name = m ? m.name : other.value.trim();
       if (!name) { UI.toast('Pick a mould or type what was sold'); return; }
       let rec = { id: editSale ? editSale.id : uid(), date: date.value || today(), mouldId: m ? m.id : '', name, qty, price: parseFloat(price.value) || 0, where, note: note.value.trim() };
       if (editSale && editSale.imp) rec.imp = editSale.imp;
-      if (window.MouldMoney) rec = window.MouldMoney.stamp(rec, m);
+      if (where === 'Etsy') Object.assign(rec, { ship: asRec().ship, buyer, ad });
+      if (window.MouldMoney) rec = window.MouldMoney.stamp(rec, m, editSale);
       if (editSale) { const o = byId(editSale.mouldId); if (o) window.MouldStage.give(o, editSale.qty, editSale); DB.sales = DB.sales.map(x => x.id === rec.id ? rec : x); }
       else DB.sales.push(rec);
       if (m) window.MouldStage.take(m, qty, rec);
       const was = !!editSale; editSale = null; save(); renderAll();
       UI.toast((was ? 'Changed sale: ' : 'Sold ') + `${qty} × ${name}` + (m ? `. ${m.stock} left.` : ''));
     }, 'on'), editSale ? chip('Cancel', () => { editSale = null; renderSale(); }) : null)));
-  fillPrice();
+  fillPrice(); sums.on = true; etsy();
 }
 let partsEdit = false;
 function renderParts() {

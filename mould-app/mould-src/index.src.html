@@ -389,6 +389,25 @@ body.shopen { overflow: hidden; } body.shopen .toast { z-index: 10; }
 .kparts { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: 10px; margin-top: 10px; } .kpart { background: var(--surface-2); border-radius: 16px; padding: 10px 6px; display: grid; align-content: space-between; gap: 8px; } .kpart b { font: var(--t-label); font-size: .9375rem; overflow-wrap: anywhere; } .kpart > b { padding: 0 6px; } .kpart .step { justify-content: space-between; } .kpart > .chip, #shopParts .btns .chip { min-height: 48px; }
 
 /* snackbar */
+/* photos of the finished pieces, Etsy, and the full-screen page they open in */
+#pp { position: fixed; inset: 0; z-index: 9; background: var(--bg); overflow: hidden auto; overscroll-behavior: contain; padding: calc(10px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom)); } body.ppopen { overflow: hidden; } body.ppopen .toast { z-index: 10; bottom: calc(14px + env(safe-area-inset-bottom)); }
+#pp > * { max-width: 620px; margin-left: auto; margin-right: auto; } #pp .phead { margin-top: 0; margin-bottom: 8px; }
+#pp img, .pstrip img { display: block; width: 100%; height: 100%; object-fit: cover; -webkit-user-drag: none; user-select: none; } #pp img:not([src]), .pstrip img:not([src]) { visibility: hidden; }
+.khead.pich { margin-top: 0; } .pstrip { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 2px 0 14px; } .pstrip > *, .g4 > * { aspect-ratio: 1; border-radius: 12px; overflow: hidden; position: relative; padding: 0; border: 0; background: var(--surface-2); min-width: 0; }
+.padd { border: 2px dashed var(--outline) !important; display: grid; place-items: center; align-content: center; gap: 2px; color: var(--primary); font: var(--t-label); font-size: .8125rem; }
+.cov::after { content: 'Cover'; position: absolute; left: 5px; bottom: 5px; background: var(--accent); color: var(--on-accent); border-radius: 8px; padding: 2px 6px; font: 650 .75rem Bric; } .pstrip [data-more]::after { content: attr(data-more); position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, .55); color: #fff; font: 650 1.0625rem Bric; }
+.phero { border-radius: 18px; overflow: hidden; aspect-ratio: 1; position: relative; background: var(--surface-2); } .phero img { object-fit: contain !important; } .phero.cov::after { left: 12px; bottom: 12px; font-size: .9375rem; padding: 4px 10px; }
+.g4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; } .g4 .sel { outline: 3px solid var(--primary); outline-offset: 1px; } .g4 [data-pic] { touch-action: pan-y; -webkit-touch-callout: none; } .g4 .drag { opacity: .65; transform: scale(1.06); outline: 3px solid var(--accent); }
+.pnone { display: grid; place-items: center; gap: 6px; padding: 48px 0; color: var(--muted); } .pnone svg { width: 48px; height: 48px; } .pnone p { margin: 0; }
+#pp .acts3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; } #pp .acts3 .chip { min-height: 48px; } .chip:disabled { opacity: .45; } #pp .two .big { margin: 0; } .etsyb { margin: 0 0 4px !important; }
+.okb { display: flex; gap: 10px; align-items: center; background: var(--pc); color: var(--on-pc); border-radius: 14px; padding: 12px 14px; margin: 12px 0; font: 600 .9375rem/1.35 Bric; } .okb small { display: block; font: var(--t-small); } .okb svg { flex: none; }
+.amb { background: color-mix(in srgb, var(--accent) 22%, var(--surface)); border-radius: 14px; padding: 12px 14px; margin: 12px 0; font: 500 .9375rem/1.4 Bric; }
+.sum { width: 100%; border-collapse: collapse; font: 500 .9375rem/1.3 Bric; font-variant-numeric: tabular-nums; margin-top: 8px; } .sum td { padding: 6px 0; border-bottom: 1px solid var(--outline-soft); } .sum td:first-child { width: 100%; max-width: none; } .sum td:last-child { text-align: right; white-space: nowrap; padding-left: 10px; } .sum small { color: var(--muted); display: block; font: var(--t-small); } .sum .tot td { border: 0; font: 650 1.125rem Bric; color: var(--primary); }
+#saleEtsy:empty { display: none; } #saleEtsy .chips { margin-top: 10px; } .calc { font: 650 1.125rem Bric; color: var(--primary); padding-top: 12px; }
+#pp .card { margin: 12px 0; padding: 14px; } #pp .card h3 { margin: 0 0 8px; font: var(--t-title); } .cpf { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; } .cpf .chip { min-height: 48px; } .cpf.tall { align-items: start; } .cpf.tall .chip { margin-top: 24px; }
+.crow { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--outline-soft); } .crow .cv { width: 64px; height: 64px; border-radius: 12px; overflow: hidden; flex: none; background: var(--surface-2); display: grid; place-items: center; color: var(--muted); padding: 0; border: 0; } .crow > .tx { flex: 1; min-width: 0; font: 600 1rem/1.3 Bric; overflow-wrap: anywhere; } .crow small { display: block; font: var(--t-small); color: var(--muted); } .crow small.w { color: var(--accent); } .crow small.y { color: var(--primary); } .crow .chip { flex: none; min-height: 48px; }
+.setrow { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; background: none; border: 0; padding: 8px 0; min-height: 52px; text-align: left; color: inherit; font: var(--t-title); } .setrow small { display: block; font: var(--t-small); color: var(--muted); }
+.tk { width: 48px; height: 48px; display: grid; place-items: center; flex: none; background: none; border: 0; padding: 0; } .tk i { width: 28px; height: 28px; border-radius: 8px; border: 2px solid var(--outline); display: grid; place-items: center; } .tk[aria-checked="true"] i { background: var(--primary); color: var(--on-primary); border-color: var(--primary); } .tk svg { width: 20px; height: 20px; } .tk:disabled { opacity: .4; }
 .toast { position: fixed; left: 12px; right: 12px; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 12px); background: var(--inverse); color: var(--on-inverse); border-radius: 8px; padding: 14px 16px;
   font: var(--t-body); font-size: .9375rem; box-shadow: 0 4px 14px rgba(0,0,0,.22); opacity: 0; transform: translateY(12px); visibility: hidden; transition: .22s cubic-bezier(.2,0,0,1); z-index: 9; }
 .toast.on { opacity: 1; transform: none; visibility: visible; }
@@ -562,6 +581,7 @@ body:has(#market) .nav { display: none; }
   <details class="card set"><summary>Collections<small>Sets you sell together, with listing text</small></summary><div id="libColls"></div></details>
   <div class="slbl">Sending</div>
   <div class="card slim" id="ghCard"></div>
+  <div class="card slim" id="etsyCard"></div>
 </section>
 <nav class="nav" id="nav" aria-label="Main">
   <button data-nav="bench" class="on"><i><svg class="ic"><use href="#i-bench"/></svg></i>Bench</button>
@@ -570,7 +590,8 @@ body:has(#market) .nav { display: none; }
   <button data-nav="shop"><i><svg class="ic"><use href="#i-shop"/></svg></i>Sell</button>
 </nav>
 <input type="file" id="importFile" accept="application/json,.json,text/plain" style="display:none">
-<input type="file" id="photoFile" accept="image/*" style="display:none">
+<input type="file" id="photoFile" accept="image/*" multiple style="display:none">
+<input type="file" id="camFile" accept="image/*" capture="environment" style="display:none">
 <input type="file" id="csvFile" accept=".csv,text/csv,text/plain,text/comma-separated-values" style="display:none">
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <!--SCRIPTS-->

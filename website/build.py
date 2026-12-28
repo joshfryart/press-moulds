@@ -20,8 +20,8 @@ swap("window.MouldApp ? lastAuto() : 'Automatic backups run in the app.'", 'wind
 # every new visitor gets the starter moulds, so a backup from elsewhere would show them twice: untouched twins make way
 swap("      let added = 0;\n", "      let added = 0; window.MouldWeb.twins(DB, inc);\n")
 # words that are only true in the app
-swap("Moulds, drawings, photos, stock and sales live in this app. Each day a copy is also kept in Downloads, which stays if the app is removed. To get it back, use Restore and pick the newest file in Downloads › Mould Maker › Backups.",
-     "Moulds, drawings, photos, stock and sales are kept only in this browser, on this device. Clearing browsing data removes them, and some browsers clear a site you have not opened for a while. Save a backup file often. Restore also takes a backup from the Android app.")
+swap("Moulds, drawings, cover photos, stock and sales live in this app. The other photos of a piece are not in the backup; each is copied to Downloads › Mould Maker › Photos. Each day a copy is also kept in Downloads, which stays if the app is removed. To get it back, use Restore and pick the newest file in Downloads › Mould Maker › Backups.",
+     "Moulds, drawings, photos, stock and sales are kept only in this browser, on this device. A backup holds the cover photo of each piece, not the others. Clearing browsing data removes them, and some browsers clear a site you have not opened for a while. Save a backup file often. Restore also takes a backup from the Android app.")
 swap("A copy goes to Downloads each day", "Save a copy, or bring one in")
 swap("'Back up to phone'", "'Save a backup file'")
 swap("Your phone will ring when it's done.", "Keep this page open: it can only beep while it is on screen.")
@@ -50,6 +50,7 @@ swap("// footer: logo, JoshFry.art, HANDMADE IN / GRAND BAY-WESTFIELD, NB.", "//
 swap("the JoshFry.art mark at the bottom", "HANDMADE at the bottom")
 swap("JoshFry.art on the bottom", "HANDMADE on the bottom")
 swap("repo: 'joshfryart/press-moulds'", "repo: ''")
+swap("RETURN = 'https://joshfryart.github.io/press-moulds/etsy.html'", "RETURN = ''")      # only the app signs in to Etsy
 # the portrait tool's files are served by the site itself, checked against the page's own checksums
 base = re.search(r"const BASE = '(https://raw\.githubusercontent\.com/[\w/-]+/([0-9a-f]{40})/)';", html); tool = f'portrait-tool-{base[2][:8]}'
 swap(base[0], f"const BASE = new URL('{tool}/', location.href).href;")
@@ -69,7 +70,7 @@ head = f'''<meta name="description" content="{desc}">
 assert html.count('</head>') == 1
 html = html.replace('</head>', head)
 (out / 'index.html').write_text(html)
-for f in ('sw.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'): shutil.copy(here / f, out / f)
+for f in ('sw.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'etsy.html'): shutil.copy(here / f, out / f)
 lic = [('Inter font', src / 'fonts/OFL-Inter.txt'), ('STIX Two Text font', src / 'fonts/OFL-STIXTwoText.txt'), ('Manifold 3D', src / 'vendor/LICENSE'), ('ONNX Runtime', src / 'vendor/LICENSE-onnxruntime')]
 (out / 'licences.txt').write_text('\n\n'.join(f'===== {n} =====\n{p.read_text()}' for n, p in lic))
 for f in out.rglob('*'):

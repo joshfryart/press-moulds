@@ -22,7 +22,10 @@ const put = (m, k, v) => { m[k] = Math.max(0, v); m.updated = Date.now(); L.save
 // ---------- one mould: both counts, the next jobs, and on to the next one without closing
 function sheet(m, ids) {
   const card = SH.open(m.name);
+  let now = m.id; window.MouldPhotos.follow(x => { if (!card.isConnected) return false; if (x.id === now) fill(x); });
+  const again = id => () => { const x = byId(id); if (x) sheet(x, ids); };      // back from Photos or Etsy to this piece
   const fill = m => {
+    now = m.id;
     const DB = L.db(), i = ids.indexOf(m.id), made = DB.presses.filter(p => p.mouldId === m.id), good = made.reduce((a, p) => a + p.good, 0), bad = made.reduce((a, p) => a + p.bad, 0);
     const sold = DB.sales.filter(s => s.mouldId === m.id).reduce((a, s) => a + s.qty, 0);
     const act = (t, icon, fn) => h('button', { class: 'act', onclick: () => { SH.close(); fn(); } }, ico(icon), t);
@@ -30,9 +33,11 @@ function sheet(m, ids) {
     card.setAttribute('aria-label', m.name);
     card.replaceChildren(...[card.firstChild, h('div', { class: 'shtop' }, h('span', { class: 'shot s96' }, PIC(m, 240)), h('div', {}, h('h2', {}, m.name),
         h('small', {}, m.group + (good + bad ? ` · made ${good}` + (bad ? `, ${bad} reject${bad === 1 ? '' : 's'}` : '') : '') + ` · sold ${sold}`))),
+      ...window.MouldPhotos.strip(m, again(m.id)),
       h('div', { class: 'kv' }, h('span', {}, 'Pieces in stock'), stepper(() => m.stock, v => put(m, 'stock', v))),
       h('div', { class: 'kv' }, h('span', {}, 'Printed moulds'), stepper(() => m.inserts, v => put(m, 'inserts', v))),
       h('div', { class: 'acts' }, act('Print', 'printer', () => window.MouldPlate.add(m.id)), act('Press', 'press', () => J().press(m)), act('Card', 'card', () => J().card(m)), act('Sell', 'shop', () => J().sell(m))),
+      h('button', { class: 'big alt etsyb', onclick: () => window.MouldEtsy.page(m, again(m.id)) }, ico('tag'), window.MouldEtsy.label(m)),
       ids.length > 1 ? h('div', { class: 'kpn' }, chip('Previous', () => go(-1)), h('span', {}, `${i + 1} of ${ids.length}`), chip('Next', () => go(1))) : null].filter(Boolean));
   };
   fill(m);

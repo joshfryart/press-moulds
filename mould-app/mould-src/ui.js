@@ -885,7 +885,7 @@ function sendFiles(files, share) {          // files: [[name, mime, Uint8Array]]
     for (let i = 0; i < data.length; i += 3 * 1024 * 512) A.chunk(b64(data.subarray(i, i + 3 * 1024 * 512)));
     A.end();
   }
-  return (share === 'backup' ? A.saveBackup() : share ? A.share() : A.save()) || '';
+  return (share === 'backup' ? A.saveBackup() : share === 'photos' ? A.savePhotos() : share === 'gallery' ? A.saveGallery() : share ? A.share() : A.save()) || '';
 }
 window.MouldUI = {
   revive: e => { if (!P5.dead(e)) return false; restartEngine(false); return true; },
@@ -950,6 +950,7 @@ function page(p) {
   const was = S.page;
   if (!document.getElementById('p-' + p)) p = 'bench';
   if (window.MouldSheet) window.MouldSheet.close();
+  if (window.MouldFull) window.MouldFull.clear();
   if (p !== 'library' && window.MouldLib && window.MouldLib.endPick) window.MouldLib.endPick();
   if (p === 'settings' && was !== 'settings') backTo = was || 'bench';
   S.page = p; persist();
@@ -997,6 +998,7 @@ window.MouldNav = { reveal, setTab, page: p => page(p) };
 // Android Back: close a sheet or the market screen, leave Settings or a mould's page, step back through a design to Create, then to Bench; only then leave the app.
 window.MouldBack = () => {
   if (window.MouldSheet && window.MouldSheet.close()) return true;
+  if (window.MouldFull && window.MouldFull.back()) return true;
   if (window.MouldExplore && window.MouldExplore.back()) return true;
   if (window.MouldPenBack && window.MouldPenBack()) return true;
   const mk = document.querySelector('#market .mhead .chip'); if (mk) { mk.click(); return true; }

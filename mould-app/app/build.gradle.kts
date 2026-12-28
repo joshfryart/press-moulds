@@ -15,6 +15,8 @@ android {
         targetSdk = 35
         versionCode = runNumber
         versionName = "0.1.$runNumber"
+        // tests only: a stand-in for Etsy to talk to. Empty in every release, which then uses the real one
+        buildConfigField("String", "ETSY_BASE", "\"${System.getenv("ETSY_STANDIN") ?: ""}\"")
     }
 
     // The fixed Mould Maker key (from CI) lets each update install over the last one and keep the app's data.
@@ -38,6 +40,8 @@ android {
         }
     }
 
+    buildFeatures { buildConfig = true }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -52,4 +56,6 @@ android {
 dependencies {
     implementation("androidx.activity:activity-ktx:1.9.3")
     implementation("androidx.core:core-ktx:1.15.0")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

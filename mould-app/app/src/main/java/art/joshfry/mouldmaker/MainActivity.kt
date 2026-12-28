@@ -49,22 +49,25 @@ class MainActivity : ComponentActivity() {
     private val pick = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val cb = pending; pending = null
         val shot = photo?.takeIf { it.length() > 0 }?.let { FileProvider.getUriForFile(this, "$packageName.files", it) }
-        val uri = if (r.resultCode != Activity.RESULT_OK) null else r.data?.data ?: r.data?.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri ?: shot
-        cb?.onReceiveValue(if (uri != null) arrayOf(uri) else null)
+        val many = r.data?.clipData?.let { c -> (0 until c.itemCount).mapNotNull { c.getItemAt(it).uri } } ?: emptyList()
+        val uris = if (r.resultCode != Activity.RESULT_OK) emptyList() else many.ifEmpty { listOfNotNull(r.data?.data ?: shot) }
+        cb?.onReceiveValue(if (uris.isNotEmpty()) uris.toTypedArray() else null)
     }
 
-    private fun chooser(image: Boolean): Intent {
-        val get = Intent(Intent.ACTION_GET_CONTENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = if (image) "image/*" else "*/*" }
+    private fun chooser(image: Boolean, several: Boolean, camera: Boolean): Intent {
+        val get = Intent(Intent.ACTION_GET_CONTENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = if (image) "image/*" else "*/*"; if (several) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true) }
         val c = Intent.createChooser(get, if (image) "Photo of the pendant" else "Pick a file")
         photo = null
         if (image) {
-            val f = File(File(cacheDir, "camera").apply { mkdirs() }, "photo.jpg").apply { delete() }
+            val dir = File(cacheDir, "camera").apply { mkdirs() }
+            dir.listFiles()?.forEach { if (it.lastModified() < System.currentTimeMillis() - 10 * 60 * 1000) it.delete() }
+            val f = File(dir, "photo-${System.currentTimeMillis()}.jpg")      // its own name, so a photo still being read is never written over
             val u = FileProvider.getUriForFile(this, "$packageName.files", f)
             val cam = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
                 putExtra(MediaStore.EXTRA_OUTPUT, u); clipData = ClipData.newRawUri("", u)
                 addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            if (cam.resolveActivity(packageManager) != null) { photo = f; c.putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(cam)) }
+            if (cam.resolveActivity(packageManager) != null) { photo = f; if (camera) return cam; c.putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(cam)) }
         }
         return c
     }
@@ -77,12 +80,14 @@ class MainActivity : ComponentActivity() {
             settings.javaScriptEnabled = true
             settings.textZoom = (resources.configuration.fontScale * 100).toInt().coerceIn(85, 200)   // follow the phone's font size
             settings.domStorageEnabled = true
-            webViewClient = WebViewClient()
+            webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView?, url: String?) { loaded = true; late?.let { js(it) }; late = null }
+            }
             webChromeClient = object : WebChromeClient() {
                 override fun onShowFileChooser(view: WebView?, cb: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean {
                     pending?.onReceiveValue(null); pending = cb
                     val image = params?.acceptTypes?.any { it.startsWith("image") } == true
-                    return try { pick.launch(chooser(image)); true } catch (e: Exception) { pending = null; false }
+                    return try { pick.launch(chooser(image, params?.mode == FileChooserParams.MODE_OPEN_MULTIPLE, params?.isCaptureEnabled == true)); true } catch (e: Exception) { pending = null; false }
                 }
             }
             addJavascriptInterface(MouldBridge(this@MainActivity), "MouldApp")
@@ -99,7 +104,18 @@ class MainActivity : ComponentActivity() {
             }
         })
         Updater.checkSoon(this)
+        if (savedInstanceState == null) etsyBack(intent)
     }
+
+    // Etsy's sign-in page sends the browser back here; the page may still be loading when the app was closed meanwhile
+    private var loaded = false
+    private var late: String? = null
+    private fun etsyBack(i: Intent?) {
+        val u = i?.data?.takeIf { i.action == Intent.ACTION_VIEW && it.scheme == "mouldmaker" && it.host == "etsy" } ?: return
+        i.data = null
+        Etsy.returned(this, u) { code -> runOnUiThread { if (loaded) js(code) else late = code } }
+    }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); etsyBack(intent) }
 
     /** Runs a line of page script on the UI thread (used by background uploads to report back). */
     fun js(code: String) = runOnUiThread { if (::web.isInitialized) web.evaluateJavascript(code, null) }
@@ -136,6 +152,14 @@ class MouldBridge(private val act: MainActivity) {
     @JavascriptInterface fun bakeCancel() { BakeAlarm.cancel(act) }
     @JavascriptInterface fun setBars(dark: Boolean) { act.runOnUiThread { act.setBars(dark) } }
 
+    // Etsy: see Etsy.kt. Keys go in and never come back out
+    @JavascriptInterface fun etsyState(): String = Etsy.state(act)
+    @JavascriptInterface fun etsyKeys(key: String, secret: String): String = Etsy.keys(act, key, secret)
+    @JavascriptInterface fun etsyForget() = Etsy.forget(act)
+    @JavascriptInterface fun etsySignIn(): String = Etsy.signIn(act)
+    @JavascriptInterface fun etsyCall(id: String, op: String, json: String, b64: String) = Etsy.call(act, id, op, json, b64)
+    @JavascriptInterface fun openEtsy(url: String): String = Etsy.open(act, url)
+
     private val root = File(act.cacheDir, "mould")
     private var dir = root
     private val files = mutableListOf<Pair<File, String>>()
@@ -159,23 +183,29 @@ class MouldBridge(private val act: MainActivity) {
 
     @JavascriptInterface fun end() { out?.close(); out = null }
 
-    @JavascriptInterface fun save(): String = try {
+    @JavascriptInterface fun save(): String = put("", false)
+    /** Photos of the pieces: a full copy of each in Downloads/Mould Maker/Photos, or on request in the phone's gallery. */
+    @JavascriptInterface fun savePhotos(): String = put("/Photos", false)
+    @JavascriptInterface fun saveGallery(): String = put("", true)
+
+    private fun put(sub: String, gallery: Boolean): String = try {
+        val what = if (gallery) (if (files.size == 1) "1 photo" else "${files.size} photos") else "${files.size} files"
         if (Build.VERSION.SDK_INT >= 29) {
             val cr = act.contentResolver
             for ((f, mime) in files) {
                 val v = ContentValues().apply {
-                    put(MediaStore.Downloads.DISPLAY_NAME, f.name)
-                    put(MediaStore.Downloads.MIME_TYPE, mimeFor(f.name, mime))
-                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Mould Maker")
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, f.name)
+                    put(MediaStore.MediaColumns.MIME_TYPE, mimeFor(f.name, mime))
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, (if (gallery) Environment.DIRECTORY_PICTURES else Environment.DIRECTORY_DOWNLOADS) + "/Mould Maker" + sub)
                 }
-                val uri: Uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v) ?: error("no space")
+                val uri: Uri = cr.insert(if (gallery) MediaStore.Images.Media.EXTERNAL_CONTENT_URI else MediaStore.Downloads.EXTERNAL_CONTENT_URI, v) ?: error("no space")
                 cr.openOutputStream(uri)!!.use { o -> f.inputStream().use { it.copyTo(o) } }
             }
-            "Saved ${files.size} files to Downloads › Mould Maker"
+            if (gallery) "Saved $what to your gallery, in Mould Maker" else "Saved $what to Downloads › Mould Maker"
         } else {
-            val d = File(act.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "Mould Maker").apply { mkdirs() }
+            val d = File(act.getExternalFilesDir(if (gallery) Environment.DIRECTORY_PICTURES else Environment.DIRECTORY_DOWNLOADS), "Mould Maker$sub").apply { mkdirs() }
             for ((f, _) in files) f.copyTo(File(d, f.name), overwrite = true)
-            "Saved ${files.size} files to ${d.absolutePath}"
+            "Saved $what to ${d.absolutePath}"
         }
     } catch (e: Exception) { "Could not save: ${e.message}" }
 

@@ -116,7 +116,7 @@ function listingPanel(m) {
       chip('Start again', () => { ta.value = listingText(m); })));
 }
 
-window.MouldMarket = { listingPanel, listingText };
+window.MouldMarket = { listingPanel, listingText, copyText, plainFormula };
 L.hooks.push(renderCard);
 L.renderAll();                         // Listing chips and this card appear at once
 })();

@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"><title>Back to Mould Maker</title>
+<style>:root{color-scheme:light dark}body{font:17px/1.45 system-ui,sans-serif;margin:0;min-height:90vh;display:grid;place-content:center;gap:18px;text-align:center;padding:24px;background:#F3EEE5;color:#1c2a21}a{background:#2D6A46;color:#fff;border-radius:16px;padding:18px 24px;text-decoration:none;font-weight:650}p{margin:0;max-width:32ch}@media(prefers-color-scheme:dark){body{background:#0F1813;color:#e4eee7}a{background:#8ED2A3;color:#06240F}}</style></head>
+<body><p id="t">Etsy is done. One more tap takes you back to the app.</p><a id="go" href="#">Back to Mould Maker</a>
+<script>
+// Etsy sends the browser here after sign-in. This page only hands the one-time answer to the app on this phone; it keeps and sends nothing.
+(function () {
+  var q = new URLSearchParams(location.search), o = new URLSearchParams(), a = document.getElementById('go');
+  ['code', 'state', 'error'].forEach(function (k) { if (q.get(k)) o.set(k, q.get(k)); });
+  history.replaceState(null, '', location.pathname);
+  if (!o.get('state')) { document.getElementById('t').textContent = 'Open Mould Maker, then Settings › Etsy, to sign in.'; a.remove(); return; }
+  a.href = 'mouldmaker://etsy?' + o; location.href = a.href;
+})();
+</script></body></html>
