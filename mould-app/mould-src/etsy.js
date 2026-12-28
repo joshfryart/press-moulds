@@ -18,7 +18,30 @@ window.__etsy = (id, ok, txt) => { const w = wait[id]; if (!w) return; delete wa
 const ask = (op, o, b64) => new Promise((res, rej) => { const id = 'e' + ++n; wait[id] = [res, rej]; A().etsyCall(id, op, JSON.stringify(o || {}), b64 || ''); });
 const state = () => { if (!can()) return {}; try { return JSON.parse(A().etsyState()); } catch (e) { return {}; } };
 const conf = () => { const DB = L.db(); return DB.etsy && typeof DB.etsy === 'object' ? DB.etsy : (DB.etsy = {}); };
-const ready = () => { const s = state(); return !!(s.keys && s.signed && conf().ship); };
+const ready = () => { const s = state(), c = conf(); return !!(s.keys && s.signed && c.ship && (c.ready || !((c.lists || {}).ready || []).length)); };      // Etsy refuses a draft with no shipping or no time
+const pickFirst = () => { const c = conf(); return !c.ship ? 'Pick your shipping first.' : ready() ? '' : 'Pick how fast you send first.'; };
+
+// ---------- weight and size. A shipping profile that works out the postage itself ("calculated") only takes a listing that has both.
+// He types them once for a kind of piece (conf().size.pendant); a design can have its own (m.etsy.size). Never guessed.
+const SIZE = [['g', 'Weight, grams'], ['l', 'Length, cm'], ['w', 'Width, cm'], ['h', 'Thickness, cm']], fullSize = z => !!z && SIZE.every(([k]) => z[k] > 0);
+const prof = () => ((conf().lists || {}).ship || []).find(x => String(x.id) === String(conf().ship)), calc = () => !!(prof() || {}).calc;
+const kindSize = k => (conf().size || {})[k], sizeOf = m => { const d = m.piece ? m.mould : m, own = d.etsy && d.etsy.size; return fullSize(own) ? own : kindSize(kind(m).one); };
+const noSize = m => calc() && !(m.etsy && m.etsy.id) && !fullSize(sizeOf(m));
+const CALC = 'Your Etsy shipping works out the postage itself, so it needs a weight and size.';
+const sizeWords = z => `${z.g} g, ${z.l} x ${z.w} x ${z.h} cm`;
+function sizeForm(z, keep, id) { return h('div', { class: 'two', id }, SIZE.map(([k, t]) => field(t, h('input', { type: 'number', inputMode: 'decimal', step: '0.1', min: '0', id: `${id}-${k}`, value: (z || {})[k] || '', oninput: ev => { const v = parseFloat(ev.target.value); keep(k, v > 0 ? v : 0); L.save(); } })))); }
+function sizeCard(k, then) {             // for every piece of this kind
+  const c = conf(), all = c.size || (c.size = {});
+  return h('div', { class: 'card', id: 'etSize' }, h('h3', {}, `Weight and size of one ${k}`), hint(`Weigh and measure it on its card, ready to pack. Every ${k} uses this.`), sizeForm(all[k], (f, v) => { (all[k] || (all[k] = {}))[f] = v; then(); }, 'etz'));
+}
+// Etsy's own words made plain. all = the shop's set-up is the trouble, so every piece would get the same answer
+const TALK = [
+  [/calculated shipping|item_weight|item_length|item_width|item_height|item_dimensions/i, () => { const p = prof(); if (p) p.calc = true; L.save(); return CALC; }],
+  [/readiness|processing (profile|time)/i, () => ((conf().lists || {}).ready || []).length ? 'Etsy needs to know how fast you send. Pick a time under Ready in.' : 'Etsy needs to know how fast you send. Add a processing profile on Etsy, then tap Read my shop again in Etsy settings.'],
+  [/shipping[ _]profile/i, () => 'Etsy does not take that shipping any more. Open Etsy settings, tap Read my shop again, then pick one.'],
+  [/return[ _]polic/i, () => 'Etsy wants a return policy. Set one on Etsy under Settings, then try again.'],
+];
+function talk(e) { if (e.status === 400) for (const [re, f] of TALK) if (re.test(e.message)) { e.message = f(); e.all = true; break; } return e; }
 const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
 const go = url => { if (A() && A().openEtsy) A().openEtsy(url); else window.open(url, '_blank', 'noopener'); };
 
@@ -70,7 +93,8 @@ let sending = false;
 async function sendOne(m, qty, step) {
   const e = m.etsy || (m.etsy = {}), c = conf(), note = () => { m.updated = Date.now(); L.save(); };
   if (!e.id) {
-    const bad = wrong(m); if (bad) throw new Error(bad);
+    const bad = wrong(m) || pickFirst(); if (bad) throw new Error(bad);
+    if (noSize(m)) { const er = new Error(CALC); er.all = true; throw er; }
     const title = val(m, 'title').trim();
     if (e.maybe) {                       // last time Etsy never answered: look before making another
       step('Checking Etsy for the last try…');
@@ -80,10 +104,10 @@ async function sendOne(m, qty, step) {
     if (!e.id) {
       step('Making the draft…'); e.maybe = { title, at: Date.now() }; note();
       try {
-        const r = await ask('create', { title, description: val(m, 'desc'), price: (+val(m, 'price')).toFixed(2), quantity: m.piece ? 1 : Math.min(999, Math.max(1, qty || m.stock || 1)), tags: tagList(val(m, 'tags')), ship: c.ship, ready: c.ready || 0, section: (section(m) || {}).id || 0,
+        const r = await ask('create', { title, description: val(m, 'desc'), price: (+val(m, 'price')).toFixed(2), quantity: m.piece ? 1 : Math.min(999, Math.max(1, qty || m.stock || 1)), tags: tagList(val(m, 'tags')), ship: c.ship, ready: c.ready || 0, section: (section(m) || {}).id || 0, size: fullSize(sizeOf(m)) ? sizeOf(m) : null,
           pair: !!kind(m).pair, kind: kind(m).one, materials: [(m.clay || (m.state && m.state.clay) || 'Polymer clay').replace(/[^\p{L}\p{N} ]/gu, ' '), ...(kind(m).one === 'pendant' ? ['Leather cord'] : [])] });
         e.id = String(r.id); e.sent = {}; e.bad = {}; delete e.listed; delete e.maybe; note();
-      } catch (er) { if (er.sure) { delete e.maybe; note(); } throw er; }
+      } catch (er) { if (er.sure) { delete e.maybe; note(); } throw talk(er); }
     }
   }
   e.sent = e.sent || {}; e.bad = {}; const all = P.list(m).slice(0, 20), todo = left(m); let stop = null;
@@ -117,11 +141,11 @@ function pickers() {                     // shipping and time, from his shop
   return [field('Shipping', sel('ship', o.ship, 'etShip')), (o.ready || []).length ? field('Ready in', sel('ready', o.ready, 'etReady')) : h('span')];
 }
 function page(m0, done) {
-  const id = m0.id; let qty = m0.stock || 1, msg = '';
+  const id = m0.id; let qty = m0.stock || 1, msg = '', sizing = false, why = ''; if (can() && state().signed) look();
   F.open('List on Etsy', () => {
     const m = byId(id); if (!m) return []; const e = m.etsy || {}, l = P.list(m), st = state(), nl = left(m).length;
-    const run = async () => { if (sending) return; sending = true; msg = 'Starting…'; F.draw(); const btn = t => { msg = t; const b = $('#etSend'); if (b) b.textContent = t; };
-      try { await sendOne(m, qty, btn); UI.toast('Draft made on Etsy'); msg = ''; } catch (er) { msg = ''; UI.toast(er.message); } sending = false; L.renderAll(); F.draw(); };
+    const run = async () => { if (sending) return; sending = true; msg = 'Starting…'; why = ''; F.draw(); await look(); const btn = t => { msg = t; const b = $('#etSend'); if (b) b.textContent = t; };
+      try { await sendOne(m, qty, btn); UI.toast('Draft made on Etsy'); msg = ''; } catch (er) { msg = ''; why = er.message; if (!er.all) UI.toast(er.message); } sending = false; L.renderAll(); F.draw(); };
     const listed = h('button', { class: 'big ghost', id: 'etListed', onclick: () => { const e = m.etsy || (m.etsy = {}); e.listed = !e.listed; L.save(); L.renderAll(); F.draw(); } }, e.listed ? 'Not listed any more' : 'I published it, tick it off');
     if (e.id) {
       const bad = Object.keys(e.bad || {}).length;
@@ -131,24 +155,26 @@ function page(m0, done) {
         hint('Change the words, price or photo order on Etsy from here on. The app does not touch them again.'),
         h('div', { class: 'btns' }, twoTap('Make a new draft instead', () => { for (const k of ['id', 'sent', 'bad', 'mayPic', 'listed', 'gone']) delete e[k]; L.save(); L.renderAll(); F.draw(); }))];
     }
-    const no = h('p', { class: 'hint', id: 'etWrong' }), check = () => { const w = wrong(m); no.textContent = w ? w + '.' : ''; const b = $('#etSend'); if (b && !sending) b.disabled = !!w; };
+    const on = can() && st.signed, need = on && noSize(m), no = h('p', { class: 'hint', id: 'etWrong' }), check = () => { const w = wrong(m); no.textContent = w ? w + '.' : ''; const b = $('#etSend'); if (b && !sending) b.disabled = !!w || !ready() || noSize(m); const y = $('#etWhy'); if (y) y.hidden = (need || why === CALC) && !noSize(m); };
     const inp = (k, tag, o) => h(tag, Object.assign({ value: k === 'price' ? (val(m, k) || '') : val(m, k), id: 'et-' + k, oninput: ev => { put(m, k, k === 'price' ? parseFloat(ev.target.value) || 0 : ev.target.value); check(); } }, o));
     const ti = inp('title', 'input', {}), de = inp('desc', 'textarea', { style: 'font-family:Bric,sans-serif;min-height:150px' }), ta = inp('tags', 'textarea', { style: 'font-family:Bric,sans-serif;min-height:74px' }),
       pr = inp('price', 'input', { type: 'number', inputMode: 'decimal', step: '0.01', min: '0' }), qt = h('input', { type: 'number', inputMode: 'numeric', step: '1', min: '1', value: qty, id: 'et-qty', oninput: ev => { qty = parseInt(ev.target.value) || 1; } });
     const row = (t, el, tall) => h('div', { class: 'cpf' + (tall ? ' tall' : '') }, field(t, el), copyBtn(t.split(',')[0], () => el.value));
-    const on = can() && st.signed;
+    if (need) sizing = true;
     setTimeout(check, 0);
-    return [h('p', { class: 'hint' }, m.name + (m.piece ? ', one of a kind' : m.stock ? `, ${m.stock} in stock` : ', none in stock')), photos(m),
-      h('div', { class: 'ed' }, row('Title', ti), row('Description', de, true), row('Price', pr), m.piece ? null : row('Quantity', qt), row('Tags, up to 13', ta, true), on ? h('div', { class: 'two' }, ...pickers()) : null, on ? secPick(m) : null), no,
+    return [need || why ? h('div', { class: 'amb', id: 'etWhy' }, why || CALC, need ? h('small', {}, 'Type them once below.') : null) : null, need || (on && sizing && calc()) ? sizeCard(kind(m).one, check) : null,
+      h('p', { class: 'hint' }, m.name + (m.piece ? ', one of a kind' : m.stock ? `, ${m.stock} in stock` : ', none in stock')), photos(m),
+      h('div', { class: 'ed' }, row('Title', ti), row('Description', de, true), row('Price', pr), m.piece ? null : row('Quantity', qt), row('Tags, up to 13', ta, true), on ? h('div', { class: 'two' }, ...pickers()) : null, on ? secPick(m) : null), on && !sizing ? sizeLine(m, () => { sizing = true; F.draw(); }) : null, no,
       st.currency && st.currency !== 'CAD' ? h('div', { class: 'amb' }, `Your Etsy shop uses ${st.currency}, so the price goes in as ${st.currency}.`) : null,
       e.maybe ? h('div', { class: 'amb' }, 'The last try had no answer from Etsy. The app looks for that draft first, so you do not get two.') : null,
       on ? h('button', { class: 'big', id: 'etSend', disabled: sending || !ready(), onclick: run }, sending ? msg : 'Make Etsy draft') : null,
-      on ? hint(conf().ship ? 'Nobody sees a draft. You publish it on Etsy yourself.' : 'Pick a shipping profile first.') : null,
+      on ? hint(pickFirst() || 'Nobody sees a draft. You publish it on Etsy yourself.') : null,
       h('div', { class: 'two', style: 'margin-top:12px' }, h('button', { class: on ? 'big alt' : 'big', disabled: !l.length, onclick: () => gallery(m) }, ico('save'), 'Save photos'), h('button', { class: 'big alt', onclick: () => go(SHOP) }, 'Open Etsy')),
       on ? null : hint('Copy each part over by hand: no keys or sign-in. Works for Ko-fi too.'), can() && !on ? h('button', { class: 'big ghost', onclick: () => settings() }, 'Set up drafts in one tap') : null, listed];
   }, done);
 }
 
+const sizeLine = (m, change) => calc() && fullSize(sizeOf(m)) ? h('div', { class: 'cpf', id: 'etSizeLine' }, h('p', { class: 'hint', style: 'margin:0;align-self:center' }, `Each ${kind(m).one}: ${sizeWords(sizeOf(m))}`), chip('Change', change)) : null;
 // the shop section, for all pieces of a mould at once
 function secPick(m) {
   const d = m.piece ? m.mould : m, l = (conf().lists || {}).sections || [], now = section(m);
@@ -160,10 +186,11 @@ function secPick(m) {
 function words(m0) {
   const id = m0.id;
   F.open(m0.name + ' words', () => {
-    const m = byId(id); if (!m) return []; const no = h('p', { class: 'hint', id: 'etWrong' }), say = () => { const t = val(m, 'title').length, tags = tagList(val(m, 'tags')), long = tags.find(x => x.length > 20); no.textContent = t > 128 ? `Title is ${t} letters. Keep it to 128 so the number fits.` : tags.length > 13 ? `${tags.length} tags, Etsy takes 13.` : long ? `Tag too long: ${long}.` : ''; };
+    const m = byId(id); if (!m) return []; const own = (m.etsy || {}).size || {}, any = kindSize(kind(m).one), no = h('p', { class: 'hint', id: 'etWrong' }), say = () => { const t = val(m, 'title').length, tags = tagList(val(m, 'tags')), long = tags.find(x => x.length > 20); no.textContent = t > 128 ? `Title is ${t} letters. Keep it to 128 so the number fits.` : tags.length > 13 ? `${tags.length} tags, Etsy takes 13.` : long ? `Tag too long: ${long}.` : ''; };
     const inp = (k, tag, o) => h(tag, Object.assign({ value: k === 'price' ? (val(m, k) || '') : val(m, k), id: 'et-' + k, oninput: ev => { put(m, k, k === 'price' ? parseFloat(ev.target.value) || 0 : ev.target.value); say(); } }, o)), big = 'font-family:Bric,sans-serif;min-height:';
     setTimeout(say, 0);
-    return [hint(`Every ${m.name} starts with these. Each piece adds its number to the title. You can still change one piece on its own page.`), h('div', { class: 'ed' }, field('Title', inp('title', 'input', {})), field('Description', inp('desc', 'textarea', { style: big + '150px' })), field(`Price of every ${m.name}, here and on Etsy`, inp('price', 'input', { type: 'number', inputMode: 'decimal', step: '0.01', min: '0' })), field('Tags, up to 13', inp('tags', 'textarea', { style: big + '74px' })), can() && state().signed ? secPick(m) : null), no, hint('Drafts already on Etsy do not change.')];
+    return [hint(`Every ${m.name} starts with these. Each piece adds its number to the title. You can still change one piece on its own page.`), h('div', { class: 'ed' }, field('Title', inp('title', 'input', {})), field('Description', inp('desc', 'textarea', { style: big + '150px' })), field(`Price of every ${m.name}, here and on Etsy`, inp('price', 'input', { type: 'number', inputMode: 'decimal', step: '0.01', min: '0' })), field('Tags, up to 13', inp('tags', 'textarea', { style: big + '74px' })), can() && state().signed ? secPick(m) : null), no,
+      can() && state().signed && calc() ? h('details', { class: 'card', id: 'etOwn', open: fullSize(own) }, h('summary', {}, `${m.name} weighs or measures different`), hint(fullSize(any) ? `Fill all four, or leave empty to use ${sizeWords(any)}, like every ${kind(m).one}.` : `Fill all four, or leave empty to use the same as every ${kind(m).one}.`), sizeForm(own, (f, v) => { const e = m.etsy || (m.etsy = {}); (e.size || (e.size = {}))[f] = v; if (!SIZE.some(([k]) => e.size[k])) delete e.size; m.updated = Date.now(); }, 'eto')) : null, hint('Drafts already on Etsy do not change.')];
   }, () => L.renderAll());
 }
 
@@ -187,31 +214,40 @@ function set(name) {
   });
 }
 function bulk(name, get) {                // send many: the pieces that are ready, one draft each
-  const off = new Set(), said = {}, mine = new Set(); let ran = false, now = '';
+  const off = new Set(), said = {}, mine = new Set(), sizing = new Set(); let ran = false, now = '', why = ''; look();
   F.open(name + ' to Etsy', () => {
     const l = get().filter(m => !m.sold), show = l.filter(m => sendable(m) || mine.has(m.id)), go2 = l.filter(m => sendable(m) && !off.has(m.id)), had = l.filter(m => done(m) && !mine.has(m.id)).length, bare = l.filter(m => !P.list(m).length && !old(m)).length, stuck = l.filter(m => P.list(m).length && !sendable(m) && !done(m) && !listedNow(m)), failed = Object.keys(said).length;
-    const run = async list => { if (sending) return; sending = true; ran = true; for (const m of list) { delete said[m.id]; mine.add(m.id); }
+    const run = async list => { if (sending) return; sending = true; ran = true; why = ''; now = 'Starting…'; F.draw(); await look(); for (const m of list) { delete said[m.id]; mine.add(m.id); }
       for (const [i, m] of list.entries()) { now = `${m.name}, ${i + 1} of ${list.length}…`; F.draw();
-        try { await sendOne(m, 0, t => { const b = $('#setSend'); if (b) b.textContent = `${m.name}: ${t}`; }); } catch (e) { said[m.id] = e.message; if (e.hard && list.length > i + 1) { for (const x of list.slice(i + 1)) said[x.id] = 'Not sent yet'; break; } } }
-      sending = false; now = ''; L.renderAll(); F.draw(); };
+        try { await sendOne(m, 0, t => { const b = $('#setSend'); if (b) b.textContent = `${m.name}: ${t}`; }); } catch (e) { said[m.id] = e.message; if (e.all) { for (const x of list.slice(i + 1)) said[x.id] = e.message; break; } if (e.hard && list.length > i + 1) { for (const x of list.slice(i + 1)) said[x.id] = 'Not sent yet'; break; } } }
+      const w = [...new Set(Object.values(said))]; why = w.length === 1 && Object.keys(said).length > 1 ? w[0] : ''; sending = false; now = ''; L.renderAll(); F.draw(); if (failed0()) $('#pp').scrollTo(0, 0); };
+    const failed0 = () => Object.keys(said).length, need = [...new Set(go2.filter(noSize).map(m => kind(m).one))]; need.forEach(k => sizing.add(k)); const able = () => ready() && !go2.some(noSize), check = () => { const b = $('#setSend'); if (b && !sending) b.disabled = !able(); const y = $('#setNeed'); if (y) y.hidden = !go2.some(noSize); };
     const made = show.filter(done).length, secs = [...new Set(go2.map(m => (section(m) || {}).name).filter(Boolean))];
-    return [ran && !sending ? h('div', { class: failed ? 'amb' : 'okb', id: 'setDone' }, failed ? null : ico('check'), h('div', {}, `${made} of ${s_(mine.size, 'draft')} on Etsy`, h('small', {}, 'Nobody sees them until you publish'))) : hint(show.length ? 'One draft for each piece. Untick any you want to leave out.' : 'Nothing to send yet. Add photos to a piece first.'),
-      ...show.map(m => { const d = done(m), f = said[m.id]; return row(m, tick(d || !off.has(m.id), `Send ${m.name}`, () => { off.has(m.id) ? off.delete(m.id) : off.add(m.id); F.draw(); }, d || sending), f && !sending ? chip('Try again', () => run([m])) : null, f && !sending ? [f, 'w'] : d ? null : off.has(m.id) ? ['Left out', ''] : null); }),
+    return [ran && !sending ? h('div', { class: failed ? 'amb' : 'okb', id: 'setDone' }, failed ? null : ico('check'), h('div', {}, made || !failed ? `${made} of ${s_(mine.size, 'draft')} on Etsy` : 'No drafts made yet', h('small', { id: 'setWhy' }, why || (made ? 'Nobody sees them until you publish' : 'See why under each piece')))) : hint(show.length ? 'One draft for each piece. Untick any you want to leave out.' : 'Nothing to send yet. Add photos to a piece first.'),
+      need.length && why !== CALC ? h('div', { class: 'amb', id: 'setNeed' }, CALC) : null, ...(sending || !calc() ? [] : [...sizing].map(k => sizeCard(k, check))),
+      ...show.map(m => { const d = done(m), f = why ? '' : said[m.id], long = f && f.length > 40; const el = row(m, tick(d || !off.has(m.id), `Send ${m.name}`, () => { off.has(m.id) ? off.delete(m.id) : off.add(m.id); F.draw(); }, d || sending), f && !sending ? chip('Try again', () => run([m])) : null, f && !sending ? [long ? 'Not made' : f, 'w'] : said[m.id] && !sending ? ['Not made', 'w'] : d ? null : off.has(m.id) ? ['Left out', ''] : null); if (long && !sending) el.append(h('small', { class: 'w why' }, f)); return el; }),
       ...stuck.map(m => row(m, null, chip('Open', () => page(m)))),
       bare || had ? h('p', { class: 'hint', id: 'setRest' }, [bare ? `${s_(bare, 'piece')} ${bare === 1 ? 'has' : 'have'} no photo yet, so ${bare === 1 ? 'it is' : 'they are'} left out.` : '', had ? `${had} already on Etsy.` : ''].filter(Boolean).join(' ')) : null,
-      h('div', { class: 'ed' }, h('div', { class: 'two' }, ...pickers())), secs.length ? hint(`Goes in your shop section${secs.length > 1 ? 's' : ''} ${secs.join(', ')}.`) : null,
-      go2.length || sending ? h('button', { class: 'big', id: 'setSend', style: 'margin-top:16px', disabled: sending || !ready(), onclick: () => run(go2) }, sending ? now : `Make ${s_(go2.length, 'Etsy draft')}`) : null,
+      h('div', { class: 'ed' }, h('div', { class: 'two' }, ...pickers())), pickFirst() ? hint(pickFirst()) : null, go2.length && !sizing.size ? sizeLine(go2[0], () => { sizing.add(kind(go2[0]).one); F.draw(); $('#etSize').scrollIntoView({ block: 'center' }); }) : null, secs.length ? hint(`Goes in your shop section${secs.length > 1 ? 's' : ''} ${secs.join(', ')}.`) : null,
+      go2.length || sending ? h('button', { class: 'big', id: 'setSend', style: 'margin-top:16px', disabled: sending || !able(), onclick: () => run(go2) }, sending ? now : `Make ${s_(go2.length, 'Etsy draft')}`) : null,
       made || had ? h('button', { class: go2.length ? 'big alt' : 'big', onclick: () => go(DRAFTS) }, 'Open drafts on Etsy') : null, go2.length || made ? cost(go2.length + show.filter(m => done(m) && !listedNow(m)).length || 1) : null, hint('Ones already made are skipped if you send again, so no doubles.')];
   });
 }
 
 // ---------- Etsy settings
-let busy = '';
+let busy = '', lookAt = 0, looking = null;
+function look() {                        // reads his shipping again when it may be old: he may have changed it on Etsy. No answer is fine, Etsy still says no itself
+  const c = conf(), l = (c.lists || {}).ship || [], known = l.length && l.every(x => x.calc !== undefined);
+  if (looking) return looking; if (!can() || !state().signed || (known && Date.now() - lookAt < 6e5)) return Promise.resolve();
+  const was = JSON.stringify(c.lists); return looking = ask('load').then(r => { lookAt = Date.now(); took(r); if (JSON.stringify(c.lists) !== was && !sending && $('#pp') && !/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName)) F.draw(); }).catch(() => {}).then(() => { looking = null; });
+}
+function took(r) {
+  const c = conf(); c.lists = { ship: r.ship, ready: r.ready, sections: r.sections || [] };
+  for (const k of ['ship', 'ready']) if (!(r[k] || []).some(x => String(x.id) === String(c[k]))) c[k] = (r[k] || []).length === 1 ? String(r[k][0].id) : ''; L.save();
+}
 async function loadShop(say) {
   busy = 'Reading your shop…'; F.draw();
-  try { const r = await ask('load'), c = conf(); c.lists = { ship: r.ship, ready: r.ready, sections: r.sections || [] };
-    for (const k of ['ship', 'ready']) if (!(r[k] || []).some(x => String(x.id) === String(c[k]))) c[k] = (r[k] || []).length === 1 ? String(r[k][0].id) : '';
-    L.save(); if (say) UI.toast('Signed in to ' + (r.shop || 'your shop')); if (!r.ship.length) UI.toast('Your shop has no shipping profile yet. Make one on Etsy, then tap Read my shop again.'); }
+  try { const r = await ask('load'); lookAt = Date.now(); took(r); if (say) UI.toast('Signed in to ' + (r.shop || 'your shop')); if (!r.ship.length) UI.toast('Your shop has no shipping profile yet. Make one on Etsy, then tap Read my shop again.'); }
   catch (e) { UI.toast(e.message); }
   busy = ''; L.renderAll(); F.draw();
 }

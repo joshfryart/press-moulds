@@ -129,7 +129,7 @@ class EtsyApi(private val vault: EtsyVault, private val base: String = "https://
 
     private fun load(): JSONObject {
         val id = shop()
-        val ship = rows(get("/shops/$id/shipping-profiles")).filter { !it.optBoolean("is_deleted") }.map { JSONObject().put("id", it.optLong("shipping_profile_id").toString()).put("name", it.optString("title")) }
+        val ship = rows(get("/shops/$id/shipping-profiles")).filter { !it.optBoolean("is_deleted") }.map { JSONObject().put("id", it.optLong("shipping_profile_id").toString()).put("name", it.optString("title")).put("calc", it.optString("profile_type") == "calculated") }
         val ready = rows(get("/shops/$id/readiness-state-definitions")).map { val a = it.optInt("min_processing_days", it.optInt("min_processing_time")); val b = it.optInt("max_processing_days", it.optInt("max_processing_time"))
             JSONObject().put("id", it.optLong("readiness_state_id").toString()).put("name", it.optString("processing_days_display_label").ifBlank { if (a == b) "$a days" else "$a to $b days" } + if (it.optString("readiness_state") == "made_to_order") ", made to order" else "") }
         val sections = try { rows(get("/shops/$id/sections")).map { JSONObject().put("id", it.optLong("shop_section_id").toString()).put("name", it.optString("title")) } } catch (e: EtsyError) { if (e.signIn) throw e; emptyList() }      // nice to have: no answer here must not stop the rest
@@ -154,6 +154,10 @@ class EtsyApi(private val vault: EtsyVault, private val base: String = "https://
             "who_made" to "i_did", "taxonomy_id" to kind(o.optString("kind", "pendant")).toString(), "shipping_profile_id" to num(o.getString("ship")), "is_supply" to "false", "type" to "physical", "should_auto_renew" to "false")
         o.optString("ready").takeIf { it.isNotEmpty() && it != "0" }?.let { f["readiness_state_id"] = num(it) }
         o.optString("section").takeIf { it.isNotEmpty() && it != "0" }?.let { f["shop_section_id"] = num(it) }
+        o.optJSONObject("size")?.let { z ->                                     // grams and centimetres; Etsy refuses a calculated shipping profile without them
+            val n = { k: String -> z.optDouble(k, 0.0).takeIf { it > 0 && it < 100_000 }?.let { java.math.BigDecimal.valueOf(it).stripTrailingZeros().toPlainString() } }; val g = n("g"); val l = n("l"); val w = n("w"); val h = n("h")
+            if (g != null && l != null && w != null && h != null) f.putAll(mapOf("item_weight" to g, "item_weight_unit" to "g", "item_length" to l, "item_width" to w, "item_height" to h, "item_dimensions_unit" to "cm"))
+        }
         list("tags").takeIf { it.isNotEmpty() }?.let { f["tags"] = it.joinToString(",") }; list("materials").takeIf { it.isNotEmpty() }?.let { f["materials"] = it.joinToString(",") }
         val y = java.time.Instant.ofEpochMilli(now()).atZone(java.time.ZoneOffset.UTC).year
         var last: EtsyError? = null

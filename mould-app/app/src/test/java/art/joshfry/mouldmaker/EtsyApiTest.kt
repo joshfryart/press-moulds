@@ -57,11 +57,13 @@ class EtsyApiTest {
         return when (h.method + " " + h.path) {
             "GET /v3/application/users/me" -> 200 to """{"user_id":77,"shop_id":5}"""
             "GET /v3/application/shops/5" -> 200 to """{"shop_id":5,"shop_name":"TestShop","currency_code":"CAD"}"""
-            "GET /v3/application/shops/5/shipping-profiles" -> 200 to """{"count":1,"results":[{"shipping_profile_id":901,"title":"Canada and US"}]}"""
+            "GET /v3/application/shops/5/shipping-profiles" -> 200 to """{"count":2,"results":[{"shipping_profile_id":901,"title":"Canada and US","profile_type":"manual"},{"shipping_profile_id":902,"title":"Canada Post","profile_type":"calculated"}]}"""
             "GET /v3/application/shops/5/readiness-state-definitions" -> 200 to """{"count":2,"results":[{"readiness_state_id":31,"readiness_state":"ready_to_ship","min_processing_days":1,"max_processing_days":3},{"readiness_state_id":32,"readiness_state":"made_to_order","processing_days_display_label":"1 to 2 weeks"}]}"""
             "GET /v3/application/shops/5/sections" -> 200 to """{"count":1,"results":[{"shop_section_id":71,"title":"Dune"}]}"""
             "GET /v3/application/seller-taxonomy/nodes" -> 200 to """{"results":[{"id":1,"name":"Accessories","children":[{"id":2,"name":"Necklaces","children":[]}]},{"id":10,"name":"Jewelry","children":[{"id":11,"name":"Necklaces","children":[{"id":12,"name":"Pendant Necklaces","children":[]}]},{"id":13,"name":"Earrings","children":[]}]}]}"""
-            "POST /v3/application/shops/5/listings" -> 201 to """{"listing_id":4242,"state":"draft"}"""
+            "POST /v3/application/shops/5/listings" -> if (h.form["readiness_state_id"] == null) 400 to """{"error":"A readiness_state_id is required for physical listings."}"""
+                else if (h.form["shipping_profile_id"] == "902" && listOf("item_weight", "item_length", "item_width", "item_height", "item_weight_unit", "item_dimensions_unit").any { h.form[it].isNullOrEmpty() })
+                    400 to """{"error":"Could not set a calculated shipping profile to the listing. The listing is missing 'item_weight', 'item_length', 'item_width', 'item_height', 'item_weight_unit' or 'item_dimensions_unit'."}""" else 201 to """{"listing_id":4242,"state":"draft"}"""
             "POST /v3/application/shops/5/listings/4242/images" -> 201 to """{"listing_image_id":${600 + hits.count { it.path.endsWith("/images") }}}"""
             "GET /v3/application/listings/4242/images" -> 200 to """{"results":[{"listing_image_id":602,"rank":2},{"listing_image_id":601,"rank":1}]}"""
             "GET /v3/application/shops/5/listings" -> 200 to """{"results":[{"listing_id":4242,"title":"Moire","original_creation_timestamp":1798400000}]}"""
@@ -96,6 +98,14 @@ class EtsyApiTest {
         signIn(); val s = api.call("load", JSONObject()).getJSONArray("sections").getJSONObject(0); assertEquals("Dune", s.getString("name")); api.call("create", piece().put("quantity", 1).put("section", s.getString("id"))); assertEquals("71", hits.last().form["shop_section_id"]); assertEquals("1", hits.last().form["quantity"])
         api.call("create", piece().put("section", 0)); assertFalse(hits.last().form.containsKey("shop_section_id"))
         special = { if (it.path.endsWith("/sections")) 404 to "{}" else null }; assertEquals(0, api.call("load", JSONObject()).getJSONArray("sections").length())
+    }
+    @Test fun calculatedShippingNeedsWeightAndSize() {      // the real Etsy's words, Dec 28
+        signIn(); val s = api.call("load", JSONObject()).getJSONArray("ship"); assertFalse(s.getJSONObject(0).getBoolean("calc")); assertTrue(s.getJSONObject(1).getBoolean("calc"))
+        val e = fails { api.call("create", piece().put("ship", "902")) }; assertEquals(400, e.status); assertTrue(e.sure); assertTrue(e.why.contains("calculated shipping profile"))
+        fails { api.call("create", piece().put("ship", "902").put("size", JSONObject().put("g", 20).put("l", 10).put("w", 0).put("h", 1))) }
+        api.call("create", piece().put("ship", "902").put("size", JSONObject().put("g", 20).put("l", 11.5).put("w", 6).put("h", 0.9))); val f = hits.last().form
+        assertEquals(listOf("20", "g", "11.5", "6", "0.9", "cm"), listOf("item_weight", "item_weight_unit", "item_length", "item_width", "item_height", "item_dimensions_unit").map { f[it] })
+        api.call("create", piece().put("size", JSONObject.NULL)); assertFalse(hits.last().form.containsKey("item_weight"))
     }
     @Test fun shopNotOpenYet() { signIn(); special = { if (it.path.endsWith("/users/me")) 200 to """{"user_id":77,"shop_id":null}""" else null }; assertTrue(fails { api.call("load", JSONObject()) }.why.contains("not open yet")) }
     @Test fun makesADraftAndNeverPublishes() {
