@@ -164,7 +164,7 @@ function words(m0) {
     const inp = (k, tag, o) => h(tag, Object.assign({ value: k === 'price' ? (val(m, k) || '') : val(m, k), id: 'et-' + k, oninput: ev => { put(m, k, k === 'price' ? parseFloat(ev.target.value) || 0 : ev.target.value); say(); } }, o)), big = 'font-family:Bric,sans-serif;min-height:';
     setTimeout(say, 0);
     return [hint(`Every ${m.name} starts with these. Each piece adds its number to the title. You can still change one piece on its own page.`), h('div', { class: 'ed' }, field('Title', inp('title', 'input', {})), field('Description', inp('desc', 'textarea', { style: big + '150px' })), field(`Price of every ${m.name}, here and on Etsy`, inp('price', 'input', { type: 'number', inputMode: 'decimal', step: '0.01', min: '0' })), field('Tags, up to 13', inp('tags', 'textarea', { style: big + '74px' })), can() && state().signed ? secPick(m) : null), no, hint('Drafts already on Etsy do not change.')];
-  });
+  }, () => L.renderAll());
 }
 
 // ---------- a collection: tick off, or send the whole set

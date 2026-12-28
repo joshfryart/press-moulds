@@ -187,10 +187,11 @@ await show('#makeBake');
   if (!chips.includes('Sculpey Souffle')) errs.push('new clay not on Design');
   await nav('make'); }
 await mouldPage('stock');
-const fc = p.waitForEvent('filechooser');
-await p.click('#mpMore'); await p.click('#sheet button:text-is("Add photo")');
+await p.click('#mpMore'); await p.click('#sheet button:text-is("Pieces, photos and Etsy")'); await p.locator('#pp .pt').first().click();      // seven in stock: the photo goes on the first of them
+const fc = p.waitForEvent('filechooser'); await p.click('#picMany');
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGM4UWGDFTEMLQkAQfNfAVTFtrMAAAAASUVORK5CYII=', 'base64');
 await (await fc).setFiles({ name: 'pendant.png', mimeType: 'image/png', buffer: png });
+await p.waitForSelector('#pp .g4 img', { timeout: 10000 }).catch(() => {}); for (let i = 0; i < 3 && await p.locator('#ppBack').count(); i++) await p.click('#ppBack');
 await p.waitForSelector('#mouldPage .mphoto img:not(.sk)', { timeout: 10000 }).catch(() => errs.push('photo did not show'));
 await p.screenshot({ path: process.argv[3] + '/9-photo.png' });
 const db2 = await p.evaluate(() => JSON.parse(localStorage.getItem('mould.db')));
