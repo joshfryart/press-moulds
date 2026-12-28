@@ -21,7 +21,7 @@ function tidy() { for (const id of Object.keys(basket)) { const m = byId(id); if
 function tap(m, left, again) {           // pieces with their own photos: ask which one; the rest just count up
   const PC = window.MouldPieces, q = basket[m.id] || 0;
   if (PC && PC.known(m)) { const sel = picks[m.id] || (picks[m.id] = new Set()), plain = m.stock - PC.list(m).filter(v => PC.full(v.piece)).length;
-    let other = q - sel.size; const more = h('div', {}), upd = () => { basket[m.id] = sel.size + other; if (!basket[m.id]) delete basket[m.id]; again(); }, draw = () => more.replaceChildren(...(plain > 0 ? [h('div', { class: 'kv' }, h('span', {}, 'With no photo yet'), L.kit.stepper(() => other, v => { other = Math.min(plain, v); draw(); upd(); }))] : []));
+    let other = q - sel.size; const more = h('div', {}), upd = () => { picks[m.id] = sel; basket[m.id] = sel.size + other; if (!basket[m.id]) delete basket[m.id]; again(); }, draw = () => more.replaceChildren(...(plain > 0 ? [h('div', { class: 'kv' }, h('span', {}, 'With no photo yet'), L.kit.stepper(() => other, v => { other = Math.min(plain, v); draw(); upd(); }))] : []));
     draw(); window.MouldSheet.open('Which ' + m.name, h('h2', {}, m.name), PC.chooser(m, sel, upd), more, h('button', { class: 'big', id: 'whichDone', onclick: () => window.MouldSheet.close() }, 'Done')); return; }
   if (left <= 0) { UI.toast(`No more ${m.name} in stock`); return; } basket[m.id] = q + 1; again();
 }

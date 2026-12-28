@@ -300,7 +300,7 @@ if (!gal || !dl.slice(before3).some(n => /^plate-.*\.stl$/.test(n)) || db4.print
 await show('#shopMarket');
 await p.click('#shopMarket button.big');
 await p.waitForSelector('#market .mtile');
-await p.locator('#market .mtile').first().click(); await p.locator('#market .mtile').first().click();
+await p.locator('#market .mtile').first().click(); await p.locator('#sheet .pt').first().click(); await p.locator('#sheet .kv button').last().click(); await p.click('#whichDone');      // the one with a photo and one without
 await p.screenshot({ path: process.argv[3] + '/15-market.png' });
 await p.click('#market .mbar button.big'); await p.waitForTimeout(400);
 const db5 = await p.evaluate(() => JSON.parse(localStorage.getItem('mould.db')));
