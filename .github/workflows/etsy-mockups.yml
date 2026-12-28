@@ -1,0 +1,22 @@
+name: Etsy pictures (not the app)
+on:
+  push:
+    branches: [etsy-mockups]
+    paths: ['.github/workflows/etsy-mockups.yml', 'mock/etsy/**']
+permissions:
+  contents: write
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: |
+          mkdir -p /tmp/pw mock/shots && cd /tmp/pw && npm init -y > /dev/null && npm i -s playwright@1.49.1
+          cp $GITHUB_WORKSPACE/mock/etsy/shoot.mjs /tmp/pw/ && rm -f $GITHUB_WORKSPACE/mock/shots/*; mkdir -p $GITHUB_WORKSPACE/mock/shots
+          ln -s $GITHUB_WORKSPACE/mould-app /tmp/pw/mould-app
+          node shoot.mjs $GITHUB_WORKSPACE/mould-app/app/src/main/assets/mould/index.html $GITHUB_WORKSPACE/mock/etsy $GITHUB_WORKSPACE/mock/shots
+          cat $GITHUB_WORKSPACE/mock/shots/log.txt
+      - run: |
+          git add mock/shots && git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Etsy pictures" && git push
