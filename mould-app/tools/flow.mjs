@@ -2,7 +2,6 @@
 // then walks print > press > bake > card > sell the way a thumb does, counting taps, and takes screenshots.
 export async function flow(b, url, out, errs) {
   const ctx = await b.newContext({ acceptDownloads: true, viewport: { width: 412, height: 900 }, deviceScaleFactor: 2 });
-  await ctx.addInitScript(() => { for (const k of ['mould.seed', 'mould.seed3', 'mould.seed4']) localStorage.setItem(k, '1'); });
   const p = await ctx.newPage(), dl = []; p.on('download', d => dl.push(d.suggestedFilename())); p.on('pageerror', e => errs.push('flow: ' + e.message)); p.on('console', m => { if (m.type() === 'error') errs.push('flow: ' + m.text()); });
   const up = () => p.waitForFunction(() => document.querySelector('#busy')?.style.display === 'none' && window.MouldUI.ready(), null, { timeout: 120000 });
   const snap = async (n, full) => { await p.waitForTimeout(700); await p.screenshot({ path: `${out}/${n}.png`, fullPage: !!full });
@@ -13,6 +12,7 @@ export async function flow(b, url, out, errs) {
   let taps = 0; const tap = async sel => { taps++; await p.locator(sel).first().click(); await p.waitForTimeout(250); };
   const count = {}, done = (job, want) => { count[job] = taps; if (taps !== want) errs.push(`flow: ${job} took ${taps} taps, not ${want}`); taps = 0; };
   const must = (ok, what) => { if (!ok) errs.push('flow: ' + what); };
+  await p.goto('file:///tmp/mould-blank.html'); await p.evaluate(() => { for (const k of ['mould.seed', 'mould.seed3', 'mould.seed4']) localStorage.setItem(k, '1'); });     // smoke.mjs says why this is no init script
   await p.goto(url); await up();
 
   // ---- the update: every value 0.1.214 saved must still be there, unchanged

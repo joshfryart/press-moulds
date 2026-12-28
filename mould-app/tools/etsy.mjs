@@ -3,9 +3,9 @@
 import fs from 'fs';
 export async function etsy(b, url, out, errs) {
   const ctx = await b.newContext({ acceptDownloads: true, viewport: { width: 412, height: 900 }, deviceScaleFactor: 2 });
-  await ctx.addInitScript(() => {
-    if (localStorage.getItem('test.noapp')) return;
-    const S = window.__shop = JSON.parse(localStorage.getItem('test.shop') || '{"keys":false,"signed":false,"drafts":[],"log":[],"saved":[]}'), keep = () => localStorage.setItem('test.shop', JSON.stringify(S)); let files = [];
+  await ctx.addInitScript(() => {     // keeps its state in sessionStorage: smoke.mjs says why not localStorage
+    if (sessionStorage.getItem('test.noapp')) return;
+    const S = window.__shop = JSON.parse(sessionStorage.getItem('test.shop') || '{"keys":false,"signed":false,"drafts":[],"log":[],"saved":[]}'), keep = () => sessionStorage.setItem('test.shop', JSON.stringify(S)); let files = [];
     S.fault = null; const put = where => { S.saved.push({ where, names: files.map(f => f[0]), bytes: files.map(f => f[1]) }); keep(); return ''; };
     window.MouldApp = { reset() { files = []; }, begin(n) { files.push([n, 0]); }, chunk(b) { files[files.length - 1][1] += atob(b).length; }, end() {}, save: () => put('save'), share: () => put('share'), saveBackup: () => put('backup'), savePhotos: () => put('photos'), saveGallery: () => { put('gallery'); return `Saved ${files.length} photos to your gallery, in Mould Maker`; },
       setBars() {}, isNight: () => true, bakeAlarm: () => '', bakeCancel() {}, ghAsset() {}, openEtsy: u => { S.opened = u; return ''; },
@@ -90,7 +90,7 @@ export async function etsy(b, url, out, errs) {
   await p.click('#shopSale .chip:text-is("Record sale")'); await p.waitForTimeout(300); { const d = await db(), s = d.sales[d.sales.length - 1], t = Object.values(s.fees).filter(x => typeof x === 'number').reduce((a, x) => a + x, 0); must(s.where === 'Etsy' && Math.abs(t - 3.51) < 0.011 && s.buyer === 'us', 'a $25 sale to the US keeps $3.51 in fees: ' + JSON.stringify(s.fees)); must(await p.evaluate(() => { const s = window.MouldLib.db().sales.slice(-1)[0]; return Math.abs(window.MouldMoney.saleFee(s) - 3.51) < 0.011; }), 'profit takes the fees off'); must((await one(A)).stock === 2, 'stock goes down'); }
 
   // ---- narrow phone, light look, and the website (no app behind the page)
-  await p.setViewportSize({ width: 360, height: 760 }); await p.evaluate(() => { localStorage.setItem('mould.look', 'light'); localStorage.setItem('test.noapp', '1'); }); await p.reload(); await up(); await stock(); await tile(set[1]); await p.waitForTimeout(400); await snap('e17-narrow-sheet'); await p.click('#sheet .etsyb'); await snap('e18-narrow-etsy'); must(!await p.locator('#etSend').count() && !await p.locator('#pp button:has-text("Set up drafts")').count(), 'on the website only the copy pack shows');
+  await p.setViewportSize({ width: 360, height: 760 }); await p.evaluate(() => { localStorage.setItem('mould.look', 'light'); sessionStorage.setItem('test.noapp', '1'); }); await p.reload(); await up(); await stock(); await tile(set[1]); await p.waitForTimeout(400); await snap('e17-narrow-sheet'); await p.click('#sheet .etsyb'); await snap('e18-narrow-etsy'); must(!await p.locator('#etSend').count() && !await p.locator('#pp button:has-text("Set up drafts")').count(), 'on the website only the copy pack shows');
   await ctx.close();
 }
 if (process.argv[1] && process.argv[1].endsWith('etsy.mjs')) { const { chromium } = await import('playwright'), errs = [], b = await chromium.launch({ channel: process.env.PW_CHANNEL || undefined, args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] }); fs.mkdirSync(process.argv[3], { recursive: true });
