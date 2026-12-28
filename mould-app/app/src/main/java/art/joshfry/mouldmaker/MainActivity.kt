@@ -58,7 +58,7 @@ class MainActivity : ComponentActivity() {
         val get = Intent(Intent.ACTION_GET_CONTENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = if (image) "image/*" else "*/*"; if (several) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true) }
         val c = Intent.createChooser(get, if (image) "Photo of the pendant" else "Pick a file")
         photo = null
-        if (image) {
+        if (image && (camera || !several)) {        // picking several goes straight to the gallery: the page has its own Camera button
             val dir = File(cacheDir, "camera").apply { mkdirs() }
             dir.listFiles()?.forEach { if (it.lastModified() < System.currentTimeMillis() - 10 * 60 * 1000) it.delete() }
             val f = File(dir, "photo-${System.currentTimeMillis()}.jpg")      // its own name, so a photo still being read is never written over
