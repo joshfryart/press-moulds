@@ -4,7 +4,7 @@
    Also here: MouldFull, the full-screen page with a Back button that Photos and Etsy use. */
 (function () {
 'use strict';
-const L = window.MouldLib, UI = window.MouldUI, SH = window.MouldSheet, PH = L.photos, { h, chip, twoTap, byId } = L.kit;
+const L = window.MouldLib, UI = window.MouldUI, SH = window.MouldSheet, PH = L.photos, { h, chip, twoTap } = L.kit, PC = () => window.MouldPieces, byId = id => L.kit.byId(id) || (PC() && PC().find(id));      // m is a mould or one piece of it (pieces.js)
 const $ = s => document.querySelector(s), MAX = 20, SIDE = 2000, LIMIT = 1e6;
 const ico = id => { const w = document.createElement('span'); w.innerHTML = `<svg class="ic"><use href="#i-${id}"/></svg>`; return w.firstChild; };
 
@@ -66,10 +66,10 @@ async function cover(m) {                 // the small copy follows the first ph
   const l = list(m), id = l[0]; if (id === OLD) return;
   if (!id) { delete m.coverOf; await PH.del(m.id); return; }
   if (m.coverOf === id && PH.get(m.id)) return;
-  await PH.set(m.id, small(await load(new Blob([await bytes(m, id)], { type: 'image/jpeg' })), 720, 0.82)); m.coverOf = id;
+  await PH.set(m.id, small(await load(new Blob([await bytes(m, id)], { type: 'image/jpeg' })), m.piece ? 480 : 720, m.piece ? 0.78 : 0.82)); m.coverOf = id;
 }
 const heard = [];                         // open sheets follow a change
-function changed(m) { m.updated = Date.now(); L.save(); L.renderAll(); for (const f of heard.slice()) if (f(m) === false) heard.splice(heard.indexOf(f), 1); window.MouldFull.draw(); }
+function changed(m) { m.updated = Date.now(); if (m.piece) m.mould.updated = m.updated; L.save(); L.renderAll(); for (const f of heard.slice()) if (f(m) === false) heard.splice(heard.indexOf(f), 1); window.MouldFull.draw(); }
 
 // ---------- adding
 let into = null, sel = null, busy = '';
@@ -102,7 +102,7 @@ async function drop(m, id) {
   if (m.etsy && m.etsy.bad) delete m.etsy.bad[id];
   await cover(m); sel = null; changed(m); UI.toast('Photo removed');
 }
-function wipe(m) { const l = (m.pics || []).filter(x => have.has(x)); PH.del(m.id); if (l.length) run('readwrite', (b, t) => { for (const id of l) { b.delete(id); t.delete(id); have.delete(id); } }).catch(() => {}); }
+function wipe(m) { if (!m.piece && PC()) for (const v of PC().views(m)) wipe(v); const l = (m.pics || []).filter(x => have.has(x)); PH.del(m.id); if (l.length) run('readwrite', (b, t) => { for (const id of l) { b.delete(id); t.delete(id); have.delete(id); } }).catch(() => {}); }
 
 // ---------- hold a photo and drag it to its new place
 function sortable(grid, m) {
@@ -132,7 +132,7 @@ function page(m, at, done) {
     if (now !== OLD) bytes(m, now).then(b => { const u = URL.createObjectURL(new Blob([b], { type: 'image/jpeg' })); pic.onload = pic.onerror = () => URL.revokeObjectURL(u); pic.src = u; }).catch(() => {});
     const grid = h('div', { class: 'g4' }, l.map((x, i) => h('button', { class: (x === now ? 'sel' : '') + (i ? '' : ' cov'), 'data-pic': x, 'aria-label': `Photo ${i + 1}` + (i ? '' : ', cover'), 'aria-pressed': String(x === now), onclick: () => { sel = x; draw(true); } }, img(m, x))), l.length < MAX ? addBtn(() => pick(m)) : null);
     sortable(grid, m);
-    return [hero, grid, h('p', { class: 'hint' }, l.length > 1 ? 'The cover shows on the Stock wall and goes first on Etsy. Hold and drag to change the order.' : 'The cover shows on the Stock wall and goes first on Etsy.'), two,
+    return [hero, grid, h('p', { class: 'hint' }, 'The cover goes first on Etsy.' + (l.length > 1 ? ' Hold and drag to change the order.' : '')), two,
       h('div', { class: 'acts3' }, h('button', { class: 'chip', disabled: now === l[0], onclick: () => first(m, now) }, 'Make cover'), chip('Share', async () => { const s = UI.sendFiles(await toFiles(m, [now]), true); if (s) UI.toast(s); }), twoTap('Remove', () => drop(m, now))),
       now === OLD ? h('p', { class: 'hint' }, 'This photo is from before and is small. Etsy likes 2,000 px, so take it again for a listing.')
         : h('p', { class: 'hint' }, 'Kept at up to 2,000 px, the size Etsy asks for.' + (window.MouldApp && window.MouldApp.savePhotos ? ' A copy goes in Downloads › Mould Maker › Photos.' : ''))];

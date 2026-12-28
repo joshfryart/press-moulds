@@ -294,7 +294,8 @@ function dropNew(m) {      // taken back, but only while nothing was added to it
 function measure(m) {                  // resin and clay of the open design, kept with the mould for the print log and costs
   const x = UI.measure && UI.measure(); if (x) { m.ml = Math.round(x.ml * 100) / 100; m.clay_g = Math.round(x.clay_g * 100) / 100; m.size = x.size.map(v => Math.round(v * 10) / 10); m.clay = x.clay; }
 }
-const thumb = (m, size = 52) => { const u = PH.get(m.id); return u ? h('img', { src: u, alt: '', style: `width:${size}px;height:${size}px;object-fit:cover;border-radius:12px;flex:none` }) : null; };
+const face = m => PH.get(m.id) || (window.MouldPieces ? window.MouldPieces.cover(m) : '');      // its own photo, or the one of its first piece
+const thumb = (m, size = 52) => { const u = face(m); return u ? h('img', { src: u, alt: '', style: `width:${size}px;height:${size}px;object-fit:cover;border-radius:12px;flex:none` }) : null; };
 function mouldItem(m) {
   const badges = h('span', { style: 'display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end' },
     isEarM(m) ? h('span', { class: 'badge' }, 'Earring') : null,
@@ -377,7 +378,7 @@ function shown(m, q) {
   if (fType === 'earring' && !isEarM(m)) return false;
   if (fStock === 'in' && !(m.stock > 0)) return false;
   if (fStock === 'low' && m.stock > lowAt()) return false;
-  if (fStock === 'nophoto' && PH.get(m.id)) return false;
+  if (fStock === 'nophoto' && face(m)) return false;
   return !q || (m.name + ' ' + m.text + ' ' + m.notes + ' ' + m.group + ' ' + (m.colls || []).join(' ')).toLowerCase().includes(q);
 }
 function renderList() {
@@ -482,7 +483,7 @@ function renderMouldPage() {
 function moreSheet(m) {
   const SH = window.MouldSheet, photo = PH.get(m.id), act = (t, fn, cls) => h('button', { class: 'big ' + (cls || 'alt'), style: 'margin:8px 0', onclick: () => { SH.close(); fn(); } }, t);
   SH.open(m.name, h('div', { class: 'shtop' }, h('div', {}, h('h2', {}, m.name))),
-    act(photo ? 'Photos' : 'Add photo', () => photo ? window.MouldPhotos.page(m) : askPhoto(m)), act('List on Etsy', () => window.MouldEtsy.page(m)), act('Edit name, price, notes', () => { showMould(m, 'edit'); const b = $('#mpBody'); if (b) b.scrollIntoView({ block: 'center' }); }), act('Open the design', () => openMould(m)));
+    ...(m.stock > 0 || (m.pieces || []).length ? [act('Pieces, photos and Etsy', () => window.MouldPieces.page(m))] : [act(photo ? 'Photos' : 'Add photo', () => photo ? window.MouldPhotos.page(m) : askPhoto(m)), act('List on Etsy', () => window.MouldEtsy.page(m))]), act('Edit name, price, notes', () => { showMould(m, 'edit'); const b = $('#mpBody'); if (b) b.scrollIntoView({ block: 'center' }); }), act('Open the design', () => openMould(m)));
 }
 function renderGroups() {
   const host = $('#libGroups'); host.replaceChildren(h('h2', {}, 'Groups'));
@@ -564,11 +565,15 @@ function renderSale() {
   sel.value = s.mouldId || '';
   const other = h('input', { placeholder: 'What was sold', value: s.mouldId ? '' : (s.name || '') });
   const price = h('input', { type: 'number', inputMode: 'decimal', step: '0.01', min: '0', value: s.price === '' ? '' : s.price });
+  const picked = new Set(s.pieces || []), which = h('div', {});   // single pieces with photos: which ones went
+  const ask = () => { const m = byId(sel.value); which.replaceChildren(...(m && window.MouldPieces ? [window.MouldPieces.chooser(m, picked, () => { if (picked.size) { qty = picked.size; howMany.replaceWith(howMany = many()); } sums(); }, editSale && editSale.mouldId === m.id ? editSale.id : null)] : [])); };
+  const many = () => stepper(() => qty, v => { qty = v; if (picked.size > qty) { window.MouldPieces.trim(picked, qty); ask(); } sums(); }, 1);
   const fillPrice = () => { const m = byId(sel.value); if (m && m.price && !editSale) price.value = m.price; other.style.display = sel.value ? 'none' : ''; if (sums.on) sums(); };
-  sel.onchange = fillPrice;
+  sel.onchange = () => { picked.clear(); fillPrice(); ask(); };
   const date = h('input', { type: 'date', value: s.date }), note = h('input', { placeholder: 'Note (optional)', value: s.note || '' });
   let qty = s.qty, where = s.where, buyer = s.buyer || 'ca', ad = !!s.ad;
   const wh = h('div', { class: 'chips' }, WHERE.map(w => { const b = chip(w, () => { where = w; wh.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === b)); etsy(); }, w === where ? 'on' : ''); return b; }));
+  let howMany = many();
   // a sale on Etsy: shipping paid and where the buyer is change the fees, shown line by line
   const ship = h('input', { type: 'number', inputMode: 'decimal', step: '0.01', min: '0', value: s.ship || '', placeholder: '0.00', id: 'saleShip' }), box = h('div', { id: 'saleEtsy' }), out = h('div', {});
   const asRec = () => ({ qty, price: parseFloat(price.value) || 0, where, ship: parseFloat(ship.value) || 0, buyer, ad });
@@ -578,7 +583,7 @@ function renderSale() {
     box.replaceChildren(...(where === 'Etsy' ? [field('Shipping they paid', ship), h('div', { class: 'chips', role: 'group', 'aria-label': 'Buyer' }, on('Canada', 'ca'), on('US', 'us'), on('Abroad', 'abroad'), chip('From an Etsy ad', () => { ad = !ad; etsy(); }, ad ? 'on' : ''))] : [])); sums();
   }
   ship.oninput = price.oninput = sums;
-  host.append(h('div', { class: 'ed' }, field('Mould', sel), other, h('div', { class: 'two' }, field('How many', stepper(() => qty, v => { qty = v; sums(); }, 1)), field('Price each', price)),
+  host.append(h('div', { class: 'ed' }, field('Mould', sel), other, h('div', { class: 'two' }, field('How many', howMany), field('Price each', price)), which,
     field('Date', date), field('Where', wh), box, note, out,
     h('div', { class: 'btns' }, chip(editSale ? 'Save sale' : 'Record sale', () => {
       const m = byId(sel.value), name = m ? m.name : other.value.trim();
@@ -589,11 +594,12 @@ function renderSale() {
       if (window.MouldMoney) rec = window.MouldMoney.stamp(rec, m, editSale);
       if (editSale) { const o = byId(editSale.mouldId); if (o) window.MouldStage.give(o, editSale.qty, editSale); DB.sales = DB.sales.map(x => x.id === rec.id ? rec : x); }
       else DB.sales.push(rec);
+      if (m && window.MouldPieces) window.MouldPieces.name(rec, m, [...picked]);
       if (m) window.MouldStage.take(m, qty, rec);
       const was = !!editSale; editSale = null; save(); renderAll();
       UI.toast((was ? 'Changed sale: ' : 'Sold ') + `${qty} × ${name}` + (m ? `. ${m.stock} left.` : ''));
     }, 'on'), editSale ? chip('Cancel', () => { editSale = null; renderSale(); }) : null)));
-  fillPrice(); sums.on = true; etsy();
+  fillPrice(); sums.on = true; etsy(); ask();
 }
 let partsEdit = false;
 function renderParts() {
@@ -613,7 +619,7 @@ function renderLog() {
   if (!DB.sales.length) { host.append(h('p', { class: 'hint' }, 'No sales yet.')); return; }
   for (const s of DB.sales.slice().sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id)).slice(0, 200)) {
     host.append(h('div', { class: 'item' }, h('div', { class: 'head' },
-      h('div', { class: 't' }, h('div', {}, `${s.qty} × ${s.name}`), h('small', {}, `${s.date} · ${s.where}${s.note ? ' · ' + s.note : ''}` +
+      h('div', { class: 't' }, h('div', {}, `${s.qty} × ${s.name}` + (s.nos ? `, No. ${s.nos.join(', ')}` : '')), h('small', {}, `${s.date} · ${s.where}${s.note ? ' · ' + s.note : ''}` +
         (window.MouldMoney && window.MouldMoney.anyCosts() ? ` · ${money(window.MouldMoney.saleProfit(s))} profit` : ''))),
       h('span', { class: 'badge' }, money(s.qty * s.price))),
       h('div', { class: 'btns', style: 'margin-top:6px' },

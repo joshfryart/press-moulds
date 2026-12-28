@@ -406,6 +406,8 @@ body.shopen { overflow: hidden; } body.shopen .toast { z-index: 10; }
 #saleEtsy:empty { display: none; } #saleEtsy .chips { margin-top: 10px; } .calc { font: 650 1.125rem Bric; color: var(--primary); padding-top: 12px; }
 #pp .card { margin: 12px 0; padding: 14px; } #pp .card h3 { margin: 0 0 8px; font: var(--t-title); } .cpf { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; } .cpf .chip { min-height: 48px; } .cpf.tall { align-items: start; } .cpf.tall .chip { margin-top: 24px; }
 .crow { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--outline-soft); } .crow .cv { width: 64px; height: 64px; border-radius: 12px; overflow: hidden; flex: none; background: var(--surface-2); display: grid; place-items: center; color: var(--muted); padding: 0; border: 0; } .crow > .tx { flex: 1; min-width: 0; font: 600 1rem/1.3 Bric; overflow-wrap: anywhere; } .crow small { display: block; font: var(--t-small); color: var(--muted); } .crow small.w { color: var(--accent); } .crow small.y { color: var(--primary); } .crow .chip { flex: none; min-height: 48px; }
+.pgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 8px; margin: 8px 0 16px; } .pt { border: 0; background: none; color: var(--ink); padding: 0; text-align: left; min-width: 0; } .pt .ps { display: grid; place-items: center; position: relative; aspect-ratio: 1; border-radius: 14px; overflow: hidden; background: var(--surface-2); } .pt.none .ps { border: 2px dashed var(--outline); color: var(--primary); } .pt .ps img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .pt b { display: block; font: 600 .9375rem/1.3 Bric; padding: 5px 2px 0; } .pt small { display: block; font: 500 .8125rem/1.3 Bric; color: var(--muted); padding: 0 2px; } .pt small.y { color: var(--primary); } .pt small.w { color: var(--accent); } .pt.on .ps { outline: 3px solid var(--primary); outline-offset: 1px; } .pt .pk { position: absolute; right: 5px; top: 5px; width: 28px; height: 28px; border-radius: 14px; display: grid; place-items: center; background: var(--primary); color: var(--on-primary); } .pt .pk svg { width: 20px; height: 20px; }
+.pchoose:empty { display: none; } .pchoose .pgrid { max-height: 292px; overflow-y: auto; padding: 4px; margin: 4px -4px 8px; } .amb.tap { display: block; width: 100%; border: 0; color: var(--ink); text-align: left; min-height: 52px; } .amb .btns { margin-top: 10px; } .amb .btns .chip { min-height: 48px; }
 .setrow { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; background: none; border: 0; padding: 8px 0; min-height: 52px; text-align: left; color: inherit; font: var(--t-title); } .setrow small { display: block; font: var(--t-small); color: var(--muted); }
 .tk { width: 48px; height: 48px; display: grid; place-items: center; flex: none; background: none; border: 0; padding: 0; } .tk i { width: 28px; height: 28px; border-radius: 8px; border: 2px solid var(--outline); display: grid; place-items: center; } .tk[aria-checked="true"] i { background: var(--primary); color: var(--on-primary); border-color: var(--primary); } .tk svg { width: 20px; height: 20px; } .tk:disabled { opacity: .4; }
 .toast { position: fixed; left: 12px; right: 12px; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 12px); background: var(--inverse); color: var(--on-inverse); border-radius: 8px; padding: 14px 16px;
@@ -8008,7 +8010,7 @@ function sketch(c, m) {
 }
 const eye = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; eye.unobserve(e.target); jobs.push(e.target._job); if (!busy) { busy = true; setTimeout(work, 0); } }), { rootMargin: '160px' });
 function el(m, px = 200, cls = '') {
-  const u = LIB() && LIB().photos.get(m.id);
+  const u = LIB() && (LIB().photos.get(m.id) || (window.MouldPieces && !m.piece ? window.MouldPieces.cover(m) : ''));
   if (u) { const i = new Image(); i.src = u; i.alt = ''; i.className = 'pic ' + cls; return i; }
   const c = document.createElement('canvas'); c.width = c.height = 8; c.className = 'pic ' + cls; c.setAttribute('aria-hidden', 'true');
   const had = done.get(m.state || m); if (had && had.tag === (m.text || '') + '|' + px) put(c, had.cv); else { c._job = { c, m, px }; eye.observe(c); }
@@ -8039,8 +8041,8 @@ const sum = (L, f) => L.reduce((a, x) => a + f(x), 0);
 const counts = () => ({ print: toPrint().length, press: toPress().length, bake: rawN(), card: sum(toCard(), noCard), sell: sum(inStock(), m => m.stock) });
 function addCards(m, n) { m.carded = Math.min(num(m.stock), carded(m) + n); m.cardsMade = num(m.cardsMade) + n; }
 // a sale takes pieces off stock, with their cards; taking it back returns both
-function take(m, q, rec) { const c = Math.min(q, carded(m)); m.stock = Math.max(0, num(m.stock) - q); m.carded = Math.max(0, num(m.carded) - c); if (rec && c) rec.cards = c; }
-function give(m, q, rec) { m.stock = num(m.stock) + q; if (rec && rec.cards) m.carded = num(m.carded) + rec.cards; }
+function take(m, q, rec) { const c = Math.min(q, carded(m)); m.stock = Math.max(0, num(m.stock) - q); m.carded = Math.max(0, num(m.carded) - c); if (rec && c) rec.cards = c; if (window.MouldPieces) window.MouldPieces.take(m, rec); }
+function give(m, q, rec) { m.stock = num(m.stock) + q; if (rec && rec.cards) m.carded = num(m.carded) + rec.cards; if (window.MouldPieces) window.MouldPieces.give(m, rec); }
 const cardsMade = m => Math.max(num(m.cardsMade), carded(m));
 window.MouldStage = { counts, isNew, toPrint, toPress, rawList, rawN, carded, noCard, toCard, inStock, addCards, take, give, cardsMade, plateOf, SPOTS,
   plates: () => plates, addPlate(p) { plates.unshift(p); plates = plates.slice(0, 6); keepPlates(); }, dropPlate(p) { plates = plates.filter(x => x !== p && x.id !== p.id); keepPlates(); } };
@@ -8360,7 +8362,8 @@ function dropNew(m) {      // taken back, but only while nothing was added to it
 function measure(m) {                  // resin and clay of the open design, kept with the mould for the print log and costs
   const x = UI.measure && UI.measure(); if (x) { m.ml = Math.round(x.ml * 100) / 100; m.clay_g = Math.round(x.clay_g * 100) / 100; m.size = x.size.map(v => Math.round(v * 10) / 10); m.clay = x.clay; }
 }
-const thumb = (m, size = 52) => { const u = PH.get(m.id); return u ? h('img', { src: u, alt: '', style: `width:${size}px;height:${size}px;object-fit:cover;border-radius:12px;flex:none` }) : null; };
+const face = m => PH.get(m.id) || (window.MouldPieces ? window.MouldPieces.cover(m) : '');      // its own photo, or the one of its first piece
+const thumb = (m, size = 52) => { const u = face(m); return u ? h('img', { src: u, alt: '', style: `width:${size}px;height:${size}px;object-fit:cover;border-radius:12px;flex:none` }) : null; };
 function mouldItem(m) {
   const badges = h('span', { style: 'display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end' },
     isEarM(m) ? h('span', { class: 'badge' }, 'Earring') : null,
@@ -8443,7 +8446,7 @@ function shown(m, q) {
   if (fType === 'earring' && !isEarM(m)) return false;
   if (fStock === 'in' && !(m.stock > 0)) return false;
   if (fStock === 'low' && m.stock > lowAt()) return false;
-  if (fStock === 'nophoto' && PH.get(m.id)) return false;
+  if (fStock === 'nophoto' && face(m)) return false;
   return !q || (m.name + ' ' + m.text + ' ' + m.notes + ' ' + m.group + ' ' + (m.colls || []).join(' ')).toLowerCase().includes(q);
 }
 function renderList() {
@@ -8548,7 +8551,7 @@ function renderMouldPage() {
 function moreSheet(m) {
   const SH = window.MouldSheet, photo = PH.get(m.id), act = (t, fn, cls) => h('button', { class: 'big ' + (cls || 'alt'), style: 'margin:8px 0', onclick: () => { SH.close(); fn(); } }, t);
   SH.open(m.name, h('div', { class: 'shtop' }, h('div', {}, h('h2', {}, m.name))),
-    act(photo ? 'Photos' : 'Add photo', () => photo ? window.MouldPhotos.page(m) : askPhoto(m)), act('List on Etsy', () => window.MouldEtsy.page(m)), act('Edit name, price, notes', () => { showMould(m, 'edit'); const b = $('#mpBody'); if (b) b.scrollIntoView({ block: 'center' }); }), act('Open the design', () => openMould(m)));
+    ...(m.stock > 0 || (m.pieces || []).length ? [act('Pieces, photos and Etsy', () => window.MouldPieces.page(m))] : [act(photo ? 'Photos' : 'Add photo', () => photo ? window.MouldPhotos.page(m) : askPhoto(m)), act('List on Etsy', () => window.MouldEtsy.page(m))]), act('Edit name, price, notes', () => { showMould(m, 'edit'); const b = $('#mpBody'); if (b) b.scrollIntoView({ block: 'center' }); }), act('Open the design', () => openMould(m)));
 }
 function renderGroups() {
   const host = $('#libGroups'); host.replaceChildren(h('h2', {}, 'Groups'));
@@ -8630,11 +8633,15 @@ function renderSale() {
   sel.value = s.mouldId || '';
   const other = h('input', { placeholder: 'What was sold', value: s.mouldId ? '' : (s.name || '') });
   const price = h('input', { type: 'number', inputMode: 'decimal', step: '0.01', min: '0', value: s.price === '' ? '' : s.price });
+  const picked = new Set(s.pieces || []), which = h('div', {});   // single pieces with photos: which ones went
+  const ask = () => { const m = byId(sel.value); which.replaceChildren(...(m && window.MouldPieces ? [window.MouldPieces.chooser(m, picked, () => { if (picked.size) { qty = picked.size; howMany.replaceWith(howMany = many()); } sums(); }, editSale && editSale.mouldId === m.id ? editSale.id : null)] : [])); };
+  const many = () => stepper(() => qty, v => { qty = v; if (picked.size > qty) { window.MouldPieces.trim(picked, qty); ask(); } sums(); }, 1);
   const fillPrice = () => { const m = byId(sel.value); if (m && m.price && !editSale) price.value = m.price; other.style.display = sel.value ? 'none' : ''; if (sums.on) sums(); };
-  sel.onchange = fillPrice;
+  sel.onchange = () => { picked.clear(); fillPrice(); ask(); };
   const date = h('input', { type: 'date', value: s.date }), note = h('input', { placeholder: 'Note (optional)', value: s.note || '' });
   let qty = s.qty, where = s.where, buyer = s.buyer || 'ca', ad = !!s.ad;
   const wh = h('div', { class: 'chips' }, WHERE.map(w => { const b = chip(w, () => { where = w; wh.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === b)); etsy(); }, w === where ? 'on' : ''); return b; }));
+  let howMany = many();
   // a sale on Etsy: shipping paid and where the buyer is change the fees, shown line by line
   const ship = h('input', { type: 'number', inputMode: 'decimal', step: '0.01', min: '0', value: s.ship || '', placeholder: '0.00', id: 'saleShip' }), box = h('div', { id: 'saleEtsy' }), out = h('div', {});
   const asRec = () => ({ qty, price: parseFloat(price.value) || 0, where, ship: parseFloat(ship.value) || 0, buyer, ad });
@@ -8644,7 +8651,7 @@ function renderSale() {
     box.replaceChildren(...(where === 'Etsy' ? [field('Shipping they paid', ship), h('div', { class: 'chips', role: 'group', 'aria-label': 'Buyer' }, on('Canada', 'ca'), on('US', 'us'), on('Abroad', 'abroad'), chip('From an Etsy ad', () => { ad = !ad; etsy(); }, ad ? 'on' : ''))] : [])); sums();
   }
   ship.oninput = price.oninput = sums;
-  host.append(h('div', { class: 'ed' }, field('Mould', sel), other, h('div', { class: 'two' }, field('How many', stepper(() => qty, v => { qty = v; sums(); }, 1)), field('Price each', price)),
+  host.append(h('div', { class: 'ed' }, field('Mould', sel), other, h('div', { class: 'two' }, field('How many', howMany), field('Price each', price)), which,
     field('Date', date), field('Where', wh), box, note, out,
     h('div', { class: 'btns' }, chip(editSale ? 'Save sale' : 'Record sale', () => {
       const m = byId(sel.value), name = m ? m.name : other.value.trim();
@@ -8655,11 +8662,12 @@ function renderSale() {
       if (window.MouldMoney) rec = window.MouldMoney.stamp(rec, m, editSale);
       if (editSale) { const o = byId(editSale.mouldId); if (o) window.MouldStage.give(o, editSale.qty, editSale); DB.sales = DB.sales.map(x => x.id === rec.id ? rec : x); }
       else DB.sales.push(rec);
+      if (m && window.MouldPieces) window.MouldPieces.name(rec, m, [...picked]);
       if (m) window.MouldStage.take(m, qty, rec);
       const was = !!editSale; editSale = null; save(); renderAll();
       UI.toast((was ? 'Changed sale: ' : 'Sold ') + `${qty} × ${name}` + (m ? `. ${m.stock} left.` : ''));
     }, 'on'), editSale ? chip('Cancel', () => { editSale = null; renderSale(); }) : null)));
-  fillPrice(); sums.on = true; etsy();
+  fillPrice(); sums.on = true; etsy(); ask();
 }
 let partsEdit = false;
 function renderParts() {
@@ -8679,7 +8687,7 @@ function renderLog() {
   if (!DB.sales.length) { host.append(h('p', { class: 'hint' }, 'No sales yet.')); return; }
   for (const s of DB.sales.slice().sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id)).slice(0, 200)) {
     host.append(h('div', { class: 'item' }, h('div', { class: 'head' },
-      h('div', { class: 't' }, h('div', {}, `${s.qty} × ${s.name}`), h('small', {}, `${s.date} · ${s.where}${s.note ? ' · ' + s.note : ''}` +
+      h('div', { class: 't' }, h('div', {}, `${s.qty} × ${s.name}` + (s.nos ? `, No. ${s.nos.join(', ')}` : '')), h('small', {}, `${s.date} · ${s.where}${s.note ? ' · ' + s.note : ''}` +
         (window.MouldMoney && window.MouldMoney.anyCosts() ? ` · ${money(window.MouldMoney.saleProfit(s))} profit` : ''))),
       h('span', { class: 'badge' }, money(s.qty * s.price))),
       h('div', { class: 'btns', style: 'margin-top:6px' },
@@ -8732,7 +8740,7 @@ PH.ready.then(() => { renderAll(); if (!localStorage.getItem('mould.autolast') |
    Also here: MouldFull, the full-screen page with a Back button that Photos and Etsy use. */
 (function () {
 'use strict';
-const L = window.MouldLib, UI = window.MouldUI, SH = window.MouldSheet, PH = L.photos, { h, chip, twoTap, byId } = L.kit;
+const L = window.MouldLib, UI = window.MouldUI, SH = window.MouldSheet, PH = L.photos, { h, chip, twoTap } = L.kit, PC = () => window.MouldPieces, byId = id => L.kit.byId(id) || (PC() && PC().find(id));      // m is a mould or one piece of it (pieces.js)
 const $ = s => document.querySelector(s), MAX = 20, SIDE = 2000, LIMIT = 1e6;
 const ico = id => { const w = document.createElement('span'); w.innerHTML = `<svg class="ic"><use href="#i-${id}"/></svg>`; return w.firstChild; };
 
@@ -8794,10 +8802,10 @@ async function cover(m) {                 // the small copy follows the first ph
   const l = list(m), id = l[0]; if (id === OLD) return;
   if (!id) { delete m.coverOf; await PH.del(m.id); return; }
   if (m.coverOf === id && PH.get(m.id)) return;
-  await PH.set(m.id, small(await load(new Blob([await bytes(m, id)], { type: 'image/jpeg' })), 720, 0.82)); m.coverOf = id;
+  await PH.set(m.id, small(await load(new Blob([await bytes(m, id)], { type: 'image/jpeg' })), m.piece ? 480 : 720, m.piece ? 0.78 : 0.82)); m.coverOf = id;
 }
 const heard = [];                         // open sheets follow a change
-function changed(m) { m.updated = Date.now(); L.save(); L.renderAll(); for (const f of heard.slice()) if (f(m) === false) heard.splice(heard.indexOf(f), 1); window.MouldFull.draw(); }
+function changed(m) { m.updated = Date.now(); if (m.piece) m.mould.updated = m.updated; L.save(); L.renderAll(); for (const f of heard.slice()) if (f(m) === false) heard.splice(heard.indexOf(f), 1); window.MouldFull.draw(); }
 
 // ---------- adding
 let into = null, sel = null, busy = '';
@@ -8830,7 +8838,7 @@ async function drop(m, id) {
   if (m.etsy && m.etsy.bad) delete m.etsy.bad[id];
   await cover(m); sel = null; changed(m); UI.toast('Photo removed');
 }
-function wipe(m) { const l = (m.pics || []).filter(x => have.has(x)); PH.del(m.id); if (l.length) run('readwrite', (b, t) => { for (const id of l) { b.delete(id); t.delete(id); have.delete(id); } }).catch(() => {}); }
+function wipe(m) { if (!m.piece && PC()) for (const v of PC().views(m)) wipe(v); const l = (m.pics || []).filter(x => have.has(x)); PH.del(m.id); if (l.length) run('readwrite', (b, t) => { for (const id of l) { b.delete(id); t.delete(id); have.delete(id); } }).catch(() => {}); }
 
 // ---------- hold a photo and drag it to its new place
 function sortable(grid, m) {
@@ -8860,7 +8868,7 @@ function page(m, at, done) {
     if (now !== OLD) bytes(m, now).then(b => { const u = URL.createObjectURL(new Blob([b], { type: 'image/jpeg' })); pic.onload = pic.onerror = () => URL.revokeObjectURL(u); pic.src = u; }).catch(() => {});
     const grid = h('div', { class: 'g4' }, l.map((x, i) => h('button', { class: (x === now ? 'sel' : '') + (i ? '' : ' cov'), 'data-pic': x, 'aria-label': `Photo ${i + 1}` + (i ? '' : ', cover'), 'aria-pressed': String(x === now), onclick: () => { sel = x; draw(true); } }, img(m, x))), l.length < MAX ? addBtn(() => pick(m)) : null);
     sortable(grid, m);
-    return [hero, grid, h('p', { class: 'hint' }, l.length > 1 ? 'The cover shows on the Stock wall and goes first on Etsy. Hold and drag to change the order.' : 'The cover shows on the Stock wall and goes first on Etsy.'), two,
+    return [hero, grid, h('p', { class: 'hint' }, 'The cover goes first on Etsy.' + (l.length > 1 ? ' Hold and drag to change the order.' : '')), two,
       h('div', { class: 'acts3' }, h('button', { class: 'chip', disabled: now === l[0], onclick: () => first(m, now) }, 'Make cover'), chip('Share', async () => { const s = UI.sendFiles(await toFiles(m, [now]), true); if (s) UI.toast(s); }), twoTap('Remove', () => drop(m, now))),
       now === OLD ? h('p', { class: 'hint' }, 'This photo is from before and is small. Etsy likes 2,000 px, so take it again for a listing.')
         : h('p', { class: 'hint' }, 'Kept at up to 2,000 px, the size Etsy asks for.' + (window.MouldApp && window.MouldApp.savePhotos ? ' A copy goes in Downloads › Mould Maker › Photos.' : ''))];
@@ -8874,6 +8882,129 @@ function strip(m, done) {
 }
 window.MouldPhotos = { ready, list, img, bytes, own, add, pick, page, strip, wipe, toFiles, addBtn, slug, OLD, MAX, follow: f => heard.push(f), ico };
 ready.then(() => document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', L.renderAll) : L.renderAll());
+})();
+
+</script>
+<script>
+/* Single pieces: every handmade piece is its own thing, so each one in stock can have its own number, photos, price, Etsy listing and sale.
+   m.pieces = [{ id, n, pics, coverOf, etsy, price: only if it differs, sold: { sale, date, where } }]. m.stock stays the count that everything else uses.
+   Pieces with nothing on them yet ("blank") come and go with that count. One with photos or a listing never goes by itself: if the count drops
+   below them, the app asks which ones are gone.
+   view(m, p) is a piece dressed as a mould: photos, words and the draft are its own, everything else comes from its mould. So Photos and Etsy work on both. */
+(function () {
+'use strict';
+const L = window.MouldLib, UI = window.MouldUI, F = window.MouldFull, P = window.MouldPhotos, PH = L.photos, ico = P.ico, { h, chip, twoTap, field, today, money } = L.kit;
+const $ = s => document.querySelector(s), E = () => window.MouldEtsy, J = () => window.MouldJobs || {}, MOST = 120, OWN = ['id', 'pics', 'coverOf', 'etsy', 'price', 'updated', 'sold', 'n'];
+const s_ = (n, one, many) => `${n} ${n === 1 ? one : many || one + 's'}`, all = m => Array.isArray(m.pieces) ? m.pieces : [];
+
+const seen = new WeakMap();
+function view(m, p) {
+  let v = seen.get(p); if (v && v.mould === m) return v;
+  v = new Proxy(m, {
+    get: (t, k) => k === 'mould' ? m : k === 'piece' ? p : k === 'pieces' ? undefined : k === 'name' ? `${m.name} No. ${p.n}` : k === 'stock' ? (p.sold ? 0 : 1) : k === 'price' ? (p.price != null ? p.price : m.price) : OWN.includes(k) ? p[k] : m[k],
+    set: (t, k, x) => { p[k] = x; return true; }, deleteProperty: (t, k) => { delete p[k]; return true; }, has: (t, k) => k in p || k in m,
+  });
+  seen.set(p, v); return v;
+}
+const full = p => !!((p.pics && p.pics.length) || PH.get(p.id) || p.price != null || (p.etsy && (p.etsy.id || p.etsy.listed || p.etsy.maybe)));
+const here = m => all(m).filter(p => !p.sold), over = m => Math.max(0, here(m).filter(full).length - (m.stock || 0));      // how many are gone without the app knowing which
+function sync(m) {                        // blanks follow the count
+  const want = Math.min(MOST, m.stock || 0); let l = here(m), n = l.length, ch = false;
+  if (n > want) for (const p of l.slice().reverse()) if (n > want && !full(p)) { m.pieces.splice(m.pieces.indexOf(p), 1); n--; ch = true; }
+  if (n < want) { if (!Array.isArray(m.pieces)) m.pieces = []; let k = m.pieces.reduce((a, p) => Math.max(a, p.n), 0); while (n++ < want) m.pieces.push({ id: L.kit.uid(), n: ++k }); ch = true; }
+  if (ch) L.save();
+}
+const list = m => { sync(m); return here(m).map(p => view(m, p)); }, gone = m => all(m).filter(p => p.sold).map(p => view(m, p));
+const find = id => { for (const m of L.db().moulds) for (const p of all(m)) if (p.id === id) return view(m, p); return null; };
+const each = () => L.db().moulds.flatMap(m => all(m).map(p => view(m, p)));
+const known = m => here(m).some(full);    // worth asking which one it was
+function cover(m) { const l = all(m); for (const p of l) if (!p.sold && PH.get(p.id)) return PH.get(p.id); for (const p of l) if (PH.get(p.id)) return PH.get(p.id); return ''; }
+const stillUp = v => !!(v.sold && v.sold.where !== 'Etsy' && v.etsy && (v.etsy.id || v.etsy.listed) && !v.etsy.gone && !v.etsy.down);
+
+// ---------- a sale names its pieces: rec.pieces are their ids, rec.nos the numbers to read
+function name(rec, m, ids) { const l = here(m).filter(p => ids.includes(p.id)); delete rec.pieces; delete rec.nos; if (l.length) { rec.pieces = l.map(p => p.id); rec.nos = l.map(p => p.n); } return rec; }
+function take(m, rec) { if (!rec || !rec.pieces) return; let up = 0; for (const p of here(m)) if (rec.pieces.includes(p.id)) { p.sold = { sale: rec.id, date: rec.date, where: rec.where }; if (stillUp(view(m, p))) up++; } if (up) setTimeout(() => UI.toast(up === 1 ? 'That piece is still on Etsy. Take it down so it does not sell twice.' : `${up} of those are still on Etsy. Take them down so they do not sell twice.`), 2600); }
+function give(m, rec) { if (rec) for (const p of all(m)) if (p.sold && p.sold.sale === rec.id) delete p.sold; }
+
+// ---------- pictures with a number on them
+const status = v => { if (v.sold) return ['Sold', '']; const e = v.etsy || {}; if (!P.list(v).length) return ['No photo', '']; const [t, c] = E().status(v); return e.listed && c === 'y' ? ['Listed', 'y'] : e.id && c === 'y' ? ['Draft', 'y'] : c === 'w' ? [/price/.test(t) ? 'No price' : 'Look', 'w'] : ['Ready', '']; };
+function tile(v, fn, on) {
+  const l = P.list(v), [t, c] = status(v), o = { class: 'pt' + (l.length ? '' : ' none') + (on ? ' on' : ''), 'data-piece': v.id, 'aria-label': `${v.name}, ${t}`, onclick: () => fn(v) }; if (on !== undefined) o['aria-pressed'] = String(!!on);
+  return h('button', o, h('span', { class: 'ps' }, l.length ? P.img(v, l[0]) : ico(on === undefined ? 'plus' : 'photo'), on ? h('span', { class: 'pk' }, ico('check')) : null), h('b', {}, 'No. ' + v.n), h('small', { class: c }, t));
+}
+const grid = (l, fn, on) => h('div', { class: 'pgrid' }, l.map(v => tile(v, fn, on ? on(v) : undefined)));
+
+// which ones? used by every way to sell. sel is a Set of ids; also counts pieces that sale already has
+function chooser(m, sel, change, sale) {
+  const l = () => { sync(m); return all(m).filter(p => !p.sold || (sale && p.sold.sale === sale)).filter(p => full(p) || sel.has(p.id)).map(p => view(m, p)); };
+  const box = h('div', { class: 'pchoose' }), draw = () => { const x = l(); box.replaceChildren(...(x.length ? [h('div', { class: 'lbl' }, 'Which one?'), grid(x, v => { sel.has(v.id) ? sel.delete(v.id) : sel.add(v.id); draw(); change(); }, v => sel.has(v.id))] : [])); };
+  box.redraw = draw; draw(); return box;
+}
+const trim = (sel, q) => { while (sel.size > q) sel.delete([...sel].pop()); };
+
+// ---------- one piece
+function one(v0, done) {
+  const id = v0.id;
+  F.open(v0.name, () => {
+    const v = find(id); if (!v) return [h('p', { class: 'hint' }, 'This piece is gone.')]; const m = v.mould, l = P.list(v), e = v.etsy || {};
+    const pics = h('div', { class: 'g4' }, l.map((x, i) => h('button', { class: i ? '' : 'cov', 'aria-label': `Photo ${i + 1}`, onclick: () => P.page(v, x) }, P.img(v, x))), l.length < P.MAX && !v.sold ? P.addBtn(() => l.length ? P.pick(v) : P.page(v)) : null);
+    if (v.sold) return [stillUp(v) ? upBar(v) : null, h('div', { class: 'okb' }, ico('check'), h('div', {}, v.sold.where ? `Sold, ${v.sold.where}` : 'Gone', h('small', {}, v.sold.date))), l.length ? pics : null,
+      v.sold.sale ? h('p', { class: 'hint' }, 'To take the sale back, delete it under Sell, Sales.') : h('button', { class: 'big alt', onclick: () => { delete v.piece.sold; m.stock++; m.updated = Date.now(); L.save(); L.renderAll(); F.draw(); } }, 'Put it back in stock'),
+      h('div', { class: 'btns' }, twoTap('Delete this piece and its photos', () => { drop(v); F.back(); }))];
+    const pr = h('input', { type: 'number', inputMode: 'decimal', step: '0.01', min: '0', id: 'pcPrice', value: v.piece.price != null ? v.piece.price : '', placeholder: m.price ? `${m.price} like the rest` : '0.00', oninput: ev => { const x = parseFloat(ev.target.value); if (x > 0) v.price = x; else delete v.piece.price; L.save(); } });
+    return [pics, l.length ? null : h('p', { class: 'hint' }, `Add photos of this exact piece. They stay with No. ${v.n}.`), h('div', { class: 'ed' }, field('Price of this one', pr)),
+      h('button', { class: 'big', id: 'pcEtsy', onclick: () => E().page(v) }, ico('tag'), E().label(v)), h('button', { class: 'big alt', id: 'pcSell', onclick: () => { F.clear(); J().sell(m, [id]); } }, ico('shop'), 'Sold this one'),
+      h('div', { class: 'btns' }, twoTap('Remove, it broke or I kept it', () => { drop(v); m.stock = Math.max(0, m.stock - 1); m.updated = Date.now(); L.save(); L.renderAll(); F.back(); }))];
+  }, done);
+}
+function drop(v) { const m = v.mould; if (v.etsy && v.etsy.id && !v.sold) UI.toast('Its Etsy draft is still there. Delete that on Etsy.'); P.wipe(v); m.pieces = all(m).filter(p => p !== v.piece); L.save(); }
+function upBar(v) {
+  return h('div', { class: 'amb up', 'data-up': v.id }, h('div', {}, `${v.name} sold, but it is still on Etsy`, h('small', {}, 'Take it down there so it does not sell twice.')),
+    h('div', { class: 'btns' }, v.etsy.id ? chip('Open on Etsy', () => E().open(v)) : null, chip('It is down now', () => { v.etsy.down = true; L.save(); L.renderAll(); F.draw(); }, 'on')));
+}
+
+// ---------- all the pieces of one mould
+function adopt(m) {                       // photos or a draft from before pieces were single: they go on the first piece with nothing on it
+  const e = m.etsy || {}, had = P.list(m).length, t = list(m).find(v => !full(v.piece)); if (!t || !(had || e.id || e.listed)) return null;
+  const go = async () => {
+    try {
+      if (had) { await P.own(m); const c = PH.get(m.id); t.piece.pics = m.pics; t.piece.coverOf = m.coverOf; if (c) await PH.set(t.id, c); delete m.pics; delete m.coverOf; await PH.del(m.id); }
+      if (e.id || e.listed || e.maybe) { const x = t.piece.etsy = {}; for (const k of ['id', 'sent', 'bad', 'maybe', 'mayPic', 'listed', 'gone']) if (e[k] !== undefined) { x[k] = e[k]; delete e[k]; } if (x.id) UI.toast('Set that listing’s quantity to 1 on Etsy.'); }
+    } catch (er) { UI.toast('Could not move them: ' + er.message); }
+    m.updated = Date.now(); L.save(); L.renderAll(); F.draw();
+  };
+  return h('div', { class: 'amb' }, had ? `${s_(had, 'photo')} from before ${had === 1 ? 'is' : 'are'} not on a piece yet` : 'The Etsy listing from before is not on a piece yet', h('div', { class: 'btns' }, chip(`Put ${had === 1 || !had ? 'it' : 'them'} on No. ${t.n}`, go, 'on')));
+}
+let showGone = false;
+function page(m0, done) {
+  const id = m0.id;
+  F.open(m0.name + ' pieces', () => {
+    const m = L.kit.byId(id); if (!m) return []; const l = list(m), sold = gone(m), miss = over(m), pics = l.filter(v => P.list(v).length), up = sold.filter(stillUp), n = k => l.filter(v => v.etsy && v.etsy[k]).length, can = l.filter(v => E().sendable(v));
+    const line = [s_(l.length, 'piece'), `${pics.length} with photos`, n('listed') ? `${n('listed')} listed` : '', sold.length ? `${sold.length} sold` : ''].filter(Boolean).join(', ');
+    if (miss) return [h('div', { class: 'amb', id: 'pcMiss' }, `${s_(miss, 'piece')} sold or gone. Which ${miss === 1 ? 'one' : 'ones'}?`, h('small', {}, `Stock says ${m.stock || 0}, but ${l.length} have photos or a listing.`)), grid(l, v => { v.piece.sold = { sale: null, date: today(), where: '' }; m.updated = Date.now(); L.save(); L.renderAll(); F.draw(); }, () => false),
+      h('button', { class: 'big alt', onclick: () => { m.stock = l.length; m.updated = Date.now(); L.save(); L.renderAll(); F.draw(); } }, `None, I still have all ${l.length}`)];
+    return [h('p', { class: 'hint', id: 'pcLine' }, line), ...up.map(upBar), adopt(m), l.length ? grid(l, v => P.list(v).length ? one(v) : P.page(v, null, null)) : h('p', { class: 'hint' }, 'None in stock. Press some on the Bench, or set the count in Stock.'),
+      m.stock > MOST ? h('p', { class: 'hint' }, `The first ${MOST} show here.`) : null,
+      E().canSend() ? h('button', { class: 'big', id: 'pcSend', disabled: !can.length, onclick: () => E().bulk(m.name, () => list(m)) }, can.length ? `Make ${s_(can.length, 'Etsy draft')}` : 'No drafts to make yet') : null,
+      h('button', { class: 'big alt', id: 'pcWords', onclick: () => E().words(m) }, 'Words and price for all of them'),
+      E().canSet() ? h('button', { class: 'big ghost', onclick: () => E().settings() }, 'Set up drafts in one tap') : null,
+      sold.length ? h('button', { class: 'quiet row', id: 'pcGone', onclick: () => { showGone = !showGone; F.draw(); } }, showGone ? 'Hide sold' : `Show ${sold.length} sold`) : null, sold.length && showGone ? grid(sold, v => one(v)) : null];
+  }, done);
+}
+// the row on a mould's sheet in Stock
+function strip(m, done) {
+  const l = list(m), pics = l.filter(v => P.list(v).length).length, show = l.slice().sort((a, b) => (P.list(b).length ? 1 : 0) - (P.list(a).length ? 1 : 0) || a.n - b.n).slice(0, 4), miss = over(m);
+  return [h('div', { class: 'khead pich' }, h('h2', {}, 'Pieces', h('small', {}, miss ? 'say which ones sold' : pics ? `${pics} of ${l.length} with photos` : 'no photos yet')), h('button', { class: 'chip', id: 'pcOpen', onclick: () => page(m, done) }, l.length > 4 ? `All ${l.length}` : 'Open')),
+    grid(show, v => miss ? page(m, done) : P.list(v).length ? one(v, done) : P.page(v, null, done))];
+}
+// on top of the Stock wall: what needs him
+function alerts() {
+  const out = [];
+  for (const m of L.db().moulds) { const k = over(m); if (k) out.push(h('button', { class: 'amb tap', onclick: () => page(m) }, `${m.name}: ${s_(k, 'piece')} sold or gone. Tap to say which.`)); }
+  for (const v of each()) if (stillUp(v)) out.push(upBar(v));
+  return out;
+}
+window.MouldPieces = { list, gone, find, each, known, over, cover, name, take, give, chooser, trim, page, one, strip, alerts, tile, grid, all, full, views: m => all(m).map(p => view(m, p)) };
 })();
 
 </script>
@@ -10395,7 +10526,7 @@ const put = (m, k, v) => { m[k] = Math.max(0, v); m.updated = Date.now(); L.save
 // ---------- one mould: both counts, the next jobs, and on to the next one without closing
 function sheet(m, ids) {
   const card = SH.open(m.name);
-  let now = m.id; window.MouldPhotos.follow(x => { if (!card.isConnected) return false; if (x.id === now) fill(x); });
+  let now = m.id, grow = 0; window.MouldPhotos.follow(x => { if (!card.isConnected) return false; if ((x.mould || x).id === now) fill(byId(now)); });
   const again = id => () => { const x = byId(id); if (x) sheet(x, ids); };      // back from Photos or Etsy to this piece
   const fill = m => {
     now = m.id;
@@ -10406,11 +10537,11 @@ function sheet(m, ids) {
     card.setAttribute('aria-label', m.name);
     card.replaceChildren(...[card.firstChild, h('div', { class: 'shtop' }, h('span', { class: 'shot s96' }, PIC(m, 240)), h('div', {}, h('h2', {}, m.name),
         h('small', {}, m.group + (good + bad ? ` · made ${good}` + (bad ? `, ${bad} reject${bad === 1 ? '' : 's'}` : '') : '') + ` · sold ${sold}`))),
-      ...window.MouldPhotos.strip(m, again(m.id)),
-      h('div', { class: 'kv' }, h('span', {}, 'Pieces in stock'), stepper(() => m.stock, v => put(m, 'stock', v))),
+      ...(m.stock > 0 || (m.pieces || []).length ? window.MouldPieces.strip(m, again(m.id)) : window.MouldPhotos.strip(m, again(m.id))),
+      h('div', { class: 'kv' }, h('span', {}, 'Pieces in stock'), stepper(() => m.stock, v => { put(m, 'stock', v); clearTimeout(grow); grow = setTimeout(() => { if (card.isConnected && now === m.id) fill(m); }, 700); })),
       h('div', { class: 'kv' }, h('span', {}, 'Printed moulds'), stepper(() => m.inserts, v => put(m, 'inserts', v))),
       h('div', { class: 'acts' }, act('Print', 'printer', () => window.MouldPlate.add(m.id)), act('Press', 'press', () => J().press(m)), act('Card', 'card', () => J().card(m)), act('Sell', 'shop', () => J().sell(m))),
-      h('button', { class: 'big alt etsyb', onclick: () => window.MouldEtsy.page(m, again(m.id)) }, ico('tag'), window.MouldEtsy.label(m)),
+      m.stock > 0 || (m.pieces || []).length ? h('button', { class: 'big alt etsyb', onclick: () => window.MouldPieces.page(m, again(m.id)) }, ico('tag'), 'Photos and Etsy, piece by piece') : null,
       ids.length > 1 ? h('div', { class: 'kpn' }, chip('Previous', () => go(-1)), h('span', {}, `${i + 1} of ${ids.length}`), chip('Next', () => go(1))) : null].filter(Boolean));
   };
   fill(m);
@@ -10462,7 +10593,7 @@ function render() {
   let first = true;
   const head = (t, sub) => { const b = first ? h('button', { class: 'chip', id: 'countGo', onclick: start }, 'Count') : null; first = false; return h('div', { class: 'khead' }, h('h2', {}, t, sub ? h('small', {}, sub) : null), b); };
   const part = (k, list, t, sub, none) => show === k || (show === 'all' && list.length) ? [head(t, sub), list.length ? wall(list, show === k ? ids(list) : inStock) : h('p', { class: 'hint' }, none)] : [];
-  const kids = [h('div', { class: 'kcount', role: 'group', 'aria-label': 'Show' }, box('all', pieces, 'Pieces'), box('low', p.low.length, 'Low'), box('ok', p.ok.length, 'Plenty'), box('out', p.out.length, 'Out')),
+  const kids = [...window.MouldPieces.alerts(), h('div', { class: 'kcount', role: 'group', 'aria-label': 'Show' }, box('all', pieces, 'Pieces'), box('low', p.low.length, 'Low'), box('ok', p.ok.length, 'Plenty'), box('out', p.out.length, 'Out')),
     ...part('low', p.low, 'Low', low > 1 ? `${low} or fewer left` : low ? '1 left' : '', 'Nothing is running low.'), ...part('ok', p.ok, 'Plenty', '', `Nothing has more than ${low} yet.`)];
   if (show === 'out') kids.push(...part('out', p.out, 'Out of stock', '', 'Nothing is out of stock.'));
   if (show === 'all') {
@@ -10904,6 +11035,7 @@ const { h, chip, byId, today, uid, money, WHERE } = L.kit;
 const $ = s => document.querySelector(s);
 const hint = t => h('p', { class: 'hint' }, t);
 let basket = {};                       // mould id -> count
+let picks = {};                        // mould id -> Set of the single pieces picked
 let lastBatch = null;                  // { ids: [sale ids] }
 let open = false;
 
@@ -10913,9 +11045,17 @@ function todayTotals(DB) {
   return { n: ss.reduce((a, s) => a + s.qty, 0), sum: ss.reduce((a, s) => a + s.qty * s.price, 0) };
 }
 
-function tidy() { for (const id of Object.keys(basket)) { const m = byId(id); if (!m || basket[id] <= 0) delete basket[id]; else basket[id] = Math.min(basket[id], m.stock); if (!basket[id]) delete basket[id]; } }
+function tidy() { for (const id of Object.keys(basket)) { const m = byId(id); if (!m || basket[id] <= 0) delete basket[id]; else basket[id] = Math.min(basket[id], m.stock); if (!basket[id]) delete basket[id]; } for (const id of Object.keys(picks)) if (!basket[id]) delete picks[id]; else window.MouldPieces.trim(picks[id], basket[id]); }
+function tap(m, left, again) {           // pieces with their own photos: ask which one; the rest just count up
+  const PC = window.MouldPieces, q = basket[m.id] || 0;
+  if (PC && PC.known(m)) { const sel = picks[m.id] || (picks[m.id] = new Set()), plain = m.stock - PC.list(m).filter(v => PC.full(v.piece)).length;
+    let other = q - sel.size; const more = h('div', {}), upd = () => { basket[m.id] = sel.size + other; if (!basket[m.id]) delete basket[m.id]; again(); }, draw = () => more.replaceChildren(...(plain > 0 ? [h('div', { class: 'kv' }, h('span', {}, 'With no photo yet'), L.kit.stepper(() => other, v => { other = Math.min(plain, v); draw(); upd(); }))] : []));
+    draw(); window.MouldSheet.open('Which ' + m.name, h('h2', {}, m.name), PC.chooser(m, sel, upd), more, h('button', { class: 'big', id: 'whichDone', onclick: () => window.MouldSheet.close() }, 'Done')); return; }
+  if (left <= 0) { UI.toast(`No more ${m.name} in stock`); return; } basket[m.id] = q + 1; again();
+}
 const inBasket = () => Object.values(basket).reduce((a, v) => a + v, 0);
-const basketSum = () => Object.entries(basket).reduce((a, [id, q]) => a + q * ((byId(id) || {}).price || 0), 0);
+const basketSum = () => Object.entries(basket).reduce((a, [id]) => a + total(id), 0);
+function total(id) { const m = byId(id) || {}, s = picks[id], q = basket[id] || 0; let t = 0, n = 0; if (s) for (const x of s) { const v = window.MouldPieces.find(x); if (v) { t += v.price || 0; n++; } } return t + (q - n) * (m.price || 0); }
 function renderCard() {
   const DB = L.db(), host = $('#shopMarket'); if (!host) return;
   tidy(); const t = todayTotals(DB), list = window.MouldStage.inStock(), n = inBasket();
@@ -10925,16 +11065,16 @@ function renderCard() {
   else {
     host.append(h('div', { class: 'chips', style: 'margin:4px 0' }, WHERE.map(w => chip(w, () => { where = w; localStorage.setItem(WKEY, w); renderCard(); }, w === where ? 'on' : ''))),
       h('div', { class: 'sgrid' }, list.map(m => { const q = basket[m.id] || 0, left = m.stock - q;
-        return h('button', { class: 'stile' + (q ? ' on' : ''), 'aria-label': `${m.name}, ${left} left` + (q ? `, ${q} picked` : ''), onclick: () => { if (left <= 0) { UI.toast(`No more ${m.name} in stock`); return; } basket[m.id] = q + 1; renderCard(); } },
+        return h('button', { class: 'stile' + (q ? ' on' : ''), 'aria-label': `${m.name}, ${left} left` + (q ? `, ${q} picked` : ''), onclick: () => tap(m, left, renderCard) },
           h('span', { class: 'shot' }, window.MouldPic.el(m)), q ? h('span', { class: 'cnt' }, String(q)) : null, h('b', {}, m.name), h('small', {}, (m.price ? money(m.price) : 'no price') + `, ${left} left`)); })));
-    if (n) host.append(h('div', { class: 'till' }, ...lines(renderCard), h('div', { class: 'split' }, h('button', { class: 'big', onclick: sold }, `Sold ${n} for ${money(basketSum())}`), chip('Clear', () => { basket = {}; renderCard(); }))));
+    if (n) host.append(h('div', { class: 'till' }, ...lines(renderCard), h('div', { class: 'split' }, h('button', { class: 'big', onclick: sold }, `Sold ${n} for ${money(basketSum())}`), chip('Clear', () => { basket = {}; picks = {}; renderCard(); }))));
     else if (lastBatch) host.append(h('div', { class: 'till' }, chip('Undo last sale', undo)));
   }
   host.append(h('button', { class: 'big alt', onclick: () => { open = true; renderScreen(); } }, 'Open market screen'));
   if (open) renderScreen();
 }
 const lines = again => Object.entries(basket).map(([id, q]) => { const m = byId(id); return h('div', { class: 'bline' },
-  h('span', {}, `${q} × ${m.name}`), h('span', {}, money(q * (m.price || 0))),
+  h('span', {}, `${q} × ${m.name}` + (picks[id] && picks[id].size ? `, No. ${[...picks[id]].map(x => window.MouldPieces.find(x).n).join(', ')}` : '')), h('span', {}, money(total(id))),
   h('button', { class: 'chip', 'aria-label': 'Take one out', onclick: () => { basket[id] = q - 1; again(); } }, '−')); });
 
 function renderScreen() {
@@ -10948,10 +11088,7 @@ function renderScreen() {
   const n = inBasket(), sum = basketSum();
   const tiles = list.map(m => {
     const q = basket[m.id] || 0, left = m.stock - q;
-    return h('button', { class: 'mtile' + (q ? ' on' : ''), disabled: left <= 0 && !q, onclick: () => {
-      if (left <= 0) { UI.toast(`No more ${m.name} in stock`); return; }
-      basket[m.id] = q + 1; renderScreen();
-    } },
+    return h('button', { class: 'mtile' + (q ? ' on' : ''), disabled: left <= 0 && !q, onclick: () => tap(m, left, renderScreen) },
       h('span', { class: 'shot' }, window.MouldPic.el(m)),
       q ? h('span', { class: 'cnt' }, String(q)) : null,
       h('b', {}, m.name), h('small', {}, (m.price ? money(m.price) : 'no price') + ` · ${left} left`));
@@ -10963,7 +11100,7 @@ function renderScreen() {
     h('div', { class: 'mbar' },
       n ? h('div', {}, lines(renderScreen)) : hint(lastBatch ? 'Sale recorded. Tap Undo if that was a mistake.' : 'Tap a pendant to add it.'),
       h('div', { class: 'two' },
-        n ? chip('Clear', () => { basket = {}; renderScreen(); }) : lastBatch ? chip('Undo last sale', undo) : h('span'),
+        n ? chip('Clear', () => { basket = {}; picks = {}; renderScreen(); }) : lastBatch ? chip('Undo last sale', undo) : h('span'),
         h('button', { class: 'big', disabled: !n, onclick: sold }, n ? `Sold ${n} · ${money(sum)}` : 'Sold'))));
 }
 
@@ -10971,13 +11108,14 @@ function sold() {
   const DB = L.db(), d = today(), batch = { ids: [] };
   for (const [id, q] of Object.entries(basket)) {
     const m = byId(id); if (!m || !q) continue;
-    let rec = { id: uid(), date: d, mouldId: m.id, name: m.name, qty: q, price: m.price || 0, where: open ? 'Market' : where, note: '' };
+    let rec = { id: uid(), date: d, mouldId: m.id, name: m.name, qty: q, price: Math.round(total(id) / q * 100) / 100, where: open ? 'Market' : where, note: '' };
     if (MM()) rec = MM().stamp(rec, m);
+    if (picks[id]) window.MouldPieces.name(rec, m, [...picks[id]]);
     DB.sales.push(rec); window.MouldStage.take(m, q, rec);
     batch.ids.push(rec.id);
   }
   const n = Object.values(basket).reduce((a, v) => a + v, 0), sum = DB.sales.filter(s => batch.ids.includes(s.id)).reduce((a, s) => a + s.qty * s.price, 0);
-  basket = {}; lastBatch = batch; L.save(); L.renderAll();
+  basket = {}; picks = {}; lastBatch = batch; L.save(); L.renderAll();
   UI.toast(`Sold ${n} for ${money(sum)}`);
 }
 function undo() {
@@ -11427,10 +11565,12 @@ renderColls(); renderYear();
    and, in the app once Etsy is set up, drafts made straight in his shop. The app never publishes: a draft is seen by nobody until he does that on Etsy.
    The key and the sign-in are kept by the app itself, locked away from this page (Etsy.kt); this page only asks for things by name and gets the answer.
    m.etsy = { title, desc, tags, price: only what he changed; id: the draft; sent: { photo: its Etsy number }; bad: { photo: why };
-              maybe: a create with no answer; mayPic: a photo with no answer; listed: true } */
+              section: his shop section, on a mould only; down: sold somewhere else and taken off Etsy again;
+              maybe: a create with no answer; mayPic: a photo with no answer; listed: true }
+   m is a mould, or one piece of it (pieces.js): a piece is always one listing of one, with its own photos, and takes the words of its mould with its number added. */
 (function () {
 'use strict';
-const L = window.MouldLib, UI = window.MouldUI, F = window.MouldFull, P = window.MouldPhotos, MM = window.MouldMoney, { h, chip, twoTap, field, money, byId } = L.kit, ico = P.ico;
+const L = window.MouldLib, UI = window.MouldUI, F = window.MouldFull, P = window.MouldPhotos, MM = window.MouldMoney, { h, chip, twoTap, field, money } = L.kit, ico = P.ico, PC = window.MouldPieces, byId = id => L.kit.byId(id) || PC.find(id);
 const $ = s => document.querySelector(s), hint = t => h('p', { class: 'hint' }, t), A = () => window.MouldApp, can = () => !!(A() && A().etsyState);
 const SHOP = 'https://www.etsy.com/your/shops/me/tools/listings', DRAFTS = SHOP + '/state:draft', EDIT = 'https://www.etsy.com/your/shops/me/listing-editor/edit/', KEYS = 'https://www.etsy.com/developers/your-apps', RETURN = 'https://joshfryart.github.io/press-moulds/etsy.html';
 const s_ = (n, one, many) => `${n} ${n === 1 ? one : many || one + 's'}`;
@@ -11456,8 +11596,18 @@ const OWN = {
   tags: m => { const p = kind(m), nm = plain(m.name).toLowerCase(); return ['clay ' + (p.pair ? 'earrings' : p.one), 'math art', 'handmade', 'geometric', ...(p.one === 'pendant' ? ['leather cord'] : []), 'polymer clay', 'unique gift', ...(nm.length <= 20 ? [nm] : [])].join(', '); },
   price: m => m.price || 0,
 };
-const val = (m, k) => { const e = m.etsy || {}; return e[k] != null ? e[k] : OWN[k](m); };
-function put(m, k, v) { const e = m.etsy || (m.etsy = {}); if (v === OWN[k](m) || (k !== 'price' && !String(v).trim())) delete e[k]; else e[k] = v; m.updated = Date.now(); L.save(); }
+const made = (m, k) => {                 // what stands there before he changes it on this one
+  const up = m.piece && m.mould.etsy; if (k === 'price') return m.piece && m.piece.price != null ? m.piece.price : up && up.price != null ? up.price : OWN.price(m);
+  if (!m.piece) return OWN[k](m); if (k === 'title') return up && up.title != null ? cut(up.title, 128) + ' No. ' + m.n : OWN.title(m);
+  if (k === 'desc') return up && up.desc != null ? up.desc : OWN.desc(m).replace(/Made by hand, so each one is a little different\.$/, 'Made by hand, so each one is different. The photos show the exact piece you get.');
+  return up && up.tags != null ? up.tags : OWN.tags(m.mould);
+};
+const val = (m, k) => { const e = m.etsy || {}; return e[k] != null ? e[k] : made(m, k); };
+const section = m => {                   // the shop section all pieces of a mould go in: his pick, or the one with the same name
+  const d = m.piece ? m.mould : m, l = (conf().lists || {}).sections || [], own = d.etsy && d.etsy.section, low = t => String(t).trim().toLowerCase();
+  if (own != null) return l.find(x => x.id === own) || null; return l.find(x => low(x.name) === low(d.name)) || l.find(x => (d.colls || []).some(c => low(c) === low(x.name))) || null;
+};
+function put(m, k, v) { const e = m.etsy || (m.etsy = {}); if (v === made(m, k) || (k !== 'price' && !String(v).trim())) delete e[k]; else e[k] = v; m.updated = Date.now(); L.save(); }
 function wrong(m) {                      // what stops a draft, in his words
   const t = val(m, 'title').trim(), tags = tagList(val(m, 'tags')), many = ['%', ':', '&', '+'].find(c => t.split(c).length > 2);
   if (!P.list(m).length) return 'Needs a photo';
@@ -11487,13 +11637,13 @@ async function sendOne(m, qty, step) {
     const title = val(m, 'title').trim();
     if (e.maybe) {                       // last time Etsy never answered: look before making another
       step('Checking Etsy for the last try…');
-      const d = (await ask('drafts')).drafts.find(d => same(d.title) === same(e.maybe.title) && d.made * 1000 > e.maybe.at - 180000 && !L.db().moulds.some(x => x.etsy && String(x.etsy.id) === String(d.id)));
+      const d = (await ask('drafts')).drafts.find(d => same(d.title) === same(e.maybe.title) && d.made * 1000 > e.maybe.at - 180000 && ![...L.db().moulds, ...PC.each()].some(x => x.etsy && String(x.etsy.id) === String(d.id)));
       if (d) { e.id = String(d.id); e.sent = {}; } delete e.maybe; note();
     }
     if (!e.id) {
       step('Making the draft…'); e.maybe = { title, at: Date.now() }; note();
       try {
-        const r = await ask('create', { title, description: val(m, 'desc'), price: (+val(m, 'price')).toFixed(2), quantity: Math.min(999, Math.max(1, qty || m.stock || 1)), tags: tagList(val(m, 'tags')), ship: c.ship, ready: c.ready || 0,
+        const r = await ask('create', { title, description: val(m, 'desc'), price: (+val(m, 'price')).toFixed(2), quantity: m.piece ? 1 : Math.min(999, Math.max(1, qty || m.stock || 1)), tags: tagList(val(m, 'tags')), ship: c.ship, ready: c.ready || 0, section: (section(m) || {}).id || 0,
           pair: !!kind(m).pair, kind: kind(m).one, materials: [(m.clay || (m.state && m.state.clay) || 'Polymer clay').replace(/[^\p{L}\p{N} ]/gu, ' '), ...(kind(m).one === 'pendant' ? ['Leather cord'] : [])] });
         e.id = String(r.id); e.sent = {}; e.bad = {}; delete e.listed; delete e.maybe; note();
       } catch (er) { if (er.sure) { delete e.maybe; note(); } throw er; }
@@ -11551,8 +11701,8 @@ function page(m0, done) {
     const row = (t, el, tall) => h('div', { class: 'cpf' + (tall ? ' tall' : '') }, field(t, el), copyBtn(t.split(',')[0], () => el.value));
     const on = can() && st.signed;
     setTimeout(check, 0);
-    return [h('p', { class: 'hint' }, m.name + (m.stock ? `, ${m.stock} in stock` : ', none in stock')), photos(m),
-      h('div', { class: 'ed' }, row('Title', ti), row('Description', de, true), row('Price', pr), row('Quantity', qt), row('Tags, up to 13', ta, true), on ? h('div', { class: 'two' }, ...pickers()) : null), no,
+    return [h('p', { class: 'hint' }, m.name + (m.piece ? ', one of a kind' : m.stock ? `, ${m.stock} in stock` : ', none in stock')), photos(m),
+      h('div', { class: 'ed' }, row('Title', ti), row('Description', de, true), row('Price', pr), m.piece ? null : row('Quantity', qt), row('Tags, up to 13', ta, true), on ? h('div', { class: 'two' }, ...pickers()) : null, on ? secPick(m) : null), no,
       st.currency && st.currency !== 'CAD' ? h('div', { class: 'amb' }, `Your Etsy shop uses ${st.currency}, so the price goes in as ${st.currency}.`) : null,
       e.maybe ? h('div', { class: 'amb' }, 'The last try had no answer from Etsy. The app looks for that draft first, so you do not get two.') : null,
       on ? h('button', { class: 'big', id: 'etSend', disabled: sending || !ready(), onclick: run }, sending ? msg : 'Make Etsy draft') : null,
@@ -11562,32 +11712,59 @@ function page(m0, done) {
   }, done);
 }
 
-// ---------- a collection: tick off, or send the whole set
-const inSet = name => L.db().moulds.filter(m => (m.colls || []).includes(name)).sort((a, b) => a.name.localeCompare(b.name));
-function row(m, lead, tail, words) { const [t, c] = words || status(m); return h('div', { class: 'crow', 'data-id': m.id }, lead, h('button', { class: 'cv', 'aria-label': `Photos of ${m.name}`, onclick: () => P.page(m) }, P.list(m).length ? P.img(m, P.list(m)[0]) : ico('photo')), h('div', { class: 'tx' }, m.name, h('small', {}, `${val(m, 'price') ? money(val(m, 'price')) : 'No price'} · ${m.stock} in stock`), h('small', { class: c }, t)), tail); }
-const tick = (on, t, fn, off) => h('button', { class: 'tk', role: 'checkbox', 'aria-checked': String(on), 'aria-label': t, disabled: !!off, onclick: fn }, h('i', {}, on ? ico('check') : null));
-function set(name) {
-  F.open(name, () => {
-    const l = inSet(name), done = l.filter(m => m.etsy && m.etsy.listed).length, on = can() && state().signed;
-    if (!l.length) return [hint('Nothing in this collection yet. Open a mould, Edit, and type the name under Collections.')];
-    return [hint('Open a piece, copy it over, then tick it off.'),
-      ...l.map(m => { const e = m.etsy || {}; return row(m, null, h('div', { style: 'display:flex;gap:4px;align-items:center' }, P.list(m).length ? chip('Open', () => page(m)) : chip('Add', () => P.page(m)), tick(!!e.listed, `${m.name} is listed on Etsy`, () => { (m.etsy = e).listed = !e.listed; L.save(); L.renderAll(); F.draw(); }))); }),
-      h('p', { class: 'hint', id: 'setCount' }, `${done} of ${l.length} listed.`), on ? h('button', { class: 'big', id: 'setGo', onclick: () => bulk(name) }, 'Make Etsy drafts for the set') : can() ? h('button', { class: 'big ghost', onclick: () => settings() }, 'Set up drafts in one tap') : null];
+// the shop section, for all pieces of a mould at once
+function secPick(m) {
+  const d = m.piece ? m.mould : m, l = (conf().lists || {}).sections || [], now = section(m);
+  if (!l.length) return hint(`To keep them together in your shop, make a section called ${d.name} on Etsy, then tap Read my shop again in Etsy settings.`);
+  const s = h('select', { id: 'etSec' }, h('option', { value: '' }, 'No section'), l.map(x => h('option', { value: x.id }, x.name))); s.value = now ? now.id : ''; s.onchange = () => { (d.etsy || (d.etsy = {})).section = s.value; L.save(); F.draw(); };
+  return field(`Shop section, for every ${d.name}`, s);
+}
+// the words every piece of a mould starts from
+function words(m0) {
+  const id = m0.id;
+  F.open(m0.name + ' words', () => {
+    const m = byId(id); if (!m) return []; const no = h('p', { class: 'hint', id: 'etWrong' }), say = () => { const t = val(m, 'title').length, tags = tagList(val(m, 'tags')), long = tags.find(x => x.length > 20); no.textContent = t > 128 ? `Title is ${t} letters. Keep it to 128 so the number fits.` : tags.length > 13 ? `${tags.length} tags, Etsy takes 13.` : long ? `Tag too long: ${long}.` : ''; };
+    const inp = (k, tag, o) => h(tag, Object.assign({ value: k === 'price' ? (val(m, k) || '') : val(m, k), id: 'et-' + k, oninput: ev => { put(m, k, k === 'price' ? parseFloat(ev.target.value) || 0 : ev.target.value); say(); } }, o)), big = 'font-family:Bric,sans-serif;min-height:';
+    setTimeout(say, 0);
+    return [hint(`Every ${m.name} starts with these. Each piece adds its number to the title. You can still change one piece on its own page.`), h('div', { class: 'ed' }, field('Title', inp('title', 'input', {})), field('Description', inp('desc', 'textarea', { style: big + '150px' })), field('Price', inp('price', 'input', { type: 'number', inputMode: 'decimal', step: '0.01', min: '0' })), field('Tags, up to 13', inp('tags', 'textarea', { style: big + '74px' })), can() && state().signed ? secPick(m) : null), no, hint('Drafts already on Etsy do not change.')];
   });
 }
-function bulk(name) {
-  const off = new Set(), said = {}; let ran = false, now = '';
+
+// ---------- a collection: tick off, or send the whole set
+const inSet = name => L.db().moulds.filter(m => (m.colls || []).includes(name)).sort((a, b) => a.name.localeCompare(b.name));
+function row(m, lead, tail, words) { const [t, c] = words || status(m); return h('div', { class: 'crow', 'data-id': m.id }, lead, h('button', { class: 'cv', 'aria-label': `Photos of ${m.name}`, onclick: () => P.page(m) }, P.list(m).length ? P.img(m, P.list(m)[0]) : ico('photo')), h('div', { class: 'tx' }, m.name, h('small', {}, `${val(m, 'price') ? money(val(m, 'price')) : 'No price'}` + (m.piece ? '' : ` · ${m.stock} in stock`)), h('small', { class: c }, t)), tail); }
+const tick = (on, t, fn, off) => h('button', { class: 'tk', role: 'checkbox', 'aria-checked': String(on), 'aria-label': t, disabled: !!off, onclick: fn }, h('i', {}, on ? ico('check') : null));
+const done = m => !!(m.etsy && m.etsy.id && !left(m).length), listedNow = m => !!(m.etsy && m.etsy.listed);
+const sendable = m => !m.sold && !done(m) && !(m.etsy && m.etsy.gone) && !(listedNow(m) && !m.etsy.id) && (!wrong(m) || !!(m.etsy && m.etsy.id));
+const old = m => !!(m.etsy && (m.etsy.id || m.etsy.listed));                                   // one listing for the whole mould, from before pieces were single
+const units = name => inSet(name).flatMap(m => [...(old(m) ? [m] : []), ...PC.list(m)]);      // every listing the collection needs
+function set(name) {
+  F.open(name, () => {
+    const l = inSet(name), on = can() && state().signed, u = units(name), listed = u.filter(listedNow).length, go2 = u.filter(sendable).length;
+    if (!l.length) return [hint('Nothing in this collection yet. Open a mould, Edit, and type the name under Collections.')];
+    return [hint('Each piece is its own listing. Open a mould to see its pieces.'),
+      ...l.map(m => { const p = PC.list(m), k = f => p.filter(f).length, ph = k(v => P.list(v).length), li = k(listedNow), dr = k(v => done(v) && !listedNow(v)), face = p.find(v => P.list(v).length) || m;
+        return h('div', { class: 'crow', 'data-id': m.id }, h('button', { class: 'cv', 'aria-label': `Pieces of ${m.name}`, onclick: () => PC.page(m) }, P.list(face).length ? P.img(face, P.list(face)[0]) : ico('photo')),
+          h('div', { class: 'tx' }, m.name, h('small', {}, p.length ? `${s_(p.length, 'piece')}, ${ph} with photos` : 'None in stock'), li || dr ? h('small', { class: 'y' }, [li ? `${li} listed` : '', dr ? s_(dr, 'draft') : ''].filter(Boolean).join(', ')) : null), chip('Open', () => PC.page(m))); }),
+      h('p', { class: 'hint', id: 'setCount' }, `${listed} of ${s_(u.length, 'piece')} listed.`), on ? h('button', { class: 'big', id: 'setGo', onclick: () => bulk(name, () => units(name)) }, go2 ? `Make ${s_(go2, 'Etsy draft')}` : 'Make Etsy drafts') : can() ? h('button', { class: 'big ghost', onclick: () => settings() }, 'Set up drafts in one tap') : null];
+  });
+}
+function bulk(name, get) {                // send many: the pieces that are ready, one draft each
+  const off = new Set(), said = {}, mine = new Set(); let ran = false, now = '';
   F.open(name + ' to Etsy', () => {
-    const l = inSet(name), done = m => m.etsy && m.etsy.id && !left(m).length, ok = m => !done(m) && !(m.etsy && m.etsy.gone) && !(m.etsy && m.etsy.listed && !m.etsy.id) && (!wrong(m) || (m.etsy && m.etsy.id)), go2 = l.filter(m => ok(m) && !off.has(m.id)), made = l.filter(done).length, failed = Object.keys(said).length;
-    const run = async list => { if (sending) return; sending = true; ran = true; for (const m of list) delete said[m.id];
+    const l = get().filter(m => !m.sold), show = l.filter(m => sendable(m) || mine.has(m.id)), go2 = l.filter(m => sendable(m) && !off.has(m.id)), had = l.filter(m => done(m) && !mine.has(m.id)).length, bare = l.filter(m => !P.list(m).length && !old(m)).length, stuck = l.filter(m => P.list(m).length && !sendable(m) && !done(m) && !listedNow(m)), failed = Object.keys(said).length;
+    const run = async list => { if (sending) return; sending = true; ran = true; for (const m of list) { delete said[m.id]; mine.add(m.id); }
       for (const [i, m] of list.entries()) { now = `${m.name}, ${i + 1} of ${list.length}…`; F.draw();
         try { await sendOne(m, 0, t => { const b = $('#setSend'); if (b) b.textContent = `${m.name}: ${t}`; }); } catch (e) { said[m.id] = e.message; if (e.hard && list.length > i + 1) { for (const x of list.slice(i + 1)) said[x.id] = 'Not sent yet'; break; } } }
       sending = false; now = ''; L.renderAll(); F.draw(); };
-    return [ran && !sending ? h('div', { class: failed ? 'amb' : 'okb', id: 'setDone' }, failed ? null : ico('check'), h('div', {}, `${made} of ${l.length} drafts on Etsy`, h('small', {}, 'Nobody sees them until you publish'))) : hint('Untick any you want to leave out.'),
-      ...l.map(m => { const d = done(m), f = said[m.id]; return row(m, tick(d || (ok(m) && !off.has(m.id)), `Send ${m.name}`, () => { off.has(m.id) ? off.delete(m.id) : off.add(m.id); F.draw(); }, d || !ok(m) || sending), f && !sending ? chip('Try again', () => run([m])) : !P.list(m).length ? chip('Add', () => P.page(m)) : wrong(m) && !d ? chip('Open', () => page(m)) : null, f && !sending ? [f, 'w'] : d ? null : off.has(m.id) ? ['Left out', ''] : null); }),
-      h('div', { class: 'ed' }, h('div', { class: 'two' }, ...pickers())),
+    const made = show.filter(done).length, secs = [...new Set(go2.map(m => (section(m) || {}).name).filter(Boolean))];
+    return [ran && !sending ? h('div', { class: failed ? 'amb' : 'okb', id: 'setDone' }, failed ? null : ico('check'), h('div', {}, `${made} of ${s_(mine.size, 'draft')} on Etsy`, h('small', {}, 'Nobody sees them until you publish'))) : hint(show.length ? 'One draft for each piece. Untick any you want to leave out.' : 'Nothing to send yet. Add photos to a piece first.'),
+      ...show.map(m => { const d = done(m), f = said[m.id]; return row(m, tick(d || !off.has(m.id), `Send ${m.name}`, () => { off.has(m.id) ? off.delete(m.id) : off.add(m.id); F.draw(); }, d || sending), f && !sending ? chip('Try again', () => run([m])) : null, f && !sending ? [f, 'w'] : d ? null : off.has(m.id) ? ['Left out', ''] : null); }),
+      ...stuck.map(m => row(m, null, chip('Open', () => page(m)))),
+      bare || had ? h('p', { class: 'hint', id: 'setRest' }, [bare ? `${s_(bare, 'piece')} ${bare === 1 ? 'has' : 'have'} no photo yet, so ${bare === 1 ? 'it is' : 'they are'} left out.` : '', had ? `${had} already on Etsy.` : ''].filter(Boolean).join(' ')) : null,
+      h('div', { class: 'ed' }, h('div', { class: 'two' }, ...pickers())), secs.length ? hint(`Goes in your shop section${secs.length > 1 ? 's' : ''} ${secs.join(', ')}.`) : null,
       go2.length || sending ? h('button', { class: 'big', id: 'setSend', style: 'margin-top:16px', disabled: sending || !ready(), onclick: () => run(go2) }, sending ? now : `Make ${s_(go2.length, 'Etsy draft')}`) : null,
-      made ? h('button', { class: go2.length ? 'big alt' : 'big', onclick: () => go(DRAFTS) }, 'Open drafts on Etsy') : null, go2.length || made ? cost(go2.length + l.filter(m => done(m) && !m.etsy.listed).length || 1) : null, hint('Ones already made are skipped if you send the set again, so no doubles.')];
+      made || had ? h('button', { class: go2.length ? 'big alt' : 'big', onclick: () => go(DRAFTS) }, 'Open drafts on Etsy') : null, go2.length || made ? cost(go2.length + show.filter(m => done(m) && !listedNow(m)).length || 1) : null, hint('Ones already made are skipped if you send again, so no doubles.')];
   });
 }
 
@@ -11595,7 +11772,7 @@ function bulk(name) {
 let busy = '';
 async function loadShop(say) {
   busy = 'Reading your shop…'; F.draw();
-  try { const r = await ask('load'), c = conf(); c.lists = { ship: r.ship, ready: r.ready };
+  try { const r = await ask('load'), c = conf(); c.lists = { ship: r.ship, ready: r.ready, sections: r.sections || [] };
     for (const k of ['ship', 'ready']) if (!(r[k] || []).some(x => String(x.id) === String(c[k]))) c[k] = (r[k] || []).length === 1 ? String(r[k][0].id) : '';
     L.save(); if (say) UI.toast('Signed in to ' + (r.shop || 'your shop')); if (!r.ship.length) UI.toast('Your shop has no shipping profile yet. Make one on Etsy, then tap Read my shop again.'); }
   catch (e) { UI.toast(e.message); }
@@ -11620,7 +11797,7 @@ function renderCard() {
   const host = $('#etsyCard'); if (!host) return; const s = state();
   host.replaceChildren(h('button', { class: 'setrow', id: 'etsyGo', onclick: () => can() ? settings() : UI.toast('Drafts on Etsy need the app. Here you can copy each listing over.') }, h('span', {}, 'Etsy', h('small', {}, !can() ? 'Drafts need the app' : s.signed ? `Signed in${s.shop ? ' to ' + s.shop : ''}` : s.keys ? 'Key saved, sign in next' : 'Send drafts to your shop')), ico('next')));
 }
-window.MouldEtsy = { page, set, bulk, settings, label, status, sendOne, wrong, val };
+window.MouldEtsy = { page, words, set, bulk, section, sendable, canSend: () => can() && state().signed, canSet: () => can() && !state().signed, open: m => go(EDIT + m.etsy.id), settings, label, status, sendOne, wrong, val };
 L.hooks.push(renderCard); L.renderAll();
 })();
 
@@ -12338,19 +12515,22 @@ function press(m) {
     b && !running ? h('button', { class: 'bakebtn', id: 'pressBake', onclick: () => add(true) }, ico('clock'), h('span', {}, h('b', {}, `Add, then bake ${b.min} min`), h('small', {}, `${b.mm} mm thick${b.temp ? ' at ' + b.temp : ''}`)), h('em', {}, 'Start')) : null);
 }
 
-function sell(m) {
-  let qty = 1, where = localStorage.getItem('mould.where') || 'Market'; if (!WHERE.includes(where)) where = 'Market';
-  const price = h('input', { class: 'field', type: 'number', inputMode: 'decimal', step: '0.01', min: '0', value: m.price || '', placeholder: '0', 'aria-label': 'Price each' });
+function sell(m, ids) {                // ids: the single pieces that went, when he came from one of them
+  const PC = window.MouldPieces, picked = new Set(ids || []); let which = null;
+  let qty = Math.max(1, picked.size), where = localStorage.getItem('mould.where') || 'Market'; if (!WHERE.includes(where)) where = 'Market';
+  const price = h('input', { class: 'field', type: 'number', inputMode: 'decimal', step: '0.01', min: '0', value: (ids && PC.find(ids[0]) || m).price || '', placeholder: '0', 'aria-label': 'Price each' });
   const date = h('input', { type: 'date', value: today() }), note = h('input', { placeholder: 'Optional' });
   const btn = h('button', { class: 'big', id: 'sellAdd', onclick: () => {
     let rec = { id: uid(), date: date.value || today(), mouldId: m.id, name: m.name, qty, price: num(price.value), where, note: note.value.trim() };
-    if (window.MouldMoney) rec = window.MouldMoney.stamp(rec, m);
+    if (window.MouldMoney) rec = window.MouldMoney.stamp(rec, m); PC.name(rec, m, [...picked]);
     L.db().sales.push(rec); ST.take(m, qty, rec); localStorage.setItem('mould.where', where); L.save(); SH.close(); L.renderAll();
     UI.toast(`Sold ${qty} × ${m.name}. ${m.stock} left.`);
   } }), sync = () => { btn.textContent = 'Record sale' + (num(price.value) ? `, ${money(qty * num(price.value))}` : ''); };
+  const many = () => stepper(() => qty, v => { qty = v; if (picked.size > qty) { PC.trim(picked, qty); which.redraw(); } sync(); }, 1); let step = many();
+  which = PC.chooser(m, picked, () => { qty = Math.max(1, picked.size); step.replaceWith(step = many()); const v = picked.size === 1 && PC.find([...picked][0]); if (v && v.price) price.value = v.price; sync(); });
   price.oninput = sync; sync();
   SH.open('Sell ' + m.name, top(m, m.name, m.stock ? m.stock + ' in stock' : 'None in stock, but the sale still counts'),
-    kv('How many', stepper(() => qty, v => { qty = v; sync(); }, 1)), kv('Price each', price),
+    which, kv('How many', step), kv('Price each', price),
     h('div', { class: 'lbl' }, 'Where'), pickRow(WHERE.map(w => [w, w]), () => where, k => { where = k; }), extra(date, note), btn);
 }
 

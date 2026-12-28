@@ -59,6 +59,7 @@ class EtsyApiTest {
             "GET /v3/application/shops/5" -> 200 to """{"shop_id":5,"shop_name":"TestShop","currency_code":"CAD"}"""
             "GET /v3/application/shops/5/shipping-profiles" -> 200 to """{"count":1,"results":[{"shipping_profile_id":901,"title":"Canada and US"}]}"""
             "GET /v3/application/shops/5/readiness-state-definitions" -> 200 to """{"count":2,"results":[{"readiness_state_id":31,"readiness_state":"ready_to_ship","min_processing_days":1,"max_processing_days":3},{"readiness_state_id":32,"readiness_state":"made_to_order","processing_days_display_label":"1 to 2 weeks"}]}"""
+            "GET /v3/application/shops/5/sections" -> 200 to """{"count":1,"results":[{"shop_section_id":71,"title":"Dune"}]}"""
             "GET /v3/application/seller-taxonomy/nodes" -> 200 to """{"results":[{"id":1,"name":"Accessories","children":[{"id":2,"name":"Necklaces","children":[]}]},{"id":10,"name":"Jewelry","children":[{"id":11,"name":"Necklaces","children":[{"id":12,"name":"Pendant Necklaces","children":[]}]},{"id":13,"name":"Earrings","children":[]}]}]}"""
             "POST /v3/application/shops/5/listings" -> 201 to """{"listing_id":4242,"state":"draft"}"""
             "POST /v3/application/shops/5/listings/4242/images" -> 201 to """{"listing_image_id":${600 + hits.count { it.path.endsWith("/images") }}}"""
@@ -90,6 +91,11 @@ class EtsyApiTest {
     @Test fun readsTheShop() {
         signIn(); val r = api.call("load", JSONObject())
         assertEquals("TestShop", r.getString("shop")); assertEquals("901", r.getJSONArray("ship").getJSONObject(0).getString("id")); assertEquals("1 to 3 days", r.getJSONArray("ready").getJSONObject(0).getString("name")); assertEquals("1 to 2 weeks, made to order", r.getJSONArray("ready").getJSONObject(1).getString("name"))
+    }
+    @Test fun aPieceGoesInItsShopSection() {
+        signIn(); val s = api.call("load", JSONObject()).getJSONArray("sections").getJSONObject(0); assertEquals("Dune", s.getString("name")); api.call("create", piece().put("quantity", 1).put("section", s.getString("id"))); assertEquals("71", hits.last().form["shop_section_id"]); assertEquals("1", hits.last().form["quantity"])
+        api.call("create", piece().put("section", 0)); assertFalse(hits.last().form.containsKey("shop_section_id"))
+        special = { if (it.path.endsWith("/sections")) 404 to "{}" else null }; assertEquals(0, api.call("load", JSONObject()).getJSONArray("sections").length())
     }
     @Test fun shopNotOpenYet() { signIn(); special = { if (it.path.endsWith("/users/me")) 200 to """{"user_id":77,"shop_id":null}""" else null }; assertTrue(fails { api.call("load", JSONObject()) }.why.contains("not open yet")) }
     @Test fun makesADraftAndNeverPublishes() {

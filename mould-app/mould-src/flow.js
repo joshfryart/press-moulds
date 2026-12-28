@@ -28,7 +28,7 @@ function sketch(c, m) {
 }
 const eye = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; eye.unobserve(e.target); jobs.push(e.target._job); if (!busy) { busy = true; setTimeout(work, 0); } }), { rootMargin: '160px' });
 function el(m, px = 200, cls = '') {
-  const u = LIB() && LIB().photos.get(m.id);
+  const u = LIB() && (LIB().photos.get(m.id) || (window.MouldPieces && !m.piece ? window.MouldPieces.cover(m) : ''));
   if (u) { const i = new Image(); i.src = u; i.alt = ''; i.className = 'pic ' + cls; return i; }
   const c = document.createElement('canvas'); c.width = c.height = 8; c.className = 'pic ' + cls; c.setAttribute('aria-hidden', 'true');
   const had = done.get(m.state || m); if (had && had.tag === (m.text || '') + '|' + px) put(c, had.cv); else { c._job = { c, m, px }; eye.observe(c); }
@@ -59,8 +59,8 @@ const sum = (L, f) => L.reduce((a, x) => a + f(x), 0);
 const counts = () => ({ print: toPrint().length, press: toPress().length, bake: rawN(), card: sum(toCard(), noCard), sell: sum(inStock(), m => m.stock) });
 function addCards(m, n) { m.carded = Math.min(num(m.stock), carded(m) + n); m.cardsMade = num(m.cardsMade) + n; }
 // a sale takes pieces off stock, with their cards; taking it back returns both
-function take(m, q, rec) { const c = Math.min(q, carded(m)); m.stock = Math.max(0, num(m.stock) - q); m.carded = Math.max(0, num(m.carded) - c); if (rec && c) rec.cards = c; }
-function give(m, q, rec) { m.stock = num(m.stock) + q; if (rec && rec.cards) m.carded = num(m.carded) + rec.cards; }
+function take(m, q, rec) { const c = Math.min(q, carded(m)); m.stock = Math.max(0, num(m.stock) - q); m.carded = Math.max(0, num(m.carded) - c); if (rec && c) rec.cards = c; if (window.MouldPieces) window.MouldPieces.take(m, rec); }
+function give(m, q, rec) { m.stock = num(m.stock) + q; if (rec && rec.cards) m.carded = num(m.carded) + rec.cards; if (window.MouldPieces) window.MouldPieces.give(m, rec); }
 const cardsMade = m => Math.max(num(m.cardsMade), carded(m));
 window.MouldStage = { counts, isNew, toPrint, toPress, rawList, rawN, carded, noCard, toCard, inStock, addCards, take, give, cardsMade, plateOf, SPOTS,
   plates: () => plates, addPlate(p) { plates.unshift(p); plates = plates.slice(0, 6); keepPlates(); }, dropPlate(p) { plates = plates.filter(x => x !== p && x.id !== p.id); keepPlates(); } };

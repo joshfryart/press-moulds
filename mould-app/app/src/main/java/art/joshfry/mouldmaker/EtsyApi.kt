@@ -132,7 +132,8 @@ class EtsyApi(private val vault: EtsyVault, private val base: String = "https://
         val ship = rows(get("/shops/$id/shipping-profiles")).filter { !it.optBoolean("is_deleted") }.map { JSONObject().put("id", it.optLong("shipping_profile_id").toString()).put("name", it.optString("title")) }
         val ready = rows(get("/shops/$id/readiness-state-definitions")).map { val a = it.optInt("min_processing_days", it.optInt("min_processing_time")); val b = it.optInt("max_processing_days", it.optInt("max_processing_time"))
             JSONObject().put("id", it.optLong("readiness_state_id").toString()).put("name", it.optString("processing_days_display_label").ifBlank { if (a == b) "$a days" else "$a to $b days" } + if (it.optString("readiness_state") == "made_to_order") ", made to order" else "") }
-        return JSONObject().put("shop", shopName).put("currency", currency).put("ship", JSONArray(ship)).put("ready", JSONArray(ready))
+        val sections = try { rows(get("/shops/$id/sections")).map { JSONObject().put("id", it.optLong("shop_section_id").toString()).put("name", it.optString("title")) } } catch (e: EtsyError) { if (e.signIn) throw e; emptyList() }      // nice to have: no answer here must not stop the rest
+        return JSONObject().put("sections", JSONArray(sections)).put("shop", shopName).put("currency", currency).put("ship", JSONArray(ship)).put("ready", JSONArray(ready))
     }
 
     /** Etsy's number for the kind of piece, looked up by name once and remembered. */
@@ -152,6 +153,7 @@ class EtsyApi(private val vault: EtsyVault, private val base: String = "https://
         val f = linkedMapOf("quantity" to o.getInt("quantity").toString(), "title" to o.getString("title"), "description" to o.getString("description"), "price" to o.getString("price"),
             "who_made" to "i_did", "taxonomy_id" to kind(o.optString("kind", "pendant")).toString(), "shipping_profile_id" to num(o.getString("ship")), "is_supply" to "false", "type" to "physical", "should_auto_renew" to "false")
         o.optString("ready").takeIf { it.isNotEmpty() && it != "0" }?.let { f["readiness_state_id"] = num(it) }
+        o.optString("section").takeIf { it.isNotEmpty() && it != "0" }?.let { f["shop_section_id"] = num(it) }
         list("tags").takeIf { it.isNotEmpty() }?.let { f["tags"] = it.joinToString(",") }; list("materials").takeIf { it.isNotEmpty() }?.let { f["materials"] = it.joinToString(",") }
         val y = java.time.Instant.ofEpochMilli(now()).atZone(java.time.ZoneOffset.UTC).year
         var last: EtsyError? = null

@@ -36,19 +36,22 @@ function press(m) {
     b && !running ? h('button', { class: 'bakebtn', id: 'pressBake', onclick: () => add(true) }, ico('clock'), h('span', {}, h('b', {}, `Add, then bake ${b.min} min`), h('small', {}, `${b.mm} mm thick${b.temp ? ' at ' + b.temp : ''}`)), h('em', {}, 'Start')) : null);
 }
 
-function sell(m) {
-  let qty = 1, where = localStorage.getItem('mould.where') || 'Market'; if (!WHERE.includes(where)) where = 'Market';
-  const price = h('input', { class: 'field', type: 'number', inputMode: 'decimal', step: '0.01', min: '0', value: m.price || '', placeholder: '0', 'aria-label': 'Price each' });
+function sell(m, ids) {                // ids: the single pieces that went, when he came from one of them
+  const PC = window.MouldPieces, picked = new Set(ids || []); let which = null;
+  let qty = Math.max(1, picked.size), where = localStorage.getItem('mould.where') || 'Market'; if (!WHERE.includes(where)) where = 'Market';
+  const price = h('input', { class: 'field', type: 'number', inputMode: 'decimal', step: '0.01', min: '0', value: (ids && PC.find(ids[0]) || m).price || '', placeholder: '0', 'aria-label': 'Price each' });
   const date = h('input', { type: 'date', value: today() }), note = h('input', { placeholder: 'Optional' });
   const btn = h('button', { class: 'big', id: 'sellAdd', onclick: () => {
     let rec = { id: uid(), date: date.value || today(), mouldId: m.id, name: m.name, qty, price: num(price.value), where, note: note.value.trim() };
-    if (window.MouldMoney) rec = window.MouldMoney.stamp(rec, m);
+    if (window.MouldMoney) rec = window.MouldMoney.stamp(rec, m); PC.name(rec, m, [...picked]);
     L.db().sales.push(rec); ST.take(m, qty, rec); localStorage.setItem('mould.where', where); L.save(); SH.close(); L.renderAll();
     UI.toast(`Sold ${qty} × ${m.name}. ${m.stock} left.`);
   } }), sync = () => { btn.textContent = 'Record sale' + (num(price.value) ? `, ${money(qty * num(price.value))}` : ''); };
+  const many = () => stepper(() => qty, v => { qty = v; if (picked.size > qty) { PC.trim(picked, qty); which.redraw(); } sync(); }, 1); let step = many();
+  which = PC.chooser(m, picked, () => { qty = Math.max(1, picked.size); step.replaceWith(step = many()); const v = picked.size === 1 && PC.find([...picked][0]); if (v && v.price) price.value = v.price; sync(); });
   price.oninput = sync; sync();
   SH.open('Sell ' + m.name, top(m, m.name, m.stock ? m.stock + ' in stock' : 'None in stock, but the sale still counts'),
-    kv('How many', stepper(() => qty, v => { qty = v; sync(); }, 1)), kv('Price each', price),
+    which, kv('How many', step), kv('Price each', price),
     h('div', { class: 'lbl' }, 'Where'), pickRow(WHERE.map(w => [w, w]), () => where, k => { where = k; }), extra(date, note), btn);
 }
 
