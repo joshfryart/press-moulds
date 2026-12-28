@@ -1,0 +1,27 @@
+name: Storage check
+on: { push: { branches: [etsy-storage-check] } }
+jobs:
+  wipe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy: { fail-fast: false, matrix: { which: [old, new], n: [1, 2, 3, 4] } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ matrix.which == 'old' && 'main' || 'etsy-storage-check' }}" }
+      - uses: actions/checkout@v4
+        with: { path: t }
+      - run: |
+          mkdir -p /tmp/pw && cd /tmp/pw && npm init -y > /dev/null && npm i -s playwright@1.49.1 && cp "$GITHUB_WORKSPACE/t/.github/tmp/wipe.mjs" .
+          node wipe.mjs ${{ matrix.which }} "$GITHUB_WORKSPACE/mould-app/app/src/main/assets/mould/index.html" ${{ matrix.n > 2 && 'seeded' || 'plain' }}
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy: { fail-fast: false, matrix: { which: [old, new], n: [1, 2, 3, 4] } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ matrix.which == 'old' && 'main' || 'etsy-storage-check' }}" }
+      - run: |
+          google-chrome --version; df -h /dev/shm | tail -1
+          mkdir -p /tmp/pw shots && cd /tmp/pw && npm init -y > /dev/null && npm i -s playwright@1.49.1 && cp "$GITHUB_WORKSPACE/mould-app/tools/smoke.mjs" .
+          PW_CHANNEL=chrome node smoke.mjs "$GITHUB_WORKSPACE/mould-app/app/src/main/assets/mould/index.html" "$GITHUB_WORKSPACE/shots" > /tmp/out.txt 2>&1; E=$?
+          grep -a "update from 0.1.214" /tmp/out.txt; grep -a -A12 "errors: \[" /tmp/out.txt; exit $E
