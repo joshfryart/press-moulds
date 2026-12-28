@@ -44,7 +44,7 @@ const section = m => {                   // the shop section all pieces of a mou
   const d = m.piece ? m.mould : m, l = (conf().lists || {}).sections || [], own = d.etsy && d.etsy.section, low = t => String(t).trim().toLowerCase();
   if (own != null) return l.find(x => x.id === own) || null; return l.find(x => low(x.name) === low(d.name)) || l.find(x => (d.colls || []).some(c => low(c) === low(x.name))) || null;
 };
-function put(m, k, v) { const e = m.etsy || (m.etsy = {}); if (v === made(m, k) || (k !== 'price' && !String(v).trim())) delete e[k]; else e[k] = v; m.updated = Date.now(); L.save(); }
+function put(m, k, v) { const e = m.etsy || (m.etsy = {}); if (k === 'price') { delete e.price; if (v > 0) m.price = v; else if (m.piece) delete m.piece.price; else m.price = 0; m.updated = Date.now(); L.save(); return; } if (v === made(m, k) || (k !== 'price' && !String(v).trim())) delete e[k]; else e[k] = v; m.updated = Date.now(); L.save(); }
 function wrong(m) {                      // what stops a draft, in his words
   const t = val(m, 'title').trim(), tags = tagList(val(m, 'tags')), many = ['%', ':', '&', '+'].find(c => t.split(c).length > 2);
   if (!P.list(m).length) return 'Needs a photo';
@@ -163,7 +163,7 @@ function words(m0) {
     const m = byId(id); if (!m) return []; const no = h('p', { class: 'hint', id: 'etWrong' }), say = () => { const t = val(m, 'title').length, tags = tagList(val(m, 'tags')), long = tags.find(x => x.length > 20); no.textContent = t > 128 ? `Title is ${t} letters. Keep it to 128 so the number fits.` : tags.length > 13 ? `${tags.length} tags, Etsy takes 13.` : long ? `Tag too long: ${long}.` : ''; };
     const inp = (k, tag, o) => h(tag, Object.assign({ value: k === 'price' ? (val(m, k) || '') : val(m, k), id: 'et-' + k, oninput: ev => { put(m, k, k === 'price' ? parseFloat(ev.target.value) || 0 : ev.target.value); say(); } }, o)), big = 'font-family:Bric,sans-serif;min-height:';
     setTimeout(say, 0);
-    return [hint(`Every ${m.name} starts with these. Each piece adds its number to the title. You can still change one piece on its own page.`), h('div', { class: 'ed' }, field('Title', inp('title', 'input', {})), field('Description', inp('desc', 'textarea', { style: big + '150px' })), field('Price', inp('price', 'input', { type: 'number', inputMode: 'decimal', step: '0.01', min: '0' })), field('Tags, up to 13', inp('tags', 'textarea', { style: big + '74px' })), can() && state().signed ? secPick(m) : null), no, hint('Drafts already on Etsy do not change.')];
+    return [hint(`Every ${m.name} starts with these. Each piece adds its number to the title. You can still change one piece on its own page.`), h('div', { class: 'ed' }, field('Title', inp('title', 'input', {})), field('Description', inp('desc', 'textarea', { style: big + '150px' })), field(`Price of every ${m.name}, here and on Etsy`, inp('price', 'input', { type: 'number', inputMode: 'decimal', step: '0.01', min: '0' })), field('Tags, up to 13', inp('tags', 'textarea', { style: big + '74px' })), can() && state().signed ? secPick(m) : null), no, hint('Drafts already on Etsy do not change.')];
   });
 }
 
