@@ -250,7 +250,7 @@ const mirror = new Map(), light = r => { const o = Object.assign({}, r); delete 
 store('readonly', s => s.getAll()).then(L => { for (const r of L) if (!mirror.has(r.id)) mirror.set(r.id, light(r)); }).catch(() => {});
 async function bring(L) {         // drawings out of a backup: same drawing, the newer one wins
   let n = 0; for (const r of Array.isArray(L) ? L.slice(0, 60) : []) { try { if (!r || typeof r.id !== 'string') continue; const have = mirror.get(r.id); if (have && have.when >= r.when) continue; const d = C.unpack(await C.swell(r), P5), art = C.toArt(d, r.id);
-    const rec = { v: 1, st: d.T.st, amp: d.amp, cur: d.cur, sym: d.sym, w: d.w, h: d.h, layers: r.layers, id: r.id, when: +r.when || Date.now(), name: d.T.name, tail: r.tail || null, newer: !!r.newer, thumb: C.thumb(art, 152, P5) }; await store('readwrite', s => s.put(rec)); mirror.set(r.id, light(rec)); n++; } catch (e) {} } await tidy(); return n;
+    const rec = { v: 1, st: d.T.st, amp: d.amp, cur: d.cur, sym: d.sym, w: d.w, h: d.h, layers: r.layers, ...(r.map ? { map: r.map } : {}), id: r.id, when: +r.when || Date.now(), name: d.T.name, tail: r.tail || null, newer: !!r.newer, thumb: C.thumb(art, 152, P5) }; await store('readwrite', s => s.put(rec)); mirror.set(r.id, light(rec)); n++; } catch (e) {} } await tidy(); return n;
 }
 function later() { clearTimeout(saveT); saveT = setTimeout(() => { if (doc && act) return later(); flush(); }, 900); clearTimeout(chkT); chkT = setTimeout(autoCheck, 1300); }
 function flush() { clearTimeout(saveT); saveT = 0; return saving = doc ? keep(doc, artId) : Promise.resolve(); }

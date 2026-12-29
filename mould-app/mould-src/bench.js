@@ -108,6 +108,7 @@ let seen = '', kind = 'pendant';      // follows the open design until you tap t
 function setKind() { const b = document.querySelector(`#ptypeSeg button[data-t="${kind}"]`); if (b && !b.classList.contains('on')) b.click(); }
 function door(d) {
   if (d === 'mould') { L.startPick(); return; }
+  if (d === 'maps') { UI.page('maps'); return; }      // always a pendant
   setKind();
   if (d === 'evolve') { UI.page('design'); $('#fromEvolve').click(); }
   else if (d === 'draw') UI.page('draw');
@@ -124,7 +125,7 @@ function create() {
   host.replaceChildren(
     h('div', { class: 'seg solid', id: 'createType', role: 'group', 'aria-label': 'What to make' }, [['pendant', 'Pendant'], ['earring', 'Earring'], ['roller', 'Roller']].map(([k, t]) => h('button', { class: k === kind ? 'on' : '', 'data-t': k, 'aria-pressed': String(k === kind), onclick: () => { if (k === 'roller') { UI.page('roller'); return; } kind = k; create(); } }, t))),
     h('div', { class: 'doors' }, tile('evolve', 'Evolve', 'Grow shapes by feel', ...three(faces.slice(0, 3))), tile('draw', 'Draw', 'Freehand, symmetry', ico('draw')), tile('photo', 'Photo', 'Trace or portrait', ico('photo')),
-      tile('formula', 'Formula', 'Type or pick a pattern', h('code', {}, 'r = 1 + 0.2 cos 5t')), tile('random', 'Random', 'Roll a surprise', ico('dice')), tile('mould', 'From a mould', 'Change one you saved', ...three(faces.slice(-3)))),
+      tile('maps', 'Maps', 'A place you pick', ico('map')), tile('formula', 'Formula', 'Type or pick a pattern', h('code', {}, 'r = 1 + 0.2 cos 5t')), tile('random', 'Random', 'Roll a surprise', ico('dice')), tile('mould', 'From a mould', 'Change one you saved', ...three(faces.slice(-3)))),
     h('div', { class: 'job', id: 'createLast' }, h('span', { class: 'shot s56' }, PIC({ id: '', text: st.text, state: Object.assign({}, st) }, 160)), h('button', { class: 't', onclick: () => UI.page(last) }, h('b', {}, 'Carry on'), h('small', {}, nm || 'Your last design')), h('button', { class: 'go', onclick: () => UI.page(last) }, 'Open')));
 }
 $('#makeBack').onclick = () => UI.page('bench');

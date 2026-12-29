@@ -50,10 +50,13 @@ const kind = m => UI.ptype(m.state || {});
 const plain = t => t.replace(/&/g, 'and').replace(/[%:+$^`]/g, ' ').replace(/\s+/g, ' ').trim();
 const cut = (t, n) => { if (t.length <= n) return t; const c = t.slice(0, n + 1), i = c.lastIndexOf(' '); return c.slice(0, i > n / 2 ? i : n).trim(); };
 const tagList = t => [...new Set(t.split(',').map(x => x.replace(/[^\p{L}\p{N} '’™©®-]/gu, ' ').replace(/\s+/g, ' ').trim().toLowerCase()).filter(Boolean))];
+const mapOf = m => window.MouldMapCore.mapOf(m && m.state);
+// the map's makers must be named where it is sold, also when the words were changed by hand
+const named = (m, t) => mapOf(m) && !/openstreetmap/i.test(t) ? t.trimEnd() + '\n\n' + window.MouldMapCore.credit(mapOf(m)).join(', ') + '.' : t;
 const OWN = {
-  title: m => { const p = kind(m); return cut(plain(`${m.name} clay ${p.pair ? 'earrings' : p.one}, handmade math art ${p.pair ? 'jewelry' : p.one === 'pendant' ? 'necklace' : 'gift'}`), 140); },
+  title: m => { const p = kind(m); return cut(plain(`${m.name} clay ${p.pair ? 'earrings' : p.one}, handmade ${mapOf(m) ? 'map' : 'math art'} ${p.pair ? 'jewelry' : p.one === 'pendant' ? 'necklace' : 'gift'}`), 140); },
   desc: m => window.MouldMarket.listingText(m).split('\n').filter(l => !/^Price: |available\.$/.test(l)).join('\n').replace(/\n{3,}/g, '\n\n').replace('\nMade from ', (kind(m).one === 'pendant' ? '\nOn a leather cord.' : '') + '\nMade from '),
-  tags: m => { const p = kind(m), nm = plain(m.name).toLowerCase(); return ['clay ' + (p.pair ? 'earrings' : p.one), 'math art', 'handmade', 'geometric', ...(p.one === 'pendant' ? ['leather cord'] : []), 'polymer clay', 'unique gift', ...(nm.length <= 20 ? [nm] : [])].join(', '); },
+  tags: m => { const p = kind(m), nm = plain(m.name).toLowerCase(); return ['clay ' + (p.pair ? 'earrings' : p.one), ...(mapOf(m) ? ['map', 'street map', 'handmade', 'city'] : ['math art', 'handmade', 'geometric']), ...(p.one === 'pendant' ? ['leather cord'] : []), 'polymer clay', 'unique gift', ...(nm.length <= 20 ? [nm] : [])].join(', '); },
   price: m => m.price || 0,
 };
 const made = (m, k) => {                 // what stands there before he changes it on this one
@@ -104,7 +107,7 @@ async function sendOne(m, qty, step) {
     if (!e.id) {
       step('Making the draft…'); e.maybe = { title, at: Date.now() }; note();
       try {
-        const r = await ask('create', { title, description: val(m, 'desc'), price: (+val(m, 'price')).toFixed(2), quantity: m.piece ? 1 : Math.min(999, Math.max(1, qty || m.stock || 1)), tags: tagList(val(m, 'tags')), ship: c.ship, ready: c.ready || 0, section: (section(m) || {}).id || 0, size: fullSize(sizeOf(m)) ? sizeOf(m) : null,
+        const r = await ask('create', { title, description: named(m, val(m, 'desc')), price: (+val(m, 'price')).toFixed(2), quantity: m.piece ? 1 : Math.min(999, Math.max(1, qty || m.stock || 1)), tags: tagList(val(m, 'tags')), ship: c.ship, ready: c.ready || 0, section: (section(m) || {}).id || 0, size: fullSize(sizeOf(m)) ? sizeOf(m) : null,
           pair: !!kind(m).pair, kind: kind(m).one, materials: [(m.clay || (m.state && m.state.clay) || 'Polymer clay').replace(/[^\p{L}\p{N} ]/gu, ' '), ...(kind(m).one === 'pendant' ? ['Leather cord'] : [])] });
         e.id = String(r.id); e.sent = {}; e.bad = {}; delete e.listed; delete e.maybe; note();
       } catch (er) { if (er.sure) { delete e.maybe; note(); } throw talk(er); }

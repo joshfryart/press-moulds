@@ -103,13 +103,14 @@ function plainFormula(s) { return (s || '').replace(/\^\{([^}]*)\}/g, (a, x) => 
 function listingText(m) {
   const f = plainFormula(UI.formulaOf ? UI.formulaOf(m) : (m.card || m.text || (m.state && m.state.text)));
   const clay = (m.clay || (m.state && m.state.clay) || 'Polymer clay').toLowerCase();
-  const pt = UI.ptype(m.state || {});
+  const pt = UI.ptype(m.state || {}), map = window.MouldMapCore.mapOf(m.state), cred = window.MouldMapCore.credit(map);
   return [`${m.name}: handmade clay ${pt.pair ? 'earrings' : pt.one}`, '',
-    `Each ${pt.one} is pressed by hand in a mould I designed from a math formula` + (f ? ':' : '.'), ...(f ? [f] : []), '',
+    `Each ${pt.one} is pressed by hand in a mould I designed from ${map ? 'a real map' : 'a math formula'}` + (f ? ':' : '.'), ...(f ? [f] : []), '',
     ...(m.size ? [`Size: about ${m.size[0]} x ${m.size[1]} mm.`] : []),
     `Made from ${clay}.`,
     ...(m.price ? [`Price: ${money(m.price)}`] : []),
     ...(m.stock > 1 ? [`${m.stock} available.`] : m.stock === 1 ? ['One available.'] : []), '',
+    ...(map ? [cred.join(', ') + '.', ''] : []),
     'Made by hand, so each one is a little different.'].join('\n');
 }
 async function copyText(ta) {

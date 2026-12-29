@@ -109,7 +109,7 @@ function drawFormula(ctx, text, cx, base, maxW, bottom) {
 }
 
 // ---------- one card
-function drawCard(ctx, f, name, formula) {
+function drawCard(ctx, f, name, formula, credit) {
   const { W, H } = f, cx = W / 2, maxW = W - 2 * (f.pad != null ? f.pad : SIZE.bleed + SIZE.side), C = f.kraft ? INK : COL;
   ctx.save(); if (!f.kraft) { ctx.fillStyle = COL.bg; ctx.fillRect(0, 0, W, H); }
   ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
@@ -120,6 +120,8 @@ function drawCard(ctx, f, name, formula) {
   ctx.fillRect(cx - nw / 2 - 2, f.underY, nw + 4, 3);
   // formula, italic
   if (formula) { ctx.fillStyle = C.formula; drawFormula(ctx, formula, cx, f.formBase, maxW, (f.fold ? H / 2 : f.foot.logo) - 40); }
+  // a map asks for its makers to be named on what is sold
+  if (credit && credit.length) { ctx.fillStyle = C.formula; let y = formula ? (f.fold ? H / 2 : f.foot.logo) - 36 : f.formBase - 14; for (const t of credit) { let z = 23; ctx.font = font('reg', z); const w = ctx.measureText(t).width; if (w > maxW) { z *= maxW / w; ctx.font = font('reg', z); } ctx.fillText(t, cx - ctx.measureText(t).width / 2, y); y += 29; } }
   // footer: logo, JoshFry.art, HANDMADE IN / GRAND BAY-WESTFIELD, NB. On the tag it is turned upside down for the fold.
   if (f.fold) { ctx.translate(W, H); ctx.rotate(Math.PI); }
   const ft = f.foot;
@@ -133,13 +135,13 @@ function drawCard(ctx, f, name, formula) {
 function drawSheet(ctx, f, cards, bg) {
   const W = f.W * f.per, H = f.H;
   ctx.fillStyle = bg || '#FFFFFF'; ctx.fillRect(0, 0, W, H);
-  cards.forEach((t, i) => { ctx.save(); ctx.translate(i * f.W, 0); drawCard(ctx, f, t.name, t.formula); ctx.restore(); });
+  cards.forEach((t, i) => { ctx.save(); ctx.translate(i * f.W, 0); drawCard(ctx, f, t.name, t.formula, t.credit); ctx.restore(); });
   ctx.fillStyle = '#3A3530';
   for (let i = 1; i < f.per; i++) for (let y = 0; y < H; y += 24) ctx.fillRect(i * f.W - 1, y, 2, 12);
 }
 // formula from the design itself: a mix, bake or photo trace keeps an old formula in m.text, so ask the design page
 const cardText = m => ({ name: m.name, formula: (window.MouldUI && window.MouldUI.formulaOf) ? window.MouldUI.formulaOf(m)
-  : (m.card != null && m.card.trim()) ? m.card.trim() : (m.text || '') });
+  : (m.card != null && m.card.trim()) ? m.card.trim() : (m.text || ''), credit: window.MouldMapCore ? window.MouldMapCore.credit(window.MouldMapCore.mapOf(m.state)) : [] });
 
 // ---------- PDF: one JPEG page per card, page size = card with bleed
 function pdf(jpegs, W, H) {
@@ -187,7 +189,7 @@ async function makeFile(moulds) {
   const seen = new Map();                 // the same mould twice (one card per piece) draws once
   for (const m of moulds) {
     if (seen.has(m.id)) { jpegs.push(seen.get(m.id)); continue; }
-    const t = cardText(m); drawCard(ctx, f, t.name, t.formula);
+    const t = cardText(m); drawCard(ctx, f, t.name, t.formula, t.credit);
     const url = cv.toDataURL('image/jpeg', 0.95), bin = atob(url.slice(url.indexOf(',') + 1));
     const b = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i); jpegs.push(b); seen.set(m.id, b);
   }
@@ -206,7 +208,7 @@ async function preview(cv, m) {
   cv.style.width = f.per ? '300px' : '150px';
   const ms = Array.isArray(m) ? m : m ? [m] : [], ts = ms.length ? ms.map(cardText) : [{ name: 'Mould name', formula: 'r = 1 + 0.2 cos 5t' }];
   if (f.per) drawSheet(cv.getContext('2d'), f, ts.slice(0, f.per), '#C8A57A');
-  else drawCard(cv.getContext('2d'), f, ts[0].name, ts[0].formula);
+  else drawCard(cv.getContext('2d'), f, ts[0].name, ts[0].formula, ts[0].credit);
 }
 // cards made count towards the pieces that need one (Bench) and the mould's own page
 function made(ms) { for (const m of new Set(ms)) { window.MouldStage.addCards(m, ms.filter(x => x === m).length); } LIB.save(); LIB.renderAll(); }

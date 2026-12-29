@@ -285,7 +285,7 @@
   function bake(st, mend) {
     const done = art => { const o = Object.assign({}, st, { art, moves: [], rotate_deg: 0 }); delete o.fx; return o; }; if (untouched(st)) return done(st.art);
     const id = bakeId(st, mend), memo = id + '|' + (mend ? +st.amp_mm || 0.6 : 0), had = baked.get(memo); if (had) { const o = done(had.art); o.mended = had.spots; return o; } const g = fillSoft(st.art, live(st)); let spots = 0; if (mend && G.V5B && G.V5B.RELEASE) { const q = fit(g, st.art, +st.amp_mm || 0.6); g.V = q.V; spots = q.spots; }
-    const art = { v: 1, id, w: g.w, h: g.h, px: g.px, x0: g.x0, y1: g.y1, on: st.art.on, data: P().encode(g.V, g.w, g.h) };
+    const art = { v: 1, id, w: g.w, h: g.h, px: g.px, x0: g.x0, y1: g.y1, on: st.art.on, data: P().encode(g.V, g.w, g.h) }, from = G.MouldMapCore && G.MouldMapCore.mapOf(st); if (from) art.map = from;      // the map's credit goes along
     if (baked.size > 7) baked.delete(baked.keys().next().value); baked.set(memo, { art, spots }); const o = done(art); o.mended = spots; return o;
   }
   // a state inside a mix: only what draws it. One that is a mix itself is made into a plain drawing first, so mixes never nest

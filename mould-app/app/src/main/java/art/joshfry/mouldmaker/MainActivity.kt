@@ -171,6 +171,11 @@ class MouldBridge(private val act: MainActivity) {
     @JavascriptInterface fun etsyCall(id: String, op: String, json: String, b64: String) = Etsy.call(act, id, op, json, b64)
     @JavascriptInterface fun openEtsy(url: String): String = Etsy.open(act, url)
 
+    // Maps: tiles and searches, fetched here because a page opened from the app's own files may not
+    private val maps by lazy { MapGet(File(act.cacheDir, "maps")) }; private val mapLine = java.util.concurrent.Executors.newFixedThreadPool(4)
+    @JavascriptInterface fun mapGet(id: String, url: String) { mapLine.execute { val r = maps.get(url); act.js("window.MouldMaps&&window.MouldMaps.got(${JSONObject.quote(id)},${r.status},\"${Base64.encodeToString(r.body, Base64.NO_WRAP)}\")") } }
+    @JavascriptInterface fun mapCredit() { try { act.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.openstreetmap.org/copyright")).addCategory(Intent.CATEGORY_BROWSABLE)) } catch (e: Exception) { } }
+
     private val root = File(act.cacheDir, "mould")
     private var dir = root
     private val files = mutableListOf<Pair<File, String>>()

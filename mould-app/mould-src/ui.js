@@ -149,7 +149,7 @@ function buildShapeUI() {
   patternSliders(host);
 }
 function patternSliders(host) {
-  if (S.art) { const p = document.createElement('p'); p.className = 'hint'; p.textContent = 'Hand drawn. Size, turn and line width live in the pen studio.'; host.appendChild(p); return; }
+  if (S.art) { const p = document.createElement('p'); p.className = 'hint'; p.textContent = (S.art.map ? 'Made from a map.' : 'Hand drawn.') + ' Size, turn and line width live in the pen studio.'; host.appendChild(p); return; }
   slider(host, 'fill_pct', 'Size', 40, 130, 1, '%', schedule);
   if (spec && spec.kind !== 'surface') slider(host, 'line_mm', 'Line width', 0.4, 2.5, 0.05, 'mm', schedule);
   slider(host, 'rotate_deg', 'Rotate', -180, 180, 1, '°', schedule);
@@ -297,7 +297,8 @@ function unBake() {
   buildParamUI(); buildShapeUI(); buildLayersUI(); schedule();
 }
 function dropBake(typed) { if (!typed) S.moves = []; if (S.art) { S.art = null; drawnUI(); buildShapeUI(); buildLayersUI(); toast('Started a new design. Undo brings the drawing back'); } if (S.baked) { S.baked = null; S.layers = []; toast('Started a new design. Undo brings the baked one back'); } }
-const drawnUI = () => { document.body.classList.toggle('drawn', MIX.drawn(S)); const c = $('#drawnCard'); if (c) { c.hidden = !S.art; if (window.MouldPen) window.MouldPen.card(c, S.art); } };
+const mapNote = a => a.map ? `From a map: ${a.map.name}. ${window.MouldMapCore.credit(a.map).join(', ')}` : '';
+const drawnUI = () => { document.body.classList.toggle('drawn', MIX.drawn(S)); const c = $('#drawnCard'); if (c) { c.hidden = !S.art; if (window.MouldPen) window.MouldPen.card(c, S.art); if (S.art && S.art.map && window.MouldMaps && c.lastChild) { c.querySelector('h2').textContent = 'From a map'; const b = document.createElement('button'); b.className = 'chip'; b.id = 'mapsAgain'; b.textContent = 'Change the view'; b.style.cssText = 'display:flex;margin-top:8px'; b.onclick = () => window.MouldMaps.edit(S.art); c.lastChild.append(b); } } };
 // shape moves that came with an evolved design (twist, petals, rings...): each can be taken off here
 function movesUI() {
   const c = $('#movesCard'); if (!c) return; const m = Array.isArray(S.moves) ? S.moves : []; c.hidden = !m.length || MIX.drawn(S); c.replaceChildren(); if (c.hidden) return;
@@ -310,7 +311,7 @@ function buildLayersUI() {
   const host = $('#layersCard'); if (!host) return; host.innerHTML = '';
   if (!Array.isArray(S.layers)) S.layers = [];
   document.body.classList.toggle('baked', !!(S.baked && S.baked.lines));
-  if (S.art) { const p = document.createElement('p'); p.className = 'hint'; p.textContent = 'This design is drawn by hand. Mixing works with formula designs. To add more, open the drawing in the pen studio.'; host.append(p); return; }
+  if (S.art) { const p = document.createElement('p'); p.className = 'hint'; p.textContent = (S.art.map ? 'This design comes from a map.' : 'This design is drawn by hand.') + ' Mixing works with formula designs. To add more, open the drawing in the pen studio.'; host.append(p); return; }
   const h = document.createElement('h2'); h.style.margin = '0'; h.textContent = S.baked ? 'Baked design' : 'Mix designs'; host.append(h);
   const hint = t => host.append(Object.assign(document.createElement('p'), { className: 'hint', textContent: t }));
   if (!S.baked && spec && spec.kind === 'surface') { hint('Mixing works with line designs. This formula is a z = surface.'); return; }
@@ -714,7 +715,7 @@ function makeEarFiles(step) {
     if (S.inc_post) files.push(['v6-post.stl', 'model/stl', stl(P5.flip(sp.post, P5.ZDT + P5.STROKE + P5.HEAD_T))]);
   }
   const cl = clayOf(b.info), i = b.info;
-  const notes = [...(S.art ? ['Drawn by hand in the pen studio'] : [`Formula: ${S.text}`, `Kind: ${spec.kind}`, `Sliders: ${spec.params.map(p => p + ' = ' + fmt(S.params[p], 3)).join(', ') || 'none'}`]),
+  const notes = [...(S.art ? [mapNote(S.art) || 'Drawn by hand in the pen studio'] : [`Formula: ${S.text}`, `Kind: ${spec.kind}`, `Sliders: ${spec.params.map(p => p + ' = ' + fmt(S.params[p], 3)).join(', ') || 'none'}`]),
     `${S.ear} earring, 16 x 23 mm, ${fmt(i.rim, 1)} mm thick. ${S.style === 'carved' ? 'Carved' : 'Raised'} ${Math.min(S.amp_mm, P5.EAR.A_MAX)} mm, size ${S.fill_pct}%, rotate ${S.rotate_deg} deg, moved ${S.off_x}/${S.off_y} mm${S.mirror ? ', mirrored' : ''}${spec.kind !== 'surface' ? ', line ' + S.line_mm + ' mm' : ''}`,
     `Insert: ${fmt(i.ml, 2)} ml resin, ${b.face.numTri()} triangles. Fit: overlap with bottom half/post ${fmt(i.overlap, 4)} mm3 over the full ${P5.STROKE} mm stroke.`,
     `Hook hole ${fmt(2 * P5.EAR.R, 1)} mm, clay ${fmt(i.hookWall, 2)} mm round it. Thinnest clay ${fmt(i.minClay, 2)} mm. Clay (${S.clay}): ${fmt(cl.g, 2)} g per earring (+${S.extra}%).`,
@@ -744,7 +745,7 @@ function makeFiles(step) {
   if (S.inc_bed) { step('Building back bed…'); bed = P5.backBed(b.field, { guide: false, logo: false }); files.push([base + '-back-bed.stl', 'model/stl', stl(bed.bed)]); }
   if (S.inc_wand) { step('Building edge wand…'); files.push(['edge-wand.stl', 'model/stl', stl(P5.wand())]); }
   const cl = clayOf(b.info), i = b.info;
-  const notes = [...(S.art ? ['Drawn by hand in the pen studio'] : [`Formula: ${S.text}`, `Kind: ${spec.kind}`, `Sliders: ${spec.params.map(p => p + ' = ' + fmt(S.params[p], 3)).join(', ') || 'none'}`]),
+  const notes = [...(S.art ? [mapNote(S.art) || 'Drawn by hand in the pen studio'] : [`Formula: ${S.text}`, `Kind: ${spec.kind}`, `Sliders: ${spec.params.map(p => p + ' = ' + fmt(S.params[p], 3)).join(', ') || 'none'}`]),
     `v6 pendant, ${S.top === 'full' ? 'art over the band' : 'plain band'}. ${S.style === 'carved' ? 'Carved' : 'Raised'} ${S.amp_mm} mm, size ${S.fill_pct}%, rotate ${S.rotate_deg} deg, moved ${S.off_x}/${S.off_y} mm${S.mirror ? ', mirrored' : ''}${spec.kind !== 'surface' ? ', line ' + S.line_mm + ' mm' : ''}`,
     `Insert: ${fmt(i.ml, 2)} ml resin, ${b.face.numTri()} triangles. Fit: overlap with bottom half/post ${fmt(i.overlap, 4)} mm3 over the full ${P5.STROKE} mm stroke.`,
     `Pendant: ${fmt(i.rim, 1)} mm at the rim, sheet ${fmt(i.sheet, 2)} mm. Cord hole ${fmt(2 * P5.V6.HR, 1)} mm side to side: clay ${fmt(i.wallTop, 2)} mm over it, ${fmt(i.wallBack, 2)} mm under it, ${fmt(i.clayAbove, 1)} mm above it. Clay (${S.clay}): ${fmt(cl.g, 2)} g (+${S.extra}%).`,
@@ -943,8 +944,8 @@ window.MouldUI = {
 const DESIGN = ['design', 'mix', 'shape', 'save'];
 const areaOf = p => DESIGN.includes(p) ? 'design' : p === 'mpage' ? 'library' : p;
 // bottom nav: Bench (with Print / Press / Cards), Create (with every way to make a design), Moulds, Sell
-const navOf = p => DESIGN.includes(p) || p === 'draw' || p === 'roller' || p === 'create' ? 'create' : p === 'make' || p === 'bench' ? 'bench' : p === 'mpage' ? 'library' : p;
-const TITLE = { create: 'Create', design: 'Design', draw: 'Draw', roller: 'Roller', library: 'Moulds', shop: 'Sell', settings: 'Settings' };
+const navOf = p => DESIGN.includes(p) || p === 'draw' || p === 'roller' || p === 'maps' || p === 'create' ? 'create' : p === 'make' || p === 'bench' ? 'bench' : p === 'mpage' ? 'library' : p;
+const TITLE = { create: 'Create', design: 'Design', draw: 'Draw', roller: 'Roller', maps: 'Maps', library: 'Moulds', shop: 'Sell', settings: 'Settings' };
 let backTo = 'bench';
 function page(p) {
   const was = S.page;
@@ -963,6 +964,7 @@ function page(p) {
   if (was !== p && (areaOf(was) !== areaOf(p) || !DESIGN.includes(p))) window.scrollTo(0, 0);
   if (p === 'draw' && window.MouldPen) window.MouldPen.home();
   if (p === 'roller' && window.MouldRoller) window.MouldRoller.home();
+  if (p === 'maps' && window.MouldMaps) window.MouldMaps.home();
   if (window.MouldLib) { if (!DESIGN.includes(p)) window.MouldLib.renderAll(); else if (p === 'save' && window.MouldLib.renderLibSave) window.MouldLib.renderLibSave(); }
 }
 document.querySelectorAll('#steps button').forEach(b => b.onclick = () => page(b.dataset.p));
@@ -1005,7 +1007,8 @@ window.MouldBack = () => {
   if (S.page === 'settings') { page(backTo); return true; }
   if (S.page === 'mpage') { page('library'); return true; }
   if (DESIGN.includes(S.page)) { page(S.page === 'design' ? 'create' : 'design'); return true; }
-  if (S.page === 'draw' || S.page === 'roller') { page('create'); return true; }
+  if (S.page === 'maps' && window.MouldMaps && window.MouldMaps.back()) return true;
+  if (S.page === 'draw' || S.page === 'roller' || S.page === 'maps') { page('create'); return true; }
   if (S.page !== 'bench') { page('bench'); return true; }
   return false;
 };

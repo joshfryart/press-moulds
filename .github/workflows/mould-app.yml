@@ -41,6 +41,7 @@ jobs:
           node mould-src/evomaptest.mjs
           node mould-src/depthtest.mjs 0.1
           node mould-src/tracetest.mjs
+          node mould-src/maptest.mjs
           node mould-src/formtest.mjs
           node mould-src/eartest.mjs 0.15
           node mould-src/portraittest.mjs

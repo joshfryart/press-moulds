@@ -42,6 +42,10 @@ All parts fit the Mars 5 plate (bottom half is about 35 × 42 × 24 mm). Print a
   hollow roller, two twist-on grips, two rails and a small fit test, laid out for the Mars 5. `rollertest.mjs` checks the join,
   the size, the mirror, the fits and the closed meshes; `slicetest.mjs` slices every part and looks for islands, wide ledges
   and suction cups. Both take a part as last argument, such as `1/4`.
+- `mould-src/map-core.js`, `maps.js`: the Maps section. Reads vector tiles from OpenFreeMap (or OpenStreetMap when it is down),
+  turns the view into streets, buildings, water and parks in the clay, and keeps the credit to OpenStreetMap with the mould.
+  In the app `MapGet.kt` fetches the tiles, from the four map services only, and keeps a copy. `maptest.mjs` and `tools/maps.mjs`
+  check it against a made-up town, never the real services.
 - `app/`: Android shell. One WebView showing `assets/mould/index.html` and a small bridge for saving and sharing.
 - `tools/smoke.mjs`: loads the page in headless Chrome, builds parts, saves files, takes screenshots.
 

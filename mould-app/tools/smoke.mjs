@@ -583,6 +583,8 @@ if (!(await p.locator('#plateGh').count())) errs.push('plate has no Send to GitH
 try { await (await import(new URL('../../../../../tools/flow.mjs', url))).flow(b, url, process.argv[3], errs); } catch (e) { errs.push('bench flow stopped: ' + e.message.split('\n').slice(0, 3).join(' ')); }
 // photos, the copy pack, Etsy drafts against a stand-in, fees and leather
 try { await (await import(new URL('../../../../../tools/etsy.mjs', url))).etsy(b, url, process.argv[3], errs); } catch (e) { errs.push('etsy stopped: ' + e.message.split('\n').slice(0, 3).join(' ')); }
+// Maps against made-up map services: search, frame, shape, save, credit, one source down, no internet
+try { await (await import(new URL('../../../../../tools/maps.mjs', url))).maps(b, url, process.argv[3], errs); } catch (e) { errs.push('maps stopped: ' + e.message.split('\n').slice(0, 3).join(' ')); }
 console.log("errors:", errs);
 if (errs.length || dl.length < 3) process.exit(1);
 await b.close();
