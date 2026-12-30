@@ -1,0 +1,5 @@
+plate-20261230-1243.stl was too big for this folder, so it is zipped here:
+https://github.com/joshfryart/press-moulds/releases/download/prints/plates-plate-20261230-1243.zip
+
+All big print files: https://github.com/joshfryart/press-moulds/releases/tag/prints
+(on the repo page, Releases › Mould Maker prints)
