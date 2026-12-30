@@ -1,24 +1,79 @@
 # press-moulds
 
-Mathematical jewellery moulds. Type an equation, tune sliders, export SVG and STL for a resin press mould.
+Make press moulds for clay jewellery from maths, drawings, photos and maps. Design on your phone or in a browser, print the mould in resin, then press pendants and earrings by hand.
 
-The app lives in [`equation-playground/`](equation-playground/). There is also an offline Android app for the v5b hand press in [`mould-app/`](mould-app/). Full feature notes: [`equation-playground/README.md`](equation-playground/README.md).
+**[Open the website](https://joshfryart.github.io/press-moulds/)** · **[Get the Android app](https://github.com/joshfryart/press-moulds/releases/latest)** · **[Print files](prints/)**
 
-## Screenshots
+| Create | Formula | Maps | Pattern roller |
+|---|---|---|---|
+| ![Create screen with ways to start a design](docs/mould-maker/create.png) | ![A pendant made from a formula, with sliders](docs/mould-maker/formula.png) | ![A town's streets and river pressed in clay](docs/mould-maker/maps.png) | ![A pattern roller on its rails](docs/mould-maker/roller.png) |
 
-| Polar rose `r = a*cos(5 theta)` | Lissajous `x = cos(3 t), y = sin(5 t)` |
+| Inside the press | Bench | Moulds | Print plate |
+|---|---|---|---|
+| ![Cut view of the bottom half, insert and post](docs/mould-maker/press.png) | ![Bench screen with the next jobs](docs/mould-maker/bench.png) | ![Library of saved moulds](docs/mould-maker/moulds.png) | ![Several inserts on one print plate](docs/mould-maker/print-plate.png) |
+
+*Pictures are from the app's own tests. The moulds, stock and town in them are made up.*
+
+## Mould Maker
+
+The main tool here. It has four tabs.
+
+- **Bench**: what to print, press, bake and card next.
+- **Create**: start a pendant, an earring or a pattern roller.
+- **Moulds**: your saved designs, in groups.
+- **Sell**: sales, money and stock.
+
+Ways to start a design:
+
+- **Formula**: type an equation and move its sliders.
+- **Evolve**: pick from small or wild changes to a shape.
+- **Draw**: use a pen or finger.
+- **Photo**: trace a photo, or turn a person or pet into a raised portrait.
+- **Maps**: find a place and press its streets, buildings and water.
+- **Random**: roll a surprise.
+
+You see it in 3D, then save STL files. Parts are sized for the Elegoo Mars 5 resin printer.
+
+### Get it
+
+- **Android 8 or newer:** download `mould-maker.apk` from the [latest release](https://github.com/joshfryart/press-moulds/releases/latest) and open it. Android may ask you to allow the install. The app offers updates when it opens.
+- **iPhone, computer or anything else:** use the [website](https://joshfryart.github.io/press-moulds/). Your moulds and sales stay in that browser, so save a backup often.
+
+Most of it works offline. Maps, the first portrait (a one-time download of about 38 MB), updates, and sending to GitHub or Etsy need internet. Etsy drafts are made in the Android app only.
+
+### The press
+
+The v6 hand press cuts the clay, presses the design and pushes the piece out.
+
+| Part | Print it |
 |---|---|
-| ![rose](docs/rose.png) | ![lissajous](docs/lissajous.png) |
+| Insert | once per design |
+| Bottom half | once for pendants, once per earring shape |
+| Post | once |
+| Hole rod | once, makes the cord hole in pendants |
+| Handle and plunger | once |
 
-| Surface `z = a sin(x) cos(y)` | Implicit `x^4 + y^4 = r^4` |
+The app saves the insert, bottom half, post and hole rod. The handle and plunger are the older v5b ones, and **their files are not in this repo**.
+
+Pendants are about 28 × 32 mm and 7 mm thick, with a side to side hole for a 2 mm cord. Earrings are 16 × 23 mm and 4 mm thick. Print and pressing steps are in the notes file saved with each design.
+
+More detail: [app](mould-app/README.md), [page code and press shapes](mould-app/mould-src/README.md), [website](website/README.md).
+
+## Print files
+
+[`prints/`](prints/) holds designs sent from the app. Each folder has the STL files and notes with the formula, settings and steps. Files too big for the folder are in the [prints release](https://github.com/joshfryart/press-moulds/releases/tag/prints), with a link in the design's folder.
+
+## Brother Print
+
+[`print-app/`](print-app/) is a small Android app that prints PDFs, such as pendant cards, at an exact page size. It is made for the Brother DCP-L2550DW. [Download it here](https://github.com/joshfryart/press-moulds/releases/tag/brother-print).
+
+## Equation playground
+
+[`equation-playground/`](equation-playground/) is the older computer version. Type an equation, move sliders, then export SVG and STL.
+
+| Polar rose `r = a*cos(5 theta)` | Surface `z = a sin(x) cos(y)` |
 |---|---|
-| ![surface](docs/bumps.png) | ![squircle](docs/squircle.png) |
-
-Check report (thin walls, watertight) and clay ball placement after a build:
-
-![check and clay](docs/check-clay.png)
-
-## Install
+| ![Polar rose in the playground](docs/rose.png) | ![Wavy surface in the playground](docs/bumps.png) |
 
 You need Python 3.10 or newer.
 
@@ -26,54 +81,31 @@ You need Python 3.10 or newer.
 git clone https://github.com/joshfryart/press-moulds.git
 cd press-moulds/equation-playground
 python -m pip install -r requirements.txt
-```
-
-On Windows, use `python -m pip` (not bare `pip`) to avoid broken-launcher errors. If `python` is not found, use `py` instead.
-
-## Run
-
-From inside `equation-playground/`:
-
-```
 python -m streamlit run app.py
 ```
 
-Your browser opens at http://localhost:8501.
+Your browser opens at http://localhost:8501. On Windows, if `python` is not found, use `py`.
 
-## Use
+Equations to type and full steps are in [its README](equation-playground/README.md). There are also [20 fractal earring designs](docs/fractals/README.md) to paste in.
 
-1. Pick an example, or type an equation in the **Equation** box (press Ctrl+Enter to apply).
-2. Tune the sliders that appear for each symbol.
-3. Under **Make it**, set size, strand, loop, mould options. Press **Draft build** for a fast look, then **Build** for print quality.
-4. Read the **Check** table. Fix any warnings.
-5. Download SVG, STL files, or one zip with everything.
+## Older mould sets
 
-### Equations to try
+Ready to print STL files with the scripts that made them.
 
-| Kind | Equation |
-|---|---|
-| explicit | `y = a sin(b x) + 0.3 x` |
-| implicit | `x^2 + y^2 = r^2` |
-| implicit | `x^4 + y^4 = r^4` |
-| parametric | `x = a cos(t), y = b sin(k t)` |
-| parametric | `x = cos(t) + 0.5 cos(7 t), y = sin(t) + 0.5 sin(7 t)` |
-| polar | `r = a + b cos(k theta)` |
-| surface | `z = a sin(x) cos(y)` |
+- [`d6-press-mould/`](d6-press-mould/): dice, 10, 12 and 16 mm
+- [`earring-mould/`](earring-mould/): earrings, v1 to v6 (not the v6 hand press)
+- [`spiral-earring-mould/`](spiral-earring-mould/): spiral earrings, v1 and v2
+- [`water-math-earrings/`](water-math-earrings/): earrings from water waves
 
-Symbols other than the axes (`x y z t theta r` as the kind needs) become sliders. Write `*` explicitly: `a*x`, not `ax`.
+## For developers
 
-## Tests
+| Folder | What it is | Built by |
+|---|---|---|
+| [`mould-app/`](mould-app/) | Mould Maker for Android | [`mould-app.yml`](.github/workflows/mould-app.yml) |
+| [`website/`](website/) | the same page for browsers | [`website.yml`](.github/workflows/website.yml) |
+| [`print-app/`](print-app/) | Brother Print | [`print-app.yml`](.github/workflows/print-app.yml) |
+| [`docs/`](docs/), [`reports/`](reports/), [`research_notes/`](research_notes/) | pictures, design notes and research | |
 
-```
-cd equation-playground
-python -m pytest
-```
+A push to `main` that changes `mould-app/` releases a new app version. Changes to `website/` or `mould-app/mould-src/` update the website.
 
-## Mould sets
-
-Ready-to-print STLs plus the scripts that make them. Each folder has a `USE_NOTE`.
-
-- [`d6-press-mould/`](d6-press-mould/) – d6 dice moulds (OpenSCAD), 10/12/16 mm, single and 4-up
-- [`earring-mould/`](earring-mould/) – earring mould generator, v1–v6
-- [`spiral-earring-mould/`](spiral-earring-mould/) – spiral earring mould, v1–v2
-- [`water-math-earrings/`](water-math-earrings/) – water/maths concept earrings (Kelvin)
+Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, with tiles from [OpenFreeMap](https://openfreemap.org).
