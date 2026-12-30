@@ -1,0 +1,20 @@
+Formula: sin(25 sqrt((mod(x - 0.5 floor(2 y), 1) - 0.5)^2 + (y - 0.5 floor(2 y))^2)) = 0
+Kind: implicit
+Sliders: none
+Drop earring, 16 x 23 mm, 4 mm thick. Raised 0.5 mm, size 82%, rotate 0 deg, moved 0/0 mm, line 0.75 mm
+Insert: 2.37 ml resin, 138302 triangles. Fit: overlap with bottom half/post 0 mm3 over the full 7.8 mm stroke.
+Hook hole 1.6 mm, clay 1.78 mm round it. Thinnest clay 3.5 mm. Clay (Polymer clay): 1.56 g per earring (+15%).
+
+Earring press (v6 handle): print and use
+- One earring per press. The bottom half is the knife, in the earring's shape: print it once per shape and use it for every design in that shape.
+- Print the bottom half neck down, the insert back down (design and hook pin up). No supports, 0.05 layers.
+- Flush the blind thread hole in the back of the insert with IPA before curing.
+- The insert goes into the bottom half's knife from below. It must drop in and fall out by its own weight.
+- Hold it up, put the post in from the top, screw it in with a coin (clockwise), snug.
+- Twist the bottom half onto the handle (2 lugs). Same handle and post as the pendant.
+- Clay: roll a 4 mm sheet. Cornstarch on the insert and the knife.
+- Press the handle down hard, right to the tile. The pin on the insert makes the hook hole.
+- Push the post head: the insert slides down and pushes the earring out. Make two for a pair.
+- New design: unscrew the post, swap the insert.
+
+Made with Mould Maker, v6 earring press.
