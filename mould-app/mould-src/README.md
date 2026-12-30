@@ -1,15 +1,51 @@
-# Mould maker page (source)
+# Mould Maker page (source)
 
-Offline mould maker for the **v6** pendant press (v5b handle and post, new bottom half), shown by `MainActivity` in the Mould Maker app (moved from the Mærie app, last there at maerie-app 0.1.154, commit 5efaec5). The page calls `window.MouldApp` to save and share files. Equation -> pendant pattern -> **insert** (face plate),
-plus the **v6 bottom half** (die, twists onto the v5b handle with 2 lugs, 2 guide holes in the sides) and the post.
+The page inside the Mould Maker app. `MainActivity` shows it, and it calls `window.MouldApp` to save and share files. The website is built from it too (`website/build.py`). It started in another app (maerie-app 0.1.154, commit 5efaec5).
 
-v6 (Dec 19 2026) replaced the v5b outlines, the bail and pin, the hole sizes and the other product types (earrings, charms, magnets, ornaments, buttons, texture plates); that code is in git history before v6. Saved designs of old types open as v6 pendants; their stock and sales keep their type label.
+A design becomes a height pattern, then an **insert** (face plate). The **bottom half** twists onto the v5b handle with 2 lugs and has 2 guide holes in its sides. The post is the v5b one.
 
-- `v5b.js` (global `V5B`): geometry engine on manifold-3d (wasm, `vendor/`, Apache-2.0), first ported from press-moulds `equation-playground/hand_press.py`. v6 lives in it: `V6` (outline, cord tunnel at y 13.6, z 3.05, 2.8 mm), `v6Opts(top)` ('band' = plain band at the top, art below; 'full' = art over the whole face, no band), `holeRod()`, `backBed(field, {guide:false})` (rod slots, no stamp guide), `logoStamp`, `wand`.
-- `core.js`: equation parser + sampling (old rectangle mould code still there, unused by the page). `gl.js`: 3D view. `ui.js` + `index.src.html`: screen.
+v6 (Dec 19 2026) replaced the v5b outlines, the bail and pin, and the hole sizes. Earrings came back with their own v6 bottom halves (type `ear6`), and pattern rollers were added. Charms, magnets, ornaments, buttons and texture plates are only in git history. Saved designs of those old types open as v6 pendants; their stock and sales keep their type label.
 
-Rebuild the single-file asset (inlines fonts, wasm, disc outline):
+## Files
 
-    python3 mould-src/build.py mould-src/fonts app/src/main/assets/mould/index.html   # run from mould-app/
+| Part | Files |
+|---|---|
+| Screens and styles | `index.src.html`, `ui.js` (design screen), `flow.js` (shared) |
+| Press geometry | `v5b.js`, `earshapes.js` (earring outlines) |
+| Equations and 3D view | `core.js`, `random.js`, `gl.js` |
+| Mix and shape | `mix.js`, `moves.js` |
+| Evolve | `evolve.js`, `evoart.js`, `evoview.js`, `evomap.js`, `explore.js` |
+| Draw | `pen-core.js`, `pen.js` |
+| Photo | `trace.js`, `portrait-core.js`, `portrait.js` |
+| Maps | `map-core.js`, `maps.js` |
+| Rollers | `roller-core.js`, `roller.js` |
+| Bench | `bench.js`, `make.js`, `plate.js`, `bake.js`, `cards.js` |
+| Moulds, stock and sales | `lib.js` (saved data, backups), `pieces.js`, `photos.js`, `stock.js`, `market.js`, `money.js`, `year.js` |
+| Sending | `etsy.js` (drafts only), `gh.js` (GitHub folder) |
 
-Checks: `node mould-src/v6test.mjs 0.1` (CI): the v6 die is one body, its handle end matches the v5b Disc die exactly (fits the old handle), no overlap with the post or the hole rod; inserts for band and full art, carved and raised, are one body each with no overlap over the full 7.8 mm stroke and at least 1.6 mm of clay round the cord hole; back bed, hole rod, logo stamps and wand are one body each. `OUT=dir` writes the STLs.
+`v5b.js` (global `V5B`) runs on manifold-3d (wasm, `vendor/`, Apache-2.0) and was first ported from `equation-playground/hand_press.py`. v6 lives in it:
+
+- `V6`: outline and cord tunnel (y 13.6, z 3.05, 2.8 mm).
+- `v6Opts(top)`: `'band'` is a plain band at the top with art below, `'full'` is art over the whole face.
+- `holeRod()`, `logoStamp`, `wand`, and `backBed(field, {guide:false})` (rod slots, no stamp guide).
+
+The old rectangle mould code is still in `core.js`, unused by the page.
+
+## Build
+
+Makes the single-file page (fonts, wasm and outline inlined). Run from `mould-app/`:
+
+    python3 mould-src/build.py mould-src/fonts app/src/main/assets/mould/index.html
+
+## Checks
+
+The build runs all of these. The full list with settings is in [the workflow](../../.github/workflows/mould-app.yml).
+
+- `v6test.mjs`: pendant parts are one body each, the bottom half fits the old handle, nothing overlaps over the full 7.8 mm stroke, and at least 1.6 mm of clay stays round the cord hole.
+- `eartest.mjs`: the same for earrings.
+- `rollertest.mjs`, `slicetest.mjs`: rollers close with no seam, fit a Mars 5 and have no layer starting in mid air.
+- `mixtest`, `movestest`, `depthtest`, `formtest`, `tracetest`, `portraittest`, `maptest`: one for each design tool.
+- `evotest`, `evoarttest`, `evoviewtest`, `evomaptest`: Evolve.
+- `test.js`: equations.
+
+Example, from `mould-app/`: `node mould-src/v6test.mjs 0.1`. With `OUT=dir` in front it writes the STLs.

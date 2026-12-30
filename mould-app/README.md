@@ -1,62 +1,80 @@
-# Mould Maker (Android)
+# Mould Maker
 
-Standalone Android app for the v5b hand press. Type a formula, play with its sliders, see the pendant, the insert and the
-bottom half in 3D, then save print-ready STL files for the Elegoo Mars 5.
+Android app that designs press moulds for clay pendants, earrings and pattern rollers, and saves the 3D print files. It also keeps track of moulds, prints, pressed pieces, stock and sales. It works without internet. Only updates, Maps, the portrait download, Etsy and GitHub need it.
 
-What it makes:
+**Get it:** `mould-maker.apk` from the [latest release](https://github.com/joshfryart/press-moulds/releases/latest). Needs Android 8 or newer. The app offers new versions itself.
 
-- **Insert** (face plate): the pattern from your formula. Always saved.
-- **Bottom half**: the die that twists onto the handle with the 2 lugs. Its bore follows the outline you pick
-  (Disc, Oval, Drop, Heart, Hex, Flower, or Custom from any closed curve), so one handle takes many insert shapes.
-  The lugs, neck, legs, pin and bail tab stay the v5b ones, so every bottom half still attaches to the same handle.
-- **Post**: the same for every insert.
-- **Back bed + stamp guide** (optional): a bed shaped from the design's own face, so the soft pendant lies face down
-  while you smooth the back; a guide plate on two pegs centres the logo stamp (stamp width and shape are settings).
-- **Edge wand** (optional, same for every shape): paddle for smoothing, blade with rounded inside corners
-  (R 0.8 / 1.2 / 1.6, marked by 1-3 dots) for rounding cut edges.
-- A notes file with the formula, sliders, resin volume, clay amount and the print and fit steps.
+**No Android?** The [website](https://joshfryart.github.io/press-moulds/) runs the same pages in a browser.
 
-Files go to Downloads › Mould Maker, or to the share sheet.
+Pictures and the rest of the project are in the [main README](../README.md).
 
-Also in the app:
+## The four tabs
 
-- **Formula**: Evolve opens a full screen for finding new shapes. Grow offers 8 relatives of the design, from tiny to wild
-  changes; Map is a field of shapes to wander; Glide changes the shape under a finger; Tune has sliders; Blend mixes two
-  designs. Every step stays on a trail, hearts keep the good ones, and + saves a shape
-  to Moulds (Evolve group, named by itself) without leaving the screen. ↶ ↷ undo and redo any change to the design.
-- **Moulds**: library (name, group, equation, photo, stock, price, card formula) as a list or a gallery, listing text to copy,
-  print plate (several inserts in one STL), pendant card PDFs (also one card per piece in stock), backup and restore.
-  A backup of everything is written by itself to Downloads › Mould Maker › Backups a few seconds after each change
-  (one file per day, newest 14 kept). Those files stay if the app is removed, so Restore can bring the data back.
-- **Make**: pressed pieces (good ones go into stock, rejects counted per mould), print log (part, resin used, result),
-  press parts.
-- **Shop**: market screen (tap pieces, Sold, Undo), totals, record a sale, money (profit by month, best sellers, running low),
-  stock, sales log, sales file import (Ko-fi CSV and similar), costs and fees.
+- **Bench:** what to do next. Print plate and print log, pressing, bake timer, display cards.
+- **Create:** make a new design.
+- **Moulds:** every saved design, with groups and collections.
+- **Sell:** tap to sell, sales, money, stock.
 
-All parts fit the Mars 5 plate (bottom half is about 35 × 42 × 24 mm). Print and fit steps are in each saved notes file.
+The gear holds the look, backups, costs, groups, collections and sending.
+
+## Ways to design
+
+| Way | What it does |
+|---|---|
+| Evolve | Grow, glide, tune or blend a design you like into new ones |
+| Draw | Draw raised or cut lines on a blank with a pen or finger |
+| Photo | Trace a photo into lines, or turn a face into a raised portrait |
+| Maps | Find a real place and turn the map into raised clay |
+| Formula | Type an equation |
+| Random | Tap for a new pattern |
+| From a mould | Start from a saved one |
+
+Photos stay on the phone. The portrait tool needs one download of about 38 MB the first time.
+
+A design can then be mixed with others, shaped (twist, wave, petals and more) and set raised or carved.
+
+## What it prints
+
+**Pendants (v6 press).** About 28 x 32 mm and 7 mm thick, with a side hole for 2 mm cord. The top is a plain band, or the art runs over it.
+
+- **Insert:** the pattern, one for each design.
+- **Bottom half:** twists onto the v5b handle and has two guide holes for the rod. Same one for every v6 pendant.
+- **Hole rod:** makes the cord hole. A 2.5 mm steel rod or knitting needle works too.
+- **Post:** the same as v5b, off by default.
+- **Back bed:** holds the pendant face down while you smooth the back.
+- **Logo stamp:** pressed into the back while the clay is still in the mould.
+- **Edge wand:** rounds the sharp back edge. Its three notches are marked by dots: 1 is 0.8 mm, 2 is 1.2 mm, 3 is 1.6 mm.
+
+The handle and plunger are the v5b ones. Their files are not in this repo.
+
+**Earrings.** 16 x 23 mm, 4 mm thick, with a 1.6 mm hook hole. Each shape has its own bottom half, used for every design in that shape. It goes on the same handle and post.
+
+**Pattern rollers.** A 38 mm hollow roller with twist-on grips, two rails and a fit test.
+
+**Print plate** puts up to 12 inserts in one file for one resin run.
+
+## Files and backups
+
+- **Print files** go to Downloads › Mould Maker, or to the share sheet. Each set comes with a notes file with the print and fit steps.
+- **Automatic backup:** a few seconds after each change, to Downloads › Mould Maker › Backups. One file a day, newest 14 kept, still there if the app is removed.
+- **In the backup:** moulds, drawings, cover photos, stock and sales. A piece's other photos are not.
+- **Send to GitHub** (optional) puts a design's files in a repo folder. The token stays on the phone and out of backups.
+- **Etsy** (optional) makes drafts only. You publish them on Etsy yourself.
 
 ## Layout
 
-- `mould-src/`: the page (formula parser, v5b geometry on manifold-3d wasm, 3D view, screen). See its README.
-- `mould-src/roller-core.js`, `roller.js`: the Rollers section. A pattern tile that repeats a whole number of times round a
-  hollow roller, two twist-on grips, two rails and a small fit test, laid out for the Mars 5. `rollertest.mjs` checks the join,
-  the size, the mirror, the fits and the closed meshes; `slicetest.mjs` slices every part and looks for islands, wide ledges
-  and suction cups. Both take a part as last argument, such as `1/4`.
-- `mould-src/map-core.js`, `maps.js`: the Maps section. Reads vector tiles from OpenFreeMap (or OpenStreetMap when it is down),
-  turns the view into streets, buildings, water and parks in the clay, and keeps the credit to OpenStreetMap with the mould.
-  In the app `MapGet.kt` fetches the tiles, from the four map services only, and keeps a copy. `maptest.mjs` and `tools/maps.mjs`
-  check it against a made-up town, never the real services.
-- `app/`: Android shell. One WebView showing `assets/mould/index.html` and a small bridge for saving and sharing.
-- `tools/smoke.mjs`: loads the page in headless Chrome, builds parts, saves files, takes screenshots.
+- `mould-src/`: the page, where nearly all of the app lives. See [its README](mould-src/README.md).
+- `app/src/main/assets/mould/index.html`: the page built into one file. Don't edit it by hand.
+- `app/src/main/java/art/joshfry/mouldmaker/`: the Android side. Saving and sharing files, updates, bake alarm, Etsy, GitHub, map fetching, portrait models.
+- `tools/`: tests that use the built page in Chrome. They use made-up data and never call Etsy or a map service.
 
-## Build
+## Build and release
 
-After changing anything in `mould-src/`, rebuild the page (from this folder):
+Rebuild the page after any change in `mould-src/`:
 
+    cd mould-app
     python3 mould-src/build.py mould-src/fonts app/src/main/assets/mould/index.html
 
-GitHub Actions (`.github/workflows/mould-app.yml`) checks the page is up to date, runs the geometry test and the page
-smoke test, builds the APK and attaches it to the run as `mould-maker-apk`.
+A push that touches `mould-app/` runs [the build](../.github/workflows/mould-app.yml): geometry tests, page test, then the APK. On `main` it also publishes release `mould-maker-v0.1.N`, and the app offers it as an update. Other branches get a draft release.
 
-Builds are signed with the fixed Mould Maker key (repo secrets). Each push to main publishes release mould-maker-v0.1.N,
-and the app offers it as an update when it opens.
+A push to `main` that touches `mould-src/` updates the website too, if its tests pass.
