@@ -53,7 +53,7 @@ The v6 hand press cuts the clay, presses the design and pushes the piece out.
 | Hole rod | once, makes the cord hole in pendants |
 | Handle and plunger | once |
 
-The app saves the insert, bottom half, post and hole rod. The handle and plunger are the older v5b ones, and **their files are not in this repo**.
+The app saves the insert, bottom half, post and hole rod. The handle and plunger are the older v5b ones, and still fit. All the parts you print once are in [`press/`](press/), with how to put them together.
 
 Pendants are about 28 × 32 mm and 7 mm thick, with a side to side hole for a 2 mm cord. Earrings are 16 × 23 mm and 4 mm thick. Print and pressing steps are in the notes file saved with each design.
 

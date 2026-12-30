@@ -45,7 +45,7 @@ A design can then be mixed with others, shaped (twist, wave, petals and more) an
 - **Logo stamp:** pressed into the back while the clay is still in the mould.
 - **Edge wand:** rounds the sharp back edge. Its three notches are marked by dots: 1 is 0.8 mm, 2 is 1.2 mm, 3 is 1.6 mm.
 
-The handle and plunger are the v5b ones. Their files are not in this repo.
+The handle and plunger are the v5b ones. The app does not save them: get them from [`press/`](../press/README.md).
 
 **Earrings.** 16 x 23 mm, 4 mm thick, with a 1.6 mm hook hole. Each shape has its own bottom half, used for every design in that shape. It goes on the same handle and post.
 
