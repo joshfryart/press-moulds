@@ -1,11 +1,14 @@
-Print plate: 7 inserts, 116 x 65 mm, about 29.5 ml resin.
+Print plate: 10 inserts, 132 x 87 mm, about 44.3 ml resin.
 - 1 x Chevrons (sin(3 (y + abs(mod(x, 2) - 1))) = 0)
 - 1 x Dunes II (sin(11 (y + 0.184 sin(2.329 x + 1.178) + 0.12 sin(3.1 y - 2.3 x))) = 0)
 - 1 x Eternal Star (23.37 (sqrt(x^2 + y^2) - 0.624) ((cos(11.054 (y - 1.097 abs(x)^0.882)) - 2.2 exp(-60 x^2)) + ((0.8 cos(10.241 sqrt(x^2 + y^2)) + 0.775 cos(12 atan2(y, x)) cos(5.12 sqrt(x^2 + y^2)) (1 - exp(-7 (x^2 + y^2)))) - (cos(11.054 (y - 1.097 abs(x)^0.882)) - 2.2 exp(-60 x^2)))/(1 + exp(60 (sqrt(x^2 + y^2) - 0.624)))) = 0)
+- 1 x Ripples no. 1 (sin(4 x / (x^2 + y^2 + 0.46)) sin(4 y / (x^2 + y^2 + 0.46)) = 0)
 - 1 x Sawblade (23.37 (sqrt(x^2 + y^2) - 0.624) ((cos(11.054 (y - 1.097 abs(x)^0.882)) - 2.2 exp(-60 x^2)) + ((0.8 cos(10.241 sqrt(x^2 + y^2)) + 0.775 cos(12 atan2(y, x)) cos(5.12 sqrt(x^2 + y^2)) (1 - exp(-7 (x^2 + y^2)))) - (cos(11.054 (y - 1.097 abs(x)^0.882)) - 2.2 exp(-60 x^2)))/(1 + exp(60 (sqrt(x^2 + y^2) - 0.624)))) = 0)
 - 1 x Shooting Star (sin(10.058 (sin(0.048*(x^2 - y^2))*sin(4.346*x*y)) + 0.8) = 0)
 - 1 x Sunrise Sunset earrings ((1 + sign(sin(x) sin(y))) sin(4 y) + (1 - sign(sin(x) sin(y))) sin(4 x) = 0)
+- 1 x Truchet arcs (min(sqrt(abs(floor(2 mod(sin(12.99 floor(x) + 78.23 floor(y)) 437.5, 1)) - mod(x, 1))^2 + mod(y, 1)^2), sqrt((1 - abs(floor(2 mod(sin(12.99 floor(x) + 78.23 floor(y)) 437.5, 1)) - mod(x, 1)))^2 + (1 - mod(y, 1))^2)) = 0.5)
 - 1 x Wavescale Earnings (sin(25 sqrt((mod(x - 0.5 floor(2 y), 1) - 0.5)^2 + (y - 0.5 floor(2 y))^2)) = 0)
+- 1 x Whirl of squares (x = 0.86^floor(t / 6.2832) 0.7071 / cos(mod(t - 0.2 floor(t / 6.2832), 1.5708) - 0.7854) cos(t) + 0 sqrt(mod(t, 6.2832) - 0.02), y = 0.86^floor(t / 6.2832) 0.7071 / cos(mod(t - 0.2 floor(t / 6.2832), 1.5708) - 0.7854) sin(t))
 
 Hand press v6: print and use
 - Print the insert back down, design up. No supports, 0.05 layers.
